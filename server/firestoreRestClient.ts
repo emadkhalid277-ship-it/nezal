@@ -479,7 +479,7 @@ export async function runRoomCasTransaction<T extends Record<string, unknown>>(p
   const attempts = Math.max(1, params.maxAttempts ?? 5);
 
   for (let i = 0; i < attempts; i++) {
-    const fetched = await firestoreGetDoc<T>('gameSessions', docId, params.idToken);
+    const fetched = await firestoreGetDoc<T>('gameRooms', docId, params.idToken);
     if (!fetched.exists || !fetched.data || !fetched.updateTime) {
       throw new FirestoreHttpError(
         404,
@@ -495,7 +495,7 @@ export async function runRoomCasTransaction<T extends Record<string, unknown>>(p
 
     try {
       const committed = await firestorePatchDocWithUpdateTime<T>(
-        'gameSessions',
+        'gameRooms',
         docId,
         updated,
         fetched.updateTime,

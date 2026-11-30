@@ -16690,7 +16690,7 @@ async function runRoomCasTransaction(params) {
   const docId = `room_${cleanCode}`;
   const attempts = Math.max(1, params.maxAttempts ?? 5);
   for (let i = 0; i < attempts; i++) {
-    const fetched = await firestoreGetDoc("gameSessions", docId, params.idToken);
+    const fetched = await firestoreGetDoc("gameRooms", docId, params.idToken);
     if (!fetched.exists || !fetched.data || !fetched.updateTime) {
       throw new FirestoreHttpError(
         404,
@@ -16704,7 +16704,7 @@ async function runRoomCasTransaction(params) {
     }
     try {
       const committed = await firestorePatchDocWithUpdateTime(
-        "gameSessions",
+        "gameRooms",
         docId,
         updated,
         fetched.updateTime,
@@ -16964,7 +16964,7 @@ function evaluateMatchOutcome(teams) {
 
 // server/onlineDuelEngine.ts
 init_categoriesAndSeed();
-var ROOMS_COLLECTION = "gameSessions";
+var ROOMS_COLLECTION = "gameRooms";
 var ROOM_DOC_PREFIX = "room_";
 var VALID_POINTS = /* @__PURE__ */ new Set([100, 200, 300, 400, 500]);
 var MAX_EVENT_LOG_ITEMS = 80;
@@ -17258,8 +17258,23 @@ function generateRoomCode() {
 function makeEventId(prefix) {
   return `${prefix}_${Date.now()}_${crypto2.randomBytes(3).toString("hex")}`;
 }
+function nextMonotonicTimestamp(room) {
+  const now = Date.now();
+  const created = Number(room?.createdAt || 0);
+  const updated = Number(room?.updatedAt || 0);
+  return Math.max(now, created, updated > 0 ? updated + 1 : 0);
+}
+function clampActionMessage(raw, maxLen = 450) {
+  const clean = String(raw || "").trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, Math.max(0, maxLen - 1)).trimEnd()}\u2026`;
+}
 function appendEventLog(currentLog, entry) {
-  const list = Array.isArray(currentLog) ? [...currentLog, entry] : [entry];
+  const safeEntry = {
+    ...entry,
+    message: clampActionMessage(entry.message, 450)
+  };
+  const list = Array.isArray(currentLog) ? [...currentLog, safeEntry] : [safeEntry];
   if (list.length > MAX_EVENT_LOG_ITEMS) {
     return list.slice(list.length - MAX_EVENT_LOG_ITEMS);
   }
@@ -17416,6 +17431,7 @@ function handleEngineError(res, err, fallbackMsg, context) {
       actorRole,
       status: normalizedStatus,
       code: err.code,
+      detail: String(err.message || "").slice(0, 220),
       reason: normalizedStatus === 403 ? "firestore_permission_denied" : normalizedStatus === 429 ? "firestore_quota_exceeded" : normalizedStatus === 404 ? "firestore_not_found" : "firestore_http_error"
     });
     res.status(normalizedStatus).json({
@@ -17584,7 +17600,7 @@ async function handleJoinOnlineRoom(req, res) {
         idToken,
         mutator: (raw) => {
           const room = raw;
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           if (roleRequested === "spectator") {
             if (room.status === "finished" || room.status === "completed") {
               throw new ApiError(400, "room/finished", "\u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u063A\u0631\u0641\u0629 \u0642\u062F \u0627\u0646\u062A\u0647\u062A \u0628\u0627\u0644\u0641\u0639\u0644.");
@@ -17640,10 +17656,21 @@ async function handleJoinOnlineRoom(req, res) {
             connectionStatus: "online",
             userId: user.uid
           };
-          const nextPlayers = {
-            ...room.players || {},
-            [user.uid]: nextPlayer
-          };
+          const nextGuestUid = assignedRole === "guest" ? user.uid : guestUid;
+          const nextGuestName = assignedRole === "guest" ? playerName : room.guestName || null;
+          const nextPlayers = {};
+          if (hostUid && room.players?.[hostUid]) {
+            nextPlayers[hostUid] = room.players[hostUid];
+          }
+          if (nextGuestUid && room.players?.[nextGuestUid]) {
+            nextPlayers[nextGuestUid] = room.players[nextGuestUid];
+          }
+          nextPlayers[user.uid] = nextPlayer;
+          const wasSpectator = Boolean(room.spectators?.[user.uid]);
+          const nextSpectators = wasSpectator ? { ...room.spectators || {} } : void 0;
+          if (nextSpectators) {
+            delete nextSpectators[user.uid];
+          }
           const nextTeams = (room.teams || []).map((t, idx) => {
             if (idx === 1 && !guestUid && (t.name === "\u0627\u0644\u0636\u064A\u0641" || t.name === "\u0641\u0631\u064A\u0642 \u0627\u0644\u0635\u0642\u0648\u0631")) {
               return { ...t, name: playerName };
@@ -17654,8 +17681,6 @@ async function handleJoinOnlineRoom(req, res) {
             return t;
           });
           const isReconnect = isHostReconnect || isGuestReconnect;
-          const nextGuestUid = assignedRole === "guest" ? user.uid : guestUid;
-          const nextGuestName = assignedRole === "guest" ? playerName : room.guestName || null;
           const isLiveOrEnded = room.status === "playing" || room.status === "in_game" || room.status === "finished" || room.status === "completed";
           const nextStatus = isLiveOrEnded ? room.status : computeLobbyStatus({
             players: nextPlayers,
@@ -17664,7 +17689,9 @@ async function handleJoinOnlineRoom(req, res) {
             categoryConfirmations: room.categoryConfirmations,
             guestUid: nextGuestUid
           });
-          const eventMsg = isReconnect ? `\u0639\u0627\u062F ${playerName} (${assignedRole === "host" ? "\u0627\u0644\u0645\u0636\u064A\u0641" : "\u0627\u0644\u0636\u064A\u0641"}) \u0644\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629` : `\u0627\u0646\u0636\u0645 \u0627\u0644\u0636\u064A\u0641 ${playerName}! \u0627\u062E\u062A\u0627\u0631\u0648\u0627 3 \u0641\u0626\u0627\u062A \u0644\u0643\u0644 \u0644\u0627\u0639\u0628 \u062B\u0645 \u0623\u0643\u0651\u062F\u0648\u0627 \u0627\u0644\u0627\u062E\u062A\u064A\u0627\u0631`;
+          const eventMsg = clampActionMessage(
+            isReconnect ? `\u0639\u0627\u062F ${playerName} (${assignedRole === "host" ? "\u0627\u0644\u0645\u0636\u064A\u0641" : "\u0627\u0644\u0636\u064A\u0641"}) \u0644\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629` : `\u0627\u0646\u0636\u0645 \u0627\u0644\u0636\u064A\u0641 ${playerName}! \u0627\u062E\u062A\u0627\u0631\u0648\u0627 3 \u0641\u0626\u0627\u062A \u0644\u0643\u0644 \u0644\u0627\u0639\u0628 \u062B\u0645 \u0623\u0643\u0651\u062F\u0648\u0627 \u0627\u0644\u0627\u062E\u062A\u064A\u0627\u0631`
+          );
           const evt = {
             id: makeEventId(isReconnect ? "evt_reconn" : "evt_join"),
             type: isReconnect ? "player_reconnected" : "player_joined",
@@ -17682,6 +17709,7 @@ async function handleJoinOnlineRoom(req, res) {
             guestName: nextGuestName,
             teams: nextTeams,
             players: nextPlayers,
+            ...nextSpectators ? { spectators: nextSpectators } : {},
             status: nextStatus,
             eventLog: appendEventLog(room.eventLog, evt),
             lastActionMessage: eventMsg,
@@ -17713,7 +17741,7 @@ async function handlePresenceUpdate(req, res) {
         idToken,
         mutator: (raw) => {
           const room = raw;
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           if (room.players?.[user.uid]) {
             const existing = room.players[user.uid];
             const lastSeenAge = now - Number(existing.lastSeen || 0);
@@ -17781,7 +17809,7 @@ async function handleLeaveOnlineRoom(req, res) {
         idToken,
         mutator: (raw) => {
           const room = raw;
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           if (room.spectators?.[user.uid] && !room.players?.[user.uid]) {
             const nextSpecs = { ...room.spectators || {} };
             delete nextSpecs[user.uid];
@@ -17807,7 +17835,7 @@ async function handleLeaveOnlineRoom(req, res) {
               host: Boolean(room.categoryConfirmations?.host),
               guest: false
             };
-            const msg2 = `\u063A\u0627\u062F\u0631 \u0627\u0644\u0636\u064A\u0641 ${player.name} \u0635\u0627\u0644\u0629 \u0627\u0644\u062A\u062D\u062F\u064A`;
+            const msg2 = clampActionMessage(`\u063A\u0627\u062F\u0631 \u0627\u0644\u0636\u064A\u0641 ${player.name} \u0635\u0627\u0644\u0629 \u0627\u0644\u062A\u062D\u062F\u064A`);
             return {
               ...room,
               guestId: null,
@@ -17830,7 +17858,7 @@ async function handleLeaveOnlineRoom(req, res) {
               updatedAt: now
             };
           }
-          const msg = `\u0627\u0646\u0642\u0637\u0639 \u0627\u062A\u0635\u0627\u0644 ${player.name}`;
+          const msg = clampActionMessage(`\u0627\u0646\u0642\u0637\u0639 \u0627\u062A\u0635\u0627\u0644 ${player.name}`);
           return {
             ...room,
             players: {
@@ -17953,9 +17981,11 @@ async function handleToggleCategoryPick(req, res) {
             categoryConfirmations: nextConfirmations,
             guestUid: room.guestUid || room.guestId
           });
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const actorName = getRoleDisplayName(room, role);
-          const msg = `\u062D\u062F\u0651\u062B ${actorName} (${role === "host" ? "\u0627\u0644\u0645\u0636\u064A\u0641" : "\u0627\u0644\u0636\u064A\u0641"}) \u0627\u062E\u062A\u064A\u0627\u0631\u0627\u062A\u0647 (${nextMyPicks.length}/3 \u0641\u0626\u0627\u062A)`;
+          const msg = clampActionMessage(
+            `\u062D\u062F\u0651\u062B ${actorName} (${role === "host" ? "\u0627\u0644\u0645\u0636\u064A\u0641" : "\u0627\u0644\u0636\u064A\u0641"}) \u0627\u062E\u062A\u064A\u0627\u0631\u0627\u062A\u0647 (${nextMyPicks.length}/3 \u0641\u0626\u0627\u062A)`
+          );
           return {
             ...room,
             teamSubcategoryIds: nextTeamSubcategoryIds,
@@ -18031,9 +18061,11 @@ async function handleConfirmCategories(req, res) {
             categoryConfirmations: nextConfirmations,
             guestUid: room.guestUid || room.guestId
           });
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const actorName = getRoleDisplayName(room, role);
-          const msg = confirmed ? `\u0623\u0643\u0651\u062F ${actorName} (${role === "host" ? "\u0627\u0644\u0645\u0636\u064A\u0641" : "\u0627\u0644\u0636\u064A\u0641"}) \u0641\u0626\u0627\u062A\u0647 \u0627\u0644\u062B\u0644\u0627\u062B \u2713` : `\u0623\u0639\u0627\u062F ${actorName} \u0641\u062A\u062D \u062A\u0639\u062F\u064A\u0644 \u0627\u0644\u0641\u0626\u0627\u062A`;
+          const msg = clampActionMessage(
+            confirmed ? `\u0623\u0643\u0651\u062F ${actorName} (${role === "host" ? "\u0627\u0644\u0645\u0636\u064A\u0641" : "\u0627\u0644\u0636\u064A\u0641"}) \u0641\u0626\u0627\u062A\u0647 \u0627\u0644\u062B\u0644\u0627\u062B \u2713` : `\u0623\u0639\u0627\u062F ${actorName} \u0641\u062A\u062D \u062A\u0639\u062F\u064A\u0644 \u0627\u0644\u0641\u0626\u0627\u062A`
+          );
           return {
             ...room,
             categoryConfirmations: nextConfirmations,
@@ -18122,9 +18154,9 @@ async function handleStartOnlineMatch(req, res) {
               );
             }
           }
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const hostName = getRoleDisplayName(room, "host");
-          const startMsg = `\u0627\u0646\u0637\u0644\u0642\u062A \u0627\u0644\u0645\u0646\u0627\u0641\u0633\u0629! \u0627\u0644\u062F\u0648\u0631 \u0627\u0644\u0623\u0648\u0644 \u064A\u0628\u062F\u0623 \u0639\u0646\u062F \u0627\u0644\u0645\u0636\u064A\u0641 ${hostName} \u{1F525}`;
+          const startMsg = clampActionMessage(`\u0627\u0646\u0637\u0644\u0642\u062A \u0627\u0644\u0645\u0646\u0627\u0641\u0633\u0629! \u0627\u0644\u062F\u0648\u0631 \u0627\u0644\u0623\u0648\u0644 \u064A\u0628\u062F\u0623 \u0639\u0646\u062F \u0627\u0644\u0645\u0636\u064A\u0641 ${hostName} \u{1F525}`);
           return {
             ...room,
             status: "playing",
@@ -18170,6 +18202,7 @@ async function handleStartOnlineMatch(req, res) {
   }
 }
 async function handleSelectQuestion(req, res) {
+  let traceActorRole = "unknown";
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ""));
@@ -18202,10 +18235,12 @@ async function handleSelectQuestion(req, res) {
         idToken,
         mutator: (raw) => {
           const room = raw;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = "spectator";
           if (room.status !== "playing" && room.status !== "in_game") {
             throw new ApiError(400, "room/not-playing", "\u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0644\u064A\u0633\u062A \u0646\u0634\u0637\u0629 \u062D\u0627\u0644\u064A\u0627\u064B.");
           }
-          const actorRole = resolveActorRole(room, user.uid);
           const activeRole = resolveTurnRole(room);
           if (!actorRole || actorRole !== activeRole) {
             throw new ApiError(
@@ -18244,7 +18279,7 @@ async function handleSelectQuestion(req, res) {
               "\u0627\u0644\u0633\u0624\u0627\u0644 \u0644\u0627 \u064A\u0646\u062A\u0645\u064A \u0625\u0644\u0649 \u0627\u0644\u0641\u0626\u0629 \u0627\u0644\u0645\u062E\u062A\u0627\u0631\u0629."
             );
           }
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const actorName = getRoleDisplayName(room, actorRole);
           const subLabel = subcategoryNameHint || authQ.category || "\u0641\u0626\u0629";
           const publicActiveQuestion = {
@@ -18286,7 +18321,9 @@ async function handleSelectQuestion(req, res) {
             explanation: authQ.explanation,
             points: authQ.points
           });
-          const msg = `\u0627\u062E\u062A\u0627\u0631 ${actorName} (${actorRole === "host" ? "\u0627\u0644\u0645\u0636\u064A\u0641" : "\u0627\u0644\u0636\u064A\u0641"}) \u0633\u0624\u0627\u0644 ${subLabel} \u0628\u0642\u064A\u0645\u0629 ${points} \u0646\u0642\u0637\u0629`;
+          const msg = clampActionMessage(
+            `\u0627\u062E\u062A\u0627\u0631 ${actorName} (${actorRole === "host" ? "\u0627\u0644\u0645\u0636\u064A\u0641" : "\u0627\u0644\u0636\u064A\u0641"}) \u0633\u0624\u0627\u0644 ${subLabel} \u0628\u0642\u064A\u0645\u0629 ${points} \u0646\u0642\u0637\u0629`
+          );
           return {
             ...room,
             activeQuestion: publicActiveQuestion,
@@ -18314,11 +18351,12 @@ async function handleSelectQuestion(req, res) {
   } catch (err) {
     handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0641\u062A\u062D \u0627\u0644\u0633\u0624\u0627\u0644.", {
       endpoint: "/api/online-rooms/:code/select-question",
-      actorRole: "unknown"
+      actorRole: traceActorRole
     });
   }
 }
 async function handleSubmitAnswer(req, res) {
+  let traceActorRole = "unknown";
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ""));
@@ -18340,10 +18378,12 @@ async function handleSubmitAnswer(req, res) {
         idToken,
         mutator: async (raw) => {
           const room = raw;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = "spectator";
           if (room.status !== "playing" && room.status !== "in_game") {
             throw new ApiError(400, "room/not-playing", "\u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0644\u064A\u0633\u062A \u0641\u064A \u062D\u0627\u0644\u0629 \u0644\u0639\u0628 \u062D\u0627\u0644\u064A\u0627\u064B.");
           }
-          const actorRole = resolveActorRole(room, user.uid);
           const activeRole = resolveTurnRole(room);
           if (!actorRole || actorRole !== activeRole) {
             throw new ApiError(
@@ -18395,7 +18435,7 @@ async function handleSubmitAnswer(req, res) {
           const nextTeamIndex = nextTurnRole === "host" ? 0 : 1;
           const nextTurnNumber = (room.turnNumber || 1) + 1;
           const nextTurnName = getRoleDisplayName(room, nextTurnRole);
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
           const resolvedQuestion = {
             ...aq,
@@ -18411,7 +18451,9 @@ async function handleSubmitAnswer(req, res) {
             earnedPoints,
             resolvedAt: now
           };
-          const msg = verification.isCorrect ? `\u0623\u062C\u0627\u0628 ${actorName} \u0625\u062C\u0627\u0628\u0629 \u0635\u062D\u064A\u062D\u0629 \u0648\u062D\u0635\u0644 \u0639\u0644\u0649 +${earnedPoints} \u0646\u0642\u0637\u0629! \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}` : `\u0623\u062C\u0627\u0628 ${actorName} \u0625\u062C\u0627\u0628\u0629 \u062E\u0627\u0637\u0626\u0629 (\xAB${submittedAnswerRaw}\xBB \u2014 \u0627\u0644\u0635\u062D\u064A\u062D\u0629: ${secret.correctAnswer}). \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}`;
+          const msg = clampActionMessage(
+            verification.isCorrect ? `\u0623\u062C\u0627\u0628 ${actorName} \u0625\u062C\u0627\u0628\u0629 \u0635\u062D\u064A\u062D\u0629 \u0648\u062D\u0635\u0644 \u0639\u0644\u0649 +${earnedPoints} \u0646\u0642\u0637\u0629! \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}` : `\u0623\u062C\u0627\u0628 ${actorName} \u0625\u062C\u0627\u0628\u0629 \u062E\u0627\u0637\u0626\u0629 (\xAB${submittedAnswerRaw}\xBB \u2014 \u0627\u0644\u0635\u062D\u064A\u062D\u0629: ${secret.correctAnswer}). \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}`
+          );
           const answerEvent = {
             id: makeEventId("evt_ans"),
             type: "answer_submitted",
@@ -18450,7 +18492,9 @@ async function handleSubmitAnswer(req, res) {
             winnerTeamId: outcomeData.winnerTeamId,
             winnerTeamName: outcomeData.winnerTeamName,
             winnerScore: outcomeData.winnerScore,
-            lastActionMessage: outcomeData.finishEvent ? outcomeData.finishEvent.message : msg,
+            lastActionMessage: clampActionMessage(
+              outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
+            ),
             lastActionAt: now,
             updatedAt: now
           };
@@ -18462,11 +18506,12 @@ async function handleSubmitAnswer(req, res) {
   } catch (err) {
     handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0625\u062C\u0627\u0628\u0629 \u0648\u062A\u0642\u064A\u064A\u0645\u0647\u0627.", {
       endpoint: "/api/online-rooms/:code/submit-answer",
-      actorRole: "unknown"
+      actorRole: traceActorRole
     });
   }
 }
 async function handleTimeoutOrSkipQuestion(req, res) {
+  let traceActorRole = "unknown";
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ""));
@@ -18476,10 +18521,12 @@ async function handleTimeoutOrSkipQuestion(req, res) {
         idToken,
         mutator: async (raw) => {
           const room = raw;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = "spectator";
           if (room.status !== "playing" && room.status !== "in_game") {
             throw new ApiError(400, "room/not-playing", "\u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0644\u064A\u0633\u062A \u0646\u0634\u0637\u0629.");
           }
-          const actorRole = resolveActorRole(room, user.uid);
           if (!actorRole) {
             throw new ApiError(403, "room/not-a-player", "\u0623\u0646\u062A \u0644\u0633\u062A \u0644\u0627\u0639\u0628\u0627\u064B \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u063A\u0631\u0641\u0629.");
           }
@@ -18488,7 +18535,7 @@ async function handleTimeoutOrSkipQuestion(req, res) {
           if (aq.submissionStatus === "resolved" || aq.isAnswerRevealed) return null;
           if ((room.usedTileKeys || []).includes(aq.tileKey)) return null;
           const activeRole = resolveTurnRole(room);
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const timerDurationSec = room.timerDuration || 60;
           const isAudio = aq.mediaType === "audio" || Boolean(aq.audioUrl);
           const minElapsedMs = (timerDurationSec + (isAudio ? 8 : 0)) * 1e3;
@@ -18541,7 +18588,9 @@ async function handleTimeoutOrSkipQuestion(req, res) {
             earnedPoints: 0,
             resolvedAt: now
           };
-          const msg = isTimerActuallyExpired ? `\u0627\u0646\u062A\u0647\u0649 \u0648\u0642\u062A \u0633\u0624\u0627\u0644 ${activeName} \u062F\u0648\u0646 \u0625\u062C\u0627\u0628\u0629 (\u0627\u0644\u0635\u062D\u064A\u062D\u0629: ${secret.correctAnswer}). \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}` : `\u062A\u062E\u0637\u0651\u0649 ${activeName} \u0627\u0644\u0633\u0624\u0627\u0644 \u0628\u062F\u0648\u0646 \u0646\u0642\u0627\u0637 (\u0627\u0644\u0635\u062D\u064A\u062D\u0629: ${secret.correctAnswer}). \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}`;
+          const msg = clampActionMessage(
+            isTimerActuallyExpired ? `\u0627\u0646\u062A\u0647\u0649 \u0648\u0642\u062A \u0633\u0624\u0627\u0644 ${activeName} \u062F\u0648\u0646 \u0625\u062C\u0627\u0628\u0629 (\u0627\u0644\u0635\u062D\u064A\u062D\u0629: ${secret.correctAnswer}). \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}` : `\u062A\u062E\u0637\u0651\u0649 ${activeName} \u0627\u0644\u0633\u0624\u0627\u0644 \u0628\u062F\u0648\u0646 \u0646\u0642\u0627\u0637 (\u0627\u0644\u0635\u062D\u064A\u062D\u0629: ${secret.correctAnswer}). \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}`
+          );
           const timeoutEvent = {
             id: makeEventId("evt_timeout"),
             type: "question_timeout",
@@ -18579,7 +18628,9 @@ async function handleTimeoutOrSkipQuestion(req, res) {
             winnerTeamId: outcomeData.winnerTeamId,
             winnerTeamName: outcomeData.winnerTeamName,
             winnerScore: outcomeData.winnerScore,
-            lastActionMessage: outcomeData.finishEvent ? outcomeData.finishEvent.message : msg,
+            lastActionMessage: clampActionMessage(
+              outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
+            ),
             lastActionAt: now,
             updatedAt: now
           };
@@ -18589,10 +18640,14 @@ async function handleTimeoutOrSkipQuestion(req, res) {
     });
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0625\u063A\u0644\u0627\u0642 \u0627\u0644\u0633\u0624\u0627\u0644.");
+    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0625\u063A\u0644\u0627\u0642 \u0627\u0644\u0633\u0624\u0627\u0644.", {
+      endpoint: "/api/online-rooms/:code/timeout-question",
+      actorRole: traceActorRole
+    });
   }
 }
 async function handleDismissResolvedQuestion(req, res) {
+  let traceActorRole = "unknown";
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ""));
@@ -18603,6 +18658,8 @@ async function handleDismissResolvedQuestion(req, res) {
         mutator: (raw) => {
           const room = raw;
           const role = resolveActorRole(room, user.uid);
+          if (role) traceActorRole = role;
+          else if (room.spectators?.[user.uid]) traceActorRole = "spectator";
           if (!role) {
             throw new ApiError(403, "room/not-a-player", "\u0623\u0646\u062A \u0644\u0633\u062A \u0644\u0627\u0639\u0628\u0627\u064B \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u063A\u0631\u0641\u0629.");
           }
@@ -18617,7 +18674,7 @@ async function handleDismissResolvedQuestion(req, res) {
           return {
             ...room,
             activeQuestion: null,
-            updatedAt: Date.now()
+            updatedAt: nextMonotonicTimestamp(room)
           };
         }
       });
@@ -18625,10 +18682,14 @@ async function handleDismissResolvedQuestion(req, res) {
     });
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0627\u0644\u0639\u0648\u062F\u0629 \u0644\u0644\u0648\u062D\u0629.");
+    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0627\u0644\u0639\u0648\u062F\u0629 \u0644\u0644\u0648\u062D\u0629.", {
+      endpoint: "/api/online-rooms/:code/dismiss-result",
+      actorRole: traceActorRole
+    });
   }
 }
 async function handleWalaKalimaSyncState(req, res) {
+  let traceActorRole = "unknown";
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ""));
@@ -18641,11 +18702,16 @@ async function handleWalaKalimaSyncState(req, res) {
         mutator: (raw) => {
           const room = raw;
           const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = "spectator";
+          if (room.status !== "playing" && room.status !== "in_game") {
+            throw new ApiError(400, "room/not-playing", "\u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0644\u064A\u0633\u062A \u0646\u0634\u0637\u0629 \u062D\u0627\u0644\u064A\u0627\u064B.");
+          }
           const activeRole = resolveTurnRole(room);
           if (!actorRole || actorRole !== activeRole) {
             throw new ApiError(403, "room/not-your-turn", "\u0627\u0644\u062F\u0648\u0631 \u0644\u064A\u0633 \u0644\u0643 \u0627\u0644\u0622\u0646.");
           }
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           if (!questionPayload) {
             return {
               ...room,
@@ -18670,10 +18736,14 @@ async function handleWalaKalimaSyncState(req, res) {
     });
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0645\u0632\u0627\u0645\u0646\u0629 \u062C\u0648\u0644\u0629 \u0648\u0644\u0627 \u0643\u0644\u0645\u0629.");
+    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0645\u0632\u0627\u0645\u0646\u0629 \u062C\u0648\u0644\u0629 \u0648\u0644\u0627 \u0643\u0644\u0645\u0629.", {
+      endpoint: "/api/online-rooms/:code/wala-kalima-sync",
+      actorRole: traceActorRole
+    });
   }
 }
 async function handleWalaKalimaCommit(req, res) {
+  let traceActorRole = "unknown";
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ""));
@@ -18691,6 +18761,11 @@ async function handleWalaKalimaCommit(req, res) {
         mutator: (raw) => {
           const room = raw;
           const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = "spectator";
+          if (room.status !== "playing" && room.status !== "in_game") {
+            throw new ApiError(400, "room/not-playing", "\u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0644\u064A\u0633\u062A \u0646\u0634\u0637\u0629 \u062D\u0627\u0644\u064A\u0627\u064B.");
+          }
           const activeRole = resolveTurnRole(room);
           if (!actorRole || actorRole !== activeRole) {
             throw new ApiError(403, "room/not-your-turn", "\u0627\u0644\u062F\u0648\u0631 \u0644\u064A\u0633 \u0644\u0643 \u0627\u0644\u0622\u0646.");
@@ -18709,9 +18784,11 @@ async function handleWalaKalimaCommit(req, res) {
           const nextTurnNumber = (room.turnNumber || 1) + 1;
           const actorName = getRoleDisplayName(room, actorRole);
           const nextTurnName = getRoleDisplayName(room, nextTurnRole);
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
-          const msg = earnedPoints > 0 ? `\u0623\u062A\u0645\u0651 ${actorName} \u062C\u0648\u0644\u0629 \u0648\u0644\u0627 \u0643\u0644\u0645\u0629 \u0648\u062D\u0635\u062F +${earnedPoints} \u0646\u0642\u0637\u0629! \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}` : `\u0623\u062A\u0645\u0651 ${actorName} \u062C\u0648\u0644\u0629 \u0648\u0644\u0627 \u0643\u0644\u0645\u0629 \u062F\u0648\u0646 \u0646\u0642\u0627\u0637. \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}`;
+          const msg = clampActionMessage(
+            earnedPoints > 0 ? `\u0623\u062A\u0645\u0651 ${actorName} \u062C\u0648\u0644\u0629 \u0648\u0644\u0627 \u0643\u0644\u0645\u0629 \u0648\u062D\u0635\u062F +${earnedPoints} \u0646\u0642\u0637\u0629! \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}` : `\u0623\u062A\u0645\u0651 ${actorName} \u062C\u0648\u0644\u0629 \u0648\u0644\u0627 \u0643\u0644\u0645\u0629 \u062F\u0648\u0646 \u0646\u0642\u0627\u0637. \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}`
+          );
           const wkEvent = {
             id: makeEventId("evt_wk"),
             type: "answer_submitted",
@@ -18749,7 +18826,9 @@ async function handleWalaKalimaCommit(req, res) {
             winnerTeamId: outcomeData.winnerTeamId,
             winnerTeamName: outcomeData.winnerTeamName,
             winnerScore: outcomeData.winnerScore,
-            lastActionMessage: outcomeData.finishEvent ? outcomeData.finishEvent.message : msg,
+            lastActionMessage: clampActionMessage(
+              outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
+            ),
             lastActionAt: now,
             updatedAt: now
           };
@@ -18759,10 +18838,14 @@ async function handleWalaKalimaCommit(req, res) {
     });
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0627\u0639\u062A\u0645\u0627\u062F \u0646\u062A\u064A\u062C\u0629 \u0648\u0644\u0627 \u0643\u0644\u0645\u0629.");
+    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0627\u0639\u062A\u0645\u0627\u062F \u0646\u062A\u064A\u062C\u0629 \u0648\u0644\u0627 \u0643\u0644\u0645\u0629.", {
+      endpoint: "/api/online-rooms/:code/wala-kalima-commit",
+      actorRole: traceActorRole
+    });
   }
 }
 async function handleFinishOnlineMatch(req, res) {
+  let traceActorRole = "unknown";
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ""));
@@ -18772,13 +18855,18 @@ async function handleFinishOnlineMatch(req, res) {
         idToken,
         mutator: (raw) => {
           const room = raw;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = "spectator";
           const hostUid = room.hostUid || room.hostId;
           if (user.uid !== hostUid) {
             throw new ApiError(403, "room/host-only", "\u0627\u0644\u0645\u0636\u064A\u0641 \u0641\u0642\u0637 \u064A\u0645\u0644\u0643 \u0635\u0644\u0627\u062D\u064A\u0629 \u0625\u0646\u0647\u0627\u0621 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629.");
           }
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const outcome = evaluateMatchOutcome(room.teams || []);
-          const msg = outcome.isZeroScore ? "\u0623\u0646\u0647\u0649 \u0627\u0644\u0645\u0636\u064A\u0641 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0628\u062F\u0648\u0646 \u0646\u0642\u0627\u0637 \u0645\u0633\u062C\u0644\u0629" : outcome.isTie ? "\u0627\u0646\u062A\u0647\u062A \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0628\u0627\u0644\u062A\u0639\u0627\u062F\u0644 \u0628\u064A\u0646 \u0627\u0644\u0645\u0636\u064A\u0641 \u0648\u0627\u0644\u0636\u064A\u0641!" : `\u0627\u0646\u062A\u0647\u062A \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629! \u0645\u0628\u0631\u0648\u0643 \u0627\u0644\u0641\u0648\u0632 \u0644\u0640 ${outcome.winnerTeamName} \u{1F3C6}`;
+          const msg = clampActionMessage(
+            outcome.isZeroScore ? "\u0623\u0646\u0647\u0649 \u0627\u0644\u0645\u0636\u064A\u0641 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0628\u062F\u0648\u0646 \u0646\u0642\u0627\u0637 \u0645\u0633\u062C\u0644\u0629" : outcome.isTie ? "\u0627\u0646\u062A\u0647\u062A \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0628\u0627\u0644\u062A\u0639\u0627\u062F\u0644 \u0628\u064A\u0646 \u0627\u0644\u0645\u0636\u064A\u0641 \u0648\u0627\u0644\u0636\u064A\u0641!" : `\u0627\u0646\u062A\u0647\u062A \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629! \u0645\u0628\u0631\u0648\u0643 \u0627\u0644\u0641\u0648\u0632 \u0644\u0640 ${outcome.winnerTeamName} \u{1F3C6}`
+          );
           return {
             ...room,
             status: "finished",
@@ -18804,10 +18892,14 @@ async function handleFinishOnlineMatch(req, res) {
     });
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0625\u0646\u0647\u0627\u0621 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629.");
+    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0625\u0646\u0647\u0627\u0621 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629.", {
+      endpoint: "/api/online-rooms/:code/finish",
+      actorRole: traceActorRole
+    });
   }
 }
 async function handleRestartOnlineMatch(req, res) {
+  let traceActorRole = "unknown";
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ""));
@@ -18817,15 +18909,20 @@ async function handleRestartOnlineMatch(req, res) {
         idToken,
         mutator: (raw) => {
           const room = raw;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = "spectator";
           const hostUid = room.hostUid || room.hostId;
           if (user.uid !== hostUid) {
             throw new ApiError(403, "room/host-only", "\u0627\u0644\u0645\u0636\u064A\u0641 \u0641\u0642\u0637 \u064A\u0645\u0644\u0643 \u0635\u0644\u0627\u062D\u064A\u0629 \u0625\u0639\u0627\u062F\u0629 \u0628\u062F\u0621 \u0627\u0644\u062C\u0648\u0644\u0629.");
           }
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const resetTeams = (room.teams || []).map((t) => ({ ...t, score: 0 }));
           const hasGuest = Boolean(room.guestUid || room.guestId) || Object.keys(room.players || {}).length >= 2;
           const hostName = getRoleDisplayName(room, "host");
-          const msg = `\u0623\u0639\u0627\u062F \u0627\u0644\u0645\u0636\u064A\u0641 ${hostName} \u062A\u0634\u063A\u064A\u0644 \u0627\u0644\u063A\u0631\u0641\u0629 \u0644\u062C\u0648\u0644\u0629 \u062C\u062F\u064A\u062F\u0629! \u0627\u062E\u062A\u0627\u0631\u0648\u0627 \u0627\u0644\u0641\u0626\u0627\u062A \u0648\u0623\u0643\u0651\u062F\u0648\u0647\u0627`;
+          const msg = clampActionMessage(
+            `\u0623\u0639\u0627\u062F \u0627\u0644\u0645\u0636\u064A\u0641 ${hostName} \u062A\u0634\u063A\u064A\u0644 \u0627\u0644\u063A\u0631\u0641\u0629 \u0644\u062C\u0648\u0644\u0629 \u062C\u062F\u064A\u062F\u0629! \u0627\u062E\u062A\u0627\u0631\u0648\u0627 \u0627\u0644\u0641\u0626\u0627\u062A \u0648\u0623\u0643\u0651\u062F\u0648\u0647\u0627`
+          );
           return {
             ...room,
             status: hasGuest ? "selecting_categories" : "waiting_for_opponent",
@@ -18863,10 +18960,14 @@ async function handleRestartOnlineMatch(req, res) {
     });
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0625\u0639\u0627\u062F\u0629 \u0628\u062F\u0621 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629.");
+    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0625\u0639\u0627\u062F\u0629 \u0628\u062F\u0621 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629.", {
+      endpoint: "/api/online-rooms/:code/restart",
+      actorRole: traceActorRole
+    });
   }
 }
 async function handleClaimHostRole(req, res) {
+  let traceActorRole = "unknown";
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ""));
@@ -18878,11 +18979,16 @@ async function handleClaimHostRole(req, res) {
           const room = raw;
           const currentHostUid = room.hostUid || room.hostId;
           const candidate = room.players?.[user.uid];
+          if (candidate) {
+            traceActorRole = candidate.isHost ? "host" : "guest";
+          } else if (room.spectators?.[user.uid]) {
+            traceActorRole = "spectator";
+          }
           if (!candidate) {
             throw new ApiError(403, "room/not-a-player", "\u0623\u0646\u062A \u0644\u0633\u062A \u0644\u0627\u0639\u0628\u0627\u064B \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u063A\u0631\u0641\u0629.");
           }
           const currentHost = room.players?.[currentHostUid];
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const isStale = !currentHost || currentHost.connectionStatus === "offline" || now - (currentHost.lastSeen || 0) > HOST_STALE_THRESHOLD_MS;
           if (!isStale && currentHostUid !== user.uid) {
             throw new ApiError(
@@ -18923,7 +19029,9 @@ async function handleClaimHostRole(req, res) {
             connectionStatus: "online",
             lastSeen: now
           };
-          const msg = `\u0627\u0646\u062A\u0642\u0644\u062A \u0635\u0644\u0627\u062D\u064A\u0629 \u0625\u062F\u0627\u0631\u0629 \u0627\u0644\u063A\u0631\u0641\u0629 \u0625\u0644\u0649 ${candidate.name} \u0628\u0639\u062F \u0627\u0646\u0642\u0637\u0627\u0639 \u0627\u0644\u0645\u0636\u064A\u0641 \u0627\u0644\u0633\u0627\u0628\u0642`;
+          const msg = clampActionMessage(
+            `\u0627\u0646\u062A\u0642\u0644\u062A \u0635\u0644\u0627\u062D\u064A\u0629 \u0625\u062F\u0627\u0631\u0629 \u0627\u0644\u063A\u0631\u0641\u0629 \u0625\u0644\u0649 ${candidate.name} \u0628\u0639\u062F \u0627\u0646\u0642\u0637\u0627\u0639 \u0627\u0644\u0645\u0636\u064A\u0641 \u0627\u0644\u0633\u0627\u0628\u0642`
+          );
           return {
             ...room,
             hostId: user.uid,
@@ -18949,7 +19057,10 @@ async function handleClaimHostRole(req, res) {
     });
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0646\u0642\u0644 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0645\u0636\u064A\u0641.");
+    handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0646\u0642\u0644 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0645\u0636\u064A\u0641.", {
+      endpoint: "/api/online-rooms/:code/claim-host",
+      actorRole: traceActorRole
+    });
   }
 }
 export {

@@ -44,6 +44,9 @@ import {
   loadExpandedQuestionsBank,
   matchesSubcategoryQuestion,
   mergeActiveQuestionsWithManifest,
+  readPersistentActiveSubcategories,
+  readPersistentAdminSubcategories,
+  readPersistentMainCategories,
   recordGameSessionInFirestore,
   seedInitialQuestionsToFirestore,
 } from './services/questionService';
@@ -341,10 +344,11 @@ export default function App() {
 
   // Firestore Questions, Categories & Contact Settings State
   const [allQuestions, setAllQuestions] = useState<TriviaQuestion[]>([]);
-  const [mainCategories, setMainCategories] =
-    useState<MainCategoryMeta[]>(MAIN_CATEGORIES);
+  const [mainCategories, setMainCategories] = useState<MainCategoryMeta[]>(
+    () => readPersistentMainCategories() || MAIN_CATEGORIES
+  );
   const [subcategories, setSubcategories] = useState<SubcategoryItem[]>(
-    DEFAULT_SUBCATEGORIES
+    () => readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES
   );
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [initialMinSplashDone, setInitialMinSplashDone] = useState(false);
@@ -405,6 +409,8 @@ export default function App() {
   mainCategoriesRef.current = mainCategories;
   const subcategoriesRef = useRef<SubcategoryItem[]>(subcategories);
   subcategoriesRef.current = subcategories;
+  const allQuestionsRef = useRef<TriviaQuestion[]>(allQuestions);
+  allQuestionsRef.current = allQuestions;
   const playModeRef = useRef<GamePlayMode>(playMode);
   playModeRef.current = playMode;
   const userRef = useRef<User | null>(user);
@@ -855,7 +861,19 @@ export default function App() {
       return mains;
     } catch (err) {
       console.error('Failed to load main categories from Firestore:', err);
-      return MAIN_CATEGORIES;
+      const persistent = readPersistentMainCategories();
+      if (persistent && persistent.length > 0) {
+        setMainCategories(persistent);
+        return persistent;
+      }
+      const offlineSnap = await loadActiveOfflineDataset().catch(() => null);
+      if (offlineSnap && offlineSnap.mainCategories.length > 0) {
+        setMainCategories(offlineSnap.mainCategories);
+        return offlineSnap.mainCategories;
+      }
+      return mainCategoriesRef.current.length > 0
+        ? mainCategoriesRef.current
+        : MAIN_CATEGORIES;
     }
   }, []);
 
@@ -875,7 +893,21 @@ export default function App() {
         return subs;
       } catch (err) {
         console.error('Failed to load subcategories from Firestore:', err);
-        return DEFAULT_SUBCATEGORIES;
+        const persistent =
+          (adminAccess ? readPersistentAdminSubcategories() : null) ||
+          readPersistentActiveSubcategories();
+        if (persistent && persistent.length > 0) {
+          setSubcategories(persistent);
+          return persistent;
+        }
+        const offlineSnap = await loadActiveOfflineDataset().catch(() => null);
+        if (offlineSnap && offlineSnap.subcategories.length > 0) {
+          setSubcategories(offlineSnap.subcategories);
+          return offlineSnap.subcategories;
+        }
+        return subcategoriesRef.current.length > 0
+          ? subcategoriesRef.current
+          : DEFAULT_SUBCATEGORIES;
       }
     },
     []
@@ -1038,13 +1070,19 @@ export default function App() {
           cancelDeferredSync?.();
           cancelDeferredSync = scheduleDeferredTask(() => {
             void (async () => {
-              const activeForOffline = (loadedQuestions || []).filter(
+              const effectiveQuestions =
+                loadedQuestions && loadedQuestions.length > 0
+                  ? loadedQuestions
+                  : allQuestionsRef.current;
+              const activeForOffline = effectiveQuestions.filter(
                 (q) => q.status !== 'rejected'
               );
-              if (activeForOffline.length === 0 && deletedBuiltinIdsCountRef.current > 0) {
-                await clearOfflineDatasetSnapshots();
-                const nextStatus = await getOfflineDataStatus();
-                setOfflineStatus({ ...nextStatus, syncing: false });
+              if (activeForOffline.length === 0) {
+                if (!isFirestoreQuotaPaused() && deletedBuiltinIdsCountRef.current > 0) {
+                  await clearOfflineDatasetSnapshots();
+                  const nextStatus = await getOfflineDataStatus();
+                  setOfflineStatus({ ...nextStatus, syncing: false });
+                }
                 return;
               }
               const syncRes = await syncOfflineDatasetAtomically(
@@ -1140,8 +1178,14 @@ export default function App() {
           mediaUrlsCached: snap.mediaUrlsCached,
           mediaUrlsTotal: snap.mediaUrlsTotal,
         }));
-        setMainCategories(snap.mainCategories);
-        setSubcategories(snap.subcategories);
+        if (bootstrappedCatalogScopeRef.current === 'none') {
+          if (!readPersistentMainCategories()) {
+            setMainCategories(snap.mainCategories);
+          }
+          if (!readPersistentActiveSubcategories()) {
+            setSubcategories(snap.subcategories);
+          }
+        }
         setAllQuestions((prev) => (prev.length > 0 ? prev : snap.questions));
         setCategoriesLoaded(true);
       } else {
@@ -2295,10 +2339,38 @@ export default function App() {
                   }}
                   onRefreshMainCategories={async () => {
                     const mains = await loadMainCategories(true);
-                    await loadSubcategories(isAdmin, mains, true);
+                    const subs = await loadSubcategories(isAdmin, mains, true);
+                    const activeQs = allQuestionsRef.current.filter(
+                      (q) => q.status !== 'rejected'
+                    );
+                    if (activeQs.length > 0) {
+                      void syncOfflineDatasetAtomically(
+                        {
+                          mainCategories: mains,
+                          subcategories: subs,
+                          questions: activeQs,
+                          source: 'firebase',
+                        },
+                        { precacheMedia: false }
+                      );
+                    }
                   }}
                   onRefreshSubcategories={async () => {
-                    await loadSubcategories(isAdmin, undefined, true);
+                    const subs = await loadSubcategories(isAdmin, undefined, true);
+                    const activeQs = allQuestionsRef.current.filter(
+                      (q) => q.status !== 'rejected'
+                    );
+                    if (activeQs.length > 0) {
+                      void syncOfflineDatasetAtomically(
+                        {
+                          mainCategories: mainCategoriesRef.current,
+                          subcategories: subs,
+                          questions: activeQs,
+                          source: 'firebase',
+                        },
+                        { precacheMedia: false }
+                      );
+                    }
                   }}
                   onRefreshContactSettings={async () => {
                     await loadContactSettings();

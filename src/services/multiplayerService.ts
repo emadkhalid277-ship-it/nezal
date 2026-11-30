@@ -29,7 +29,7 @@ export class RoomApiError extends Error {
   }
 }
 
-const ROOMS_COLLECTION = 'gameSessions';
+const ROOMS_COLLECTION = 'gameRooms';
 const ROOM_DOC_PREFIX = 'room_';
 const PLAYER_STORAGE_KEY = 'nizal_mp_player_v1';
 const ACTIVE_ROOM_STORAGE_KEY = 'nizal_active_online_room_v1';
@@ -245,32 +245,44 @@ async function callRoomApi<T>(
     );
   }
 
-  const idToken = await getIdTokenOrThrow(user);
+  const effectiveUser = user || auth.currentUser;
+  const doFetchWithToken = async (token: string): Promise<Response> => {
+    try {
+      return await fetch(path, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${token}`,
+        },
+        body: JSON.stringify(body),
+      });
+    } catch {
+      console.warn('[NIZAL RoomApi Trace]', {
+        endpoint,
+        actorRole,
+        status: 0,
+        code: 'network/offline',
+        reason: 'fetch_network_failure',
+      });
+      throw new RoomApiError(
+        0,
+        'network/offline',
+        'تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت ثم المحاولة مجدداً.'
+      );
+    }
+  };
+
+  let idToken = await getIdTokenOrThrow(effectiveUser);
   trackFirestoreOp('online_api', 'api_call', 1, path);
 
-  let res: Response;
-  try {
-    res = await fetch(path, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${idToken}`,
-      },
-      body: JSON.stringify(body),
-    });
-  } catch {
-    console.warn('[NIZAL RoomApi Trace]', {
-      endpoint,
-      actorRole,
-      status: 0,
-      code: 'network/offline',
-      reason: 'fetch_network_failure',
-    });
-    throw new RoomApiError(
-      0,
-      'network/offline',
-      'تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت ثم المحاولة مجدداً.'
-    );
+  let res = await doFetchWithToken(idToken);
+  if (res.status === 401 && effectiveUser) {
+    try {
+      idToken = await effectiveUser.getIdToken(true);
+      res = await doFetchWithToken(idToken);
+    } catch {
+      // Keep original 401 response if forced refresh fails
+    }
   }
 
   const payload = (await res.json().catch(() => ({}))) as {
@@ -365,7 +377,13 @@ export async function fetchOnlineRoom(code: string): Promise<OnlineGameRoom | nu
       trackFirestoreOp('online_room_fetch', 'read', 1, cleanCode);
       snap = await getDoc(doc(db, ROOMS_COLLECTION, cleanCode));
     }
-    if (!snap.exists()) return null;
+    if (!snap.exists()) {
+      const legacySnap = await getDoc(doc(db, 'gameSessions', `${ROOM_DOC_PREFIX}${cleanCode}`)).catch(() => null);
+      if (legacySnap && legacySnap.exists()) {
+        return legacySnap.data() as OnlineGameRoom;
+      }
+      return null;
+    }
     return snap.data() as OnlineGameRoom;
   } catch (err) {
     if (isFirestoreQuotaExceededError(err)) {

@@ -19,7 +19,6 @@ import {
   getDocFromServer,
 } from 'firebase/firestore';
 import { getStorage } from 'firebase/storage';
-import { getAnalytics, isSupported } from 'firebase/analytics';
 import firebaseConfig from '../../firebase-applet-config.json';
 import {
   markPresenceOfflineNow,
@@ -45,19 +44,8 @@ export const auth = getAuth(app);
 export const storage = getStorage(app);
 export const googleProvider = new GoogleAuthProvider();
 
-// Optional Analytics
-export let analytics: ReturnType<typeof getAnalytics> | null = null;
-if (typeof window !== 'undefined' && firebaseConfig.measurementId) {
-  isSupported().then((supported) => {
-    if (supported) {
-      try {
-        analytics = getAnalytics(app);
-      } catch {
-        // ignore analytics init error in restricted iframes
-      }
-    }
-  });
-}
+// Analytics disabled in client bundle to avoid background Installations API fetch failures
+export const analytics = null;
 
 export const BOOTSTRAPPED_ADMIN_EMAIL = 'emadkhalid277@gmail.com';
 

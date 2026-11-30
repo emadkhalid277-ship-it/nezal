@@ -217,6 +217,72 @@ class ServiceCache {
 
 export const serviceCache = new ServiceCache();
 
+const PERSISTENT_MAIN_CATS_KEY = 'nizal_persistent_main_categories_v1';
+const PERSISTENT_ACTIVE_SUBS_KEY = 'nizal_persistent_active_subcategories_v1';
+const PERSISTENT_ADMIN_SUBS_KEY = 'nizal_persistent_admin_subcategories_v1';
+
+function readPersistentCatalogSnapshot<T>(key: string): T[] | null {
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { data?: T[] } | T[];
+    if (Array.isArray(parsed)) {
+      return parsed.length > 0 ? parsed : null;
+    }
+    if (parsed && Array.isArray(parsed.data) && parsed.data.length > 0) {
+      return parsed.data;
+    }
+  } catch {
+    // ignore storage access issues
+  }
+  return null;
+}
+
+function writePersistentCatalogSnapshot<T extends { imageUrl?: string }>(
+  key: string,
+  items: T[]
+): void {
+  try {
+    localStorage.setItem(key, JSON.stringify({ timestamp: Date.now(), data: items }));
+  } catch {
+    // Retry stripping bulky inline data URIs if storage quota is tight
+    try {
+      const compact = items.map((item) =>
+        item.imageUrl && item.imageUrl.startsWith('data:') && item.imageUrl.length > 4096
+          ? { ...item, imageUrl: '' }
+          : item
+      );
+      localStorage.setItem(key, JSON.stringify({ timestamp: Date.now(), data: compact }));
+    } catch {
+      // ignore storage access issues
+    }
+  }
+}
+
+function removeIdsFromPersistentSnapshot(key: string, idsToRemove: Set<string>): void {
+  if (idsToRemove.size === 0) return;
+  try {
+    const existing = readPersistentCatalogSnapshot<{ id: string; imageUrl?: string }>(key);
+    if (!existing) return;
+    const filtered = existing.filter((item) => !idsToRemove.has(item.id));
+    localStorage.setItem(key, JSON.stringify({ timestamp: Date.now(), data: filtered }));
+  } catch {
+    // ignore
+  }
+}
+
+export function readPersistentMainCategories(): MainCategoryMeta[] | null {
+  return readPersistentCatalogSnapshot<MainCategoryMeta>(PERSISTENT_MAIN_CATS_KEY);
+}
+
+export function readPersistentActiveSubcategories(): SubcategoryItem[] | null {
+  return readPersistentCatalogSnapshot<SubcategoryItem>(PERSISTENT_ACTIVE_SUBS_KEY);
+}
+
+export function readPersistentAdminSubcategories(): SubcategoryItem[] | null {
+  return readPersistentCatalogSnapshot<SubcategoryItem>(PERSISTENT_ADMIN_SUBS_KEY);
+}
+
 function sanitizeId(rawId: string): string {
   const cleaned = rawId.replace(/[^a-zA-Z0-9_-]/g, '-').slice(0, 128);
   return cleaned || `item-${Date.now()}`;
@@ -502,6 +568,7 @@ export function mergeSubcategories(
   mainCategories: MainCategoryMeta[] = MAIN_CATEGORIES
 ): SubcategoryItem[] {
   const byId = new Map<string, SubcategoryItem>();
+  const explicitlyDeletedIds = new Set<string>(REMOVED_SUBCATEGORY_IDS);
   const mainById = new Map<string, MainCategoryMeta>();
   const mainByName = new Map<string, MainCategoryMeta>();
 
@@ -540,6 +607,7 @@ export function mergeSubcategories(
 
   for (const sub of firestoreSubs) {
     if (sub.id === 'sub-naruto-aot' && sub.name === 'ناروتو وهجوم العمالقة') {
+      explicitlyDeletedIds.add(sub.id);
       continue;
     }
     if (
@@ -548,10 +616,12 @@ export function mergeSubcategories(
       REMOVED_MAIN_CATEGORY_IDS.has(sub.mainCategoryId) ||
       REMOVED_MAIN_CATEGORY_NAMES.has(sub.mainCategory)
     ) {
+      explicitlyDeletedIds.add(sub.id);
       byId.delete(sub.id);
       continue;
     }
     if (sub.isDeleted) {
+      explicitlyDeletedIds.add(sub.id);
       byId.delete(sub.id);
       continue;
     }
@@ -574,13 +644,14 @@ export function mergeSubcategories(
     });
   }
 
-  // Always ensure interactive Wala Kalima content types exist even when Firestore already has legacy subcategories
+  // Ensure interactive Wala Kalima content types exist ONLY if not explicitly deleted in Firestore
   const walaMain =
     mainByName.get('ولا كلمة') ||
     mainById.get('main-wala-kalima') ||
     mainById.get('main-1793867682734-xevr');
   for (const def of DEFAULT_SUBCATEGORIES) {
     if (!def.id.startsWith('sub-wk-')) continue;
+    if (explicitlyDeletedIds.has(def.id)) continue;
     if (!byId.has(def.id)) {
       byId.set(def.id, {
         ...def,
@@ -609,7 +680,7 @@ export async function fetchMainCategoriesFromFirestore(
   if (isFirestoreQuotaPaused()) {
     const stale = serviceCache.get<MainCategoryMeta[]>('main_categories');
     if (stale && Array.isArray(stale) && stale.length > 0) return stale;
-    return MAIN_CATEGORIES;
+    return readPersistentMainCategories() || MAIN_CATEGORIES;
   }
 
   try {
@@ -629,6 +700,8 @@ export async function fetchMainCategoriesFromFirestore(
     }
 
     const canonicalLoadedIds = new Set<string>();
+    const firestoreDocIds = new Set(snap.docs.map((d) => d.id));
+    const deletedMainIds = new Set<string>(REMOVED_MAIN_CATEGORY_IDS);
 
     snap.docs.forEach((d) => {
       const data = d.data();
@@ -640,23 +713,25 @@ export async function fetchMainCategoriesFromFirestore(
         REMOVED_MAIN_CATEGORY_IDS.has(docId) ||
         REMOVED_MAIN_CATEGORY_NAMES.has(docName)
       ) {
+        deletedMainIds.add(docId);
         byId.delete(docId);
         return;
       }
 
       if (data.isDeleted === true) {
+        deletedMainIds.add(docId);
         byId.delete(docId);
         return;
       }
 
       const existingDef =
         byId.get(docId) ||
-        Array.from(byId.values()).find((m) => m.name === docName);
+        Array.from(byId.values()).find((m) => m.name === docName && !deletedMainIds.has(m.id));
 
       const targetId = existingDef ? existingDef.id : docId;
       if (docId === targetId) {
         canonicalLoadedIds.add(targetId);
-      } else if (canonicalLoadedIds.has(targetId)) {
+      } else if (canonicalLoadedIds.has(targetId) || firestoreDocIds.has(targetId)) {
         // Do not let a legacy duplicate document overwrite the canonical Firestore document
         return;
       }
@@ -734,11 +809,14 @@ export async function fetchMainCategoriesFromFirestore(
 
     const result = Array.from(byId.values()).sort((a, b) => a.sortOrder - b.sortOrder);
     serviceCache.set('main_categories', result);
+    writePersistentCatalogSnapshot(PERSISTENT_MAIN_CATS_KEY, result);
     return result;
   } catch (error) {
     if (isFirestoreQuotaExceededError(error)) {
       triggerFirestoreQuotaCooldown('questions_bootstrap', error);
-      return MAIN_CATEGORIES;
+      const stale = serviceCache.get<MainCategoryMeta[]>('main_categories');
+      if (stale && Array.isArray(stale) && stale.length > 0) return stale;
+      return readPersistentMainCategories() || MAIN_CATEGORIES;
     }
     handleFirestoreError(error, OperationType.LIST, MAIN_CATEGORIES_COLLECTION);
   }
@@ -1027,6 +1105,12 @@ export async function deleteMainCategoryFromFirestore(
     }
 
     await batch.commit();
+    removeIdsFromPersistentSnapshot(PERSISTENT_MAIN_CATS_KEY, new Set([docId]));
+    if (options.mode === 'delete_subcategories' && relatedSubcategories.length > 0) {
+      const removedSubIds = new Set(relatedSubcategories.map((s) => s.id));
+      removeIdsFromPersistentSnapshot(PERSISTENT_ACTIVE_SUBS_KEY, removedSubIds);
+      removeIdsFromPersistentSnapshot(PERSISTENT_ADMIN_SUBS_KEY, removedSubIds);
+    }
     serviceCache.invalidate('main_categories');
     serviceCache.invalidate('active_subcategories');
     serviceCache.invalidate('admin_subcategories');
@@ -1315,7 +1399,7 @@ export async function fetchActiveSubcategories(
   if (isFirestoreQuotaPaused()) {
     const stale = serviceCache.get<SubcategoryItem[]>('active_subcategories');
     if (stale && Array.isArray(stale) && stale.length > 0) return stale;
-    return DEFAULT_SUBCATEGORIES;
+    return readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
   }
 
   try {
@@ -1326,11 +1410,14 @@ export async function fetchActiveSubcategories(
       (s) => s.isActive && !s.isDeleted
     );
     serviceCache.set('active_subcategories', result);
+    writePersistentCatalogSnapshot(PERSISTENT_ACTIVE_SUBS_KEY, result);
     return result;
   } catch (error) {
     if (isFirestoreQuotaExceededError(error)) {
       triggerFirestoreQuotaCooldown('questions_bootstrap', error);
-      return DEFAULT_SUBCATEGORIES;
+      const stale = serviceCache.get<SubcategoryItem[]>('active_subcategories');
+      if (stale && Array.isArray(stale) && stale.length > 0) return stale;
+      return readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
     }
     handleFirestoreError(error, OperationType.LIST, SUBCATEGORIES_COLLECTION);
   }
@@ -1350,7 +1437,7 @@ export async function fetchAllSubcategoriesForAdmin(
   if (isFirestoreQuotaPaused()) {
     const stale = serviceCache.get<SubcategoryItem[]>('admin_subcategories');
     if (stale && Array.isArray(stale) && stale.length > 0) return stale;
-    return DEFAULT_SUBCATEGORIES;
+    return readPersistentAdminSubcategories() || readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
   }
 
   try {
@@ -1359,11 +1446,18 @@ export async function fetchAllSubcategoriesForAdmin(
     const fromDb = snap.docs.map((d) => mapDocToSubcategory(d.id, d.data()));
     const result = mergeSubcategories(fromDb, mainCategories);
     serviceCache.set('admin_subcategories', result);
+    writePersistentCatalogSnapshot(PERSISTENT_ADMIN_SUBS_KEY, result);
+    writePersistentCatalogSnapshot(
+      PERSISTENT_ACTIVE_SUBS_KEY,
+      result.filter((s) => s.isActive && !s.isDeleted)
+    );
     return result;
   } catch (error) {
     if (isFirestoreQuotaExceededError(error)) {
       triggerFirestoreQuotaCooldown('questions_bootstrap', error);
-      return DEFAULT_SUBCATEGORIES;
+      const stale = serviceCache.get<SubcategoryItem[]>('admin_subcategories');
+      if (stale && Array.isArray(stale) && stale.length > 0) return stale;
+      return readPersistentAdminSubcategories() || readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
     }
     handleFirestoreError(error, OperationType.LIST, SUBCATEGORIES_COLLECTION);
   }
@@ -1570,6 +1664,9 @@ export async function deleteSubcategorySafeFromFirestore(
     }
 
     await batch.commit();
+    const removedSet = new Set([docId, sub.id]);
+    removeIdsFromPersistentSnapshot(PERSISTENT_ACTIVE_SUBS_KEY, removedSet);
+    removeIdsFromPersistentSnapshot(PERSISTENT_ADMIN_SUBS_KEY, removedSet);
     serviceCache.invalidate('active_subcategories');
     serviceCache.invalidate('admin_subcategories');
   } catch (error) {

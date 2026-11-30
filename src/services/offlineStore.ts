@@ -222,13 +222,13 @@ export function computeDatasetChecksum(params: {
   feed(`m:${params.mainCategories.length}|`);
   for (const m of params.mainCategories) {
     feed(
-      `${m.id}:${m.name}:${m.sortOrder}:${m.isActive}:${Boolean(m.isComingSoon)}:${m.imageUrl || ''}|`
+      `${m.id}:${m.name}:${m.sortOrder}:${m.isActive}:${Boolean(m.isComingSoon)}:${Boolean(m.isDeleted)}:${m.imageUrl || ''}|`
     );
   }
   feed(`s:${params.subcategories.length}|`);
   for (const s of params.subcategories) {
     feed(
-      `${s.id}:${s.name}:${s.mainCategoryId || ''}:${s.sortOrder}:${s.isActive}:${Boolean(s.isComingSoon)}:${s.imageUrl || ''}|`
+      `${s.id}:${s.name}:${s.mainCategoryId || ''}:${s.sortOrder}:${s.isActive}:${Boolean(s.isComingSoon)}:${Boolean(s.isDeleted)}:${s.imageUrl || ''}|`
     );
   }
   feed(`q:${params.questions.length}|`);

@@ -456,10 +456,10 @@ export function buildCanonicalMatches(
 
   // 1. Canonicalize Online Matches (deduplicated 1 match per roomCode)
   onlineGroups.forEach((docs, roomCode) => {
-    // Prefer gameSessions/gameRooms doc as canonical room state
+    // Prefer gameRooms doc (active online rooms collection), falling back to legacy gameSessions
     const roomDoc =
-      docs.find((d) => d.source === 'gameSessions') ||
       docs.find((d) => d.source === 'gameRooms') ||
+      docs.find((d) => d.source === 'gameSessions') ||
       docs[0];
     const matchDocs = docs.filter((d) => d.source === 'userGameMatches');
 

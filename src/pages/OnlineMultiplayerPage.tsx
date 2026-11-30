@@ -219,6 +219,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   const [optimisticMyPicks, setOptimisticMyPicks] = useState<string[] | null>(null);
   const [categoryBrowserError, setCategoryBrowserError] = useState<string | null>(null);
   const [isConfirmingBusy, setIsConfirmingBusy] = useState<boolean>(false);
+  const [isClaimingHost, setIsClaimingHost] = useState<boolean>(false);
+  const [isFinishingGame, setIsFinishingGame] = useState<boolean>(false);
+  const [isRestartingGame, setIsRestartingGame] = useState<boolean>(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState<boolean>(false);
 
   // Active question interaction & timer
@@ -343,6 +346,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     setOptimisticMyPicks(null);
     setCategoryBrowserError(null);
     pendingCategoryOpsRef.current = 0;
+    setActiveOnlineWkTile(null);
+    setOnlineZoomedImageUrl(null);
   }, [currentRoom?.code]);
 
   const showTransientToast = useCallback((msg: string) => {
@@ -377,7 +382,18 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
   const applyRoomMutationSuccess = useCallback((updatedRoom: OnlineGameRoom) => {
     lastRoomMutationAtRef.current = Date.now();
-    setCurrentRoom(updatedRoom);
+    setCurrentRoom((prev) => {
+      if (
+        prev &&
+        prev.code === updatedRoom.code &&
+        typeof prev.updatedAt === 'number' &&
+        typeof updatedRoom.updatedAt === 'number' &&
+        updatedRoom.updatedAt < prev.updatedAt
+      ) {
+        return prev;
+      }
+      return updatedRoom;
+    });
   }, []);
 
   const handleRoomActionError = useCallback((err: any, fallback: string) => {
@@ -420,7 +436,18 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           setCurrentRoom(null);
           return;
         }
-        setCurrentRoom(updatedRoom);
+        setCurrentRoom((prev) => {
+          if (
+            prev &&
+            prev.code === updatedRoom.code &&
+            typeof prev.updatedAt === 'number' &&
+            typeof updatedRoom.updatedAt === 'number' &&
+            updatedRoom.updatedAt < prev.updatedAt
+          ) {
+            return prev;
+          }
+          return updatedRoom;
+        });
       },
       (err) => {
         console.error('Room subscription error:', err);
@@ -572,13 +599,13 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             user,
           });
           if (!cancelled) {
-            setCurrentRoom(room);
+            applyRoomMutationSuccess(room);
             connectToRoomStream(room.code);
           }
         } else if (isMember) {
           if (existing.status === 'finished' || existing.status === 'completed') {
             if (!cancelled) {
-              setCurrentRoom(existing);
+              applyRoomMutationSuccess(existing);
               connectToRoomStream(existing.code);
             }
           } else {
@@ -588,7 +615,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               user,
             });
             if (!cancelled) {
-              setCurrentRoom(room);
+              applyRoomMutationSuccess(room);
               connectToRoomStream(room.code);
             }
           }
@@ -610,7 +637,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     return () => {
       cancelled = true;
     };
-  }, [user, autoJoinNonce, initialRoomCode, currentRoom, connectToRoomStream, playerProfile.name, quotaState.paused]);
+  }, [user, autoJoinNonce, initialRoomCode, currentRoom, connectToRoomStream, applyRoomMutationSuccess, playerProfile.name, quotaState.paused]);
 
   // Auto-join room when triggered from Friend Invite, URL ?room=, or Notification Center
   useEffect(() => {
@@ -812,16 +839,18 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         const t = window.setTimeout(() => {
           if (autoTimeoutFiredKeyRef.current === timeoutKey || isFirestoreQuotaPaused()) return;
           autoTimeoutFiredKeyRef.current = timeoutKey;
-          void timeoutOrSkipOnlineQuestion(currentRoom.code).catch((err) => {
-            if (isFirestoreQuotaExceededError(err)) {
-              setErrorMsg(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
-            }
-          });
+          void timeoutOrSkipOnlineQuestion(currentRoom.code)
+            .then((updated) => applyRoomMutationSuccess(updated))
+            .catch((err) => {
+              if (isFirestoreQuotaExceededError(err)) {
+                setErrorMsg(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
+              }
+            });
         }, delayMs);
         return () => window.clearTimeout(t);
       }
     }
-  }, [modalTimeLeft, currentRoom?.activeQuestion, currentRoom?.code, onlineAudioReady, isMyTurn, isSpectator, myRole, quotaState.paused]);
+  }, [modalTimeLeft, currentRoom?.activeQuestion, currentRoom?.code, onlineAudioReady, isMyTurn, isSpectator, myRole, quotaState.paused, applyRoomMutationSuccess]);
 
   // Reset question draft & media readiness when active question changes
   useEffect(() => {
@@ -1258,6 +1287,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     e.preventDefault();
     if (loading) return;
     setErrorMsg(null);
+    setCategoryBrowserError(null);
 
     if (!isOnline || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
       setErrorMsg('يتطلب اللعب عن بُعد اتصالاً نشطاً بالإنترنت لإنشاء غرفة.');
@@ -1302,6 +1332,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     e.preventDefault();
     if (loading) return;
     setErrorMsg(null);
+    setCategoryBrowserError(null);
 
     if (!isOnline || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
       setErrorMsg('يتطلب اللعب عن بُعد اتصالاً نشطاً بالإنترنت للانضمام إلى غرفة.');
@@ -2026,10 +2057,26 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             </div>
             <button
               type="button"
-              onClick={() => void claimOnlineHost(currentRoom.code).then(setCurrentRoom).catch((e) => handleRoomActionError(e, 'تعذر استلام دور المضيف.'))}
-              className="min-h-[44px] px-4 py-1.5 text-xs font-bold rounded-xl bg-amber-600 text-white hover:bg-amber-700 cursor-pointer"
+              disabled={isClaimingHost}
+              onClick={() => {
+                if (isClaimingHost) return;
+                setIsClaimingHost(true);
+                setErrorMsg(null);
+                setCategoryBrowserError(null);
+                void claimOnlineHost(currentRoom.code)
+                  .then((updated) => {
+                    categoryQueueGenerationRef.current += 1;
+                    pendingCategoryOpsRef.current = 0;
+                    optimisticPicksRef.current = null;
+                    setOptimisticMyPicks(null);
+                    applyRoomMutationSuccess(updated);
+                  })
+                  .catch((e) => handleRoomActionError(e, 'تعذر استلام دور المضيف.'))
+                  .finally(() => setIsClaimingHost(false));
+              }}
+              className="min-h-[44px] px-4 py-1.5 text-xs font-bold rounded-xl bg-amber-600 text-white hover:bg-amber-700 disabled:opacity-60 cursor-pointer"
             >
-              استلام دور المضيف 👑
+              {isClaimingHost ? 'جاري النقل...' : 'استلام دور المضيف 👑'}
             </button>
           </div>
         )}
@@ -2731,11 +2778,20 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 {isHost && (
                   <button
                     type="button"
-                    onClick={() => void hostFinishGame(currentRoom.code).catch((e) => setErrorMsg(e?.message))}
-                    className="min-h-[44px] sm:min-h-[40px] px-3.5 py-1.5 text-xs font-bold text-white bg-[#1B1F1C] hover:bg-[#2F3530] rounded-xl cursor-pointer flex items-center gap-1.5"
+                    disabled={isFinishingGame}
+                    onClick={() => {
+                      if (isFinishingGame) return;
+                      setIsFinishingGame(true);
+                      setErrorMsg(null);
+                      void hostFinishGame(currentRoom.code)
+                        .then((updated) => applyRoomMutationSuccess(updated))
+                        .catch((e) => handleRoomActionError(e, 'تعذر إنهاء المباراة.'))
+                        .finally(() => setIsFinishingGame(false));
+                    }}
+                    className="min-h-[44px] sm:min-h-[40px] px-3.5 py-1.5 text-xs font-bold text-white bg-[#1B1F1C] hover:bg-[#2F3530] disabled:opacity-60 rounded-xl cursor-pointer flex items-center gap-1.5"
                   >
                     <Trophy className="w-3.5 h-3.5 text-[#F07842]" />
-                    <span>إنهاء المباراة</span>
+                    <span>{isFinishingGame ? 'جاري الإنهاء...' : 'إنهاء المباراة'}</span>
                   </button>
                 )}
 
@@ -3189,83 +3245,103 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 sharedOnlineSession={aq?.walaKalimaMeta || null}
                 onOnlineSessionCreated={async (created) => {
                   if (!isMyTurn) return;
-                  await syncOnlineWalaKalimaState(currentRoom.code, {
-                    tileKey: wkTile.tileKey,
-                    questionId: created.sessionId,
-                    subcategoryId: wkTile.subId,
-                    subcategoryName: wkTile.subName,
-                    category: 'ولا كلمة',
-                    points: wkTile.points,
-                    difficulty: POINT_TO_DIFFICULTY[wkTile.points],
-                    questionText: `جولة ولا كلمة — ${created.contentTypeLabel}`,
-                    correctAnswer: '',
-                    isAnswerRevealed: false,
-                    openedAt: Date.now(),
-                    openedByHostId: myUid,
-                    isWalaKalima: true,
-                    walaKalimaMeta: {
-                      sessionId: created.sessionId,
-                      qrPath: created.qrPath,
-                      teamId: created.teamId,
-                      teamName: created.teamName,
-                      playerName: created.playerName,
-                      contentTypeLabel: created.contentTypeLabel,
-                      status: created.status,
-                      correctCount: created.correctCount,
-                      skippedCount: created.skippedCount,
-                      maxSkips: created.maxSkips,
-                      remainingSkips: created.remainingSkips,
-                      pointsPerCorrectWord: created.pointsPerCorrectWord,
-                      earnedPoints: created.earnedPoints,
-                      totalWords: created.totalWords,
-                      timerSeconds: created.timerSeconds,
-                      serverNow: created.serverNow,
-                      startedAt: created.startedAt,
-                      expiresAt: created.expiresAt,
-                      endReason: created.endReason,
-                    },
-                  });
+                  try {
+                    const updated = await syncOnlineWalaKalimaState(currentRoom.code, {
+                      tileKey: wkTile.tileKey,
+                      questionId: created.sessionId,
+                      subcategoryId: wkTile.subId,
+                      subcategoryName: wkTile.subName,
+                      category: 'ولا كلمة',
+                      points: wkTile.points,
+                      difficulty: POINT_TO_DIFFICULTY[wkTile.points],
+                      questionText: `جولة ولا كلمة — ${created.contentTypeLabel}`,
+                      correctAnswer: '',
+                      isAnswerRevealed: false,
+                      openedAt: Date.now(),
+                      openedByHostId: myUid,
+                      isWalaKalima: true,
+                      walaKalimaMeta: {
+                        sessionId: created.sessionId,
+                        qrPath: created.qrPath,
+                        teamId: created.teamId,
+                        teamName: created.teamName,
+                        playerName: created.playerName,
+                        contentTypeLabel: created.contentTypeLabel,
+                        status: created.status,
+                        correctCount: created.correctCount,
+                        skippedCount: created.skippedCount,
+                        maxSkips: created.maxSkips,
+                        remainingSkips: created.remainingSkips,
+                        pointsPerCorrectWord: created.pointsPerCorrectWord,
+                        earnedPoints: created.earnedPoints,
+                        totalWords: created.totalWords,
+                        timerSeconds: created.timerSeconds,
+                        serverNow: created.serverNow,
+                        startedAt: created.startedAt,
+                        expiresAt: created.expiresAt,
+                        endReason: created.endReason,
+                      },
+                    });
+                    applyRoomMutationSuccess(updated);
+                  } catch (e) {
+                    handleRoomActionError(e, 'تعذر مزامنة جولة ولا كلمة.');
+                  }
                 }}
                 onOnlineSessionStatusSync={async (status) => {
                   if (!isMyTurn || !currentRoom.activeQuestion?.isWalaKalima) return;
-                  await syncOnlineWalaKalimaState(currentRoom.code, {
-                    ...currentRoom.activeQuestion,
-                    walaKalimaMeta: {
-                      ...currentRoom.activeQuestion.walaKalimaMeta,
-                      sessionId: status.sessionId,
-                      teamId: status.teamId,
-                      teamName: status.teamName,
-                      playerName: status.playerName,
-                      contentTypeLabel: status.contentTypeLabel,
-                      status: status.status,
-                      correctCount: status.correctCount,
-                      skippedCount: status.skippedCount,
-                      maxSkips: status.maxSkips,
-                      remainingSkips: status.remainingSkips,
-                      pointsPerCorrectWord: status.pointsPerCorrectWord,
-                      earnedPoints: status.earnedPoints,
-                      totalWords: status.totalWords,
-                      timerSeconds: status.timerSeconds,
-                      serverNow: status.serverNow,
-                      startedAt: status.startedAt,
-                      expiresAt: status.expiresAt,
-                      endReason: status.endReason,
-                    },
-                  });
+                  try {
+                    const updated = await syncOnlineWalaKalimaState(currentRoom.code, {
+                      ...currentRoom.activeQuestion,
+                      walaKalimaMeta: {
+                        ...currentRoom.activeQuestion.walaKalimaMeta,
+                        sessionId: status.sessionId,
+                        teamId: status.teamId,
+                        teamName: status.teamName,
+                        playerName: status.playerName,
+                        contentTypeLabel: status.contentTypeLabel,
+                        status: status.status,
+                        correctCount: status.correctCount,
+                        skippedCount: status.skippedCount,
+                        maxSkips: status.maxSkips,
+                        remainingSkips: status.remainingSkips,
+                        pointsPerCorrectWord: status.pointsPerCorrectWord,
+                        earnedPoints: status.earnedPoints,
+                        totalWords: status.totalWords,
+                        timerSeconds: status.timerSeconds,
+                        serverNow: status.serverNow,
+                        startedAt: status.startedAt,
+                        expiresAt: status.expiresAt,
+                        endReason: status.endReason,
+                      },
+                    });
+                    applyRoomMutationSuccess(updated);
+                  } catch {
+                    // periodic live sync tolerates transient failure
+                  }
                 }}
                 onCommitResult={async ({ earnedPoints, tileKey, sessionId }) => {
                   if (!isMyTurn) return;
-                  await commitOnlineWalaKalimaResult({
-                    code: currentRoom.code,
-                    tileKey,
-                    sessionId,
-                    earnedPoints: Math.max(0, earnedPoints),
-                  });
-                  setActiveOnlineWkTile(null);
+                  try {
+                    const updated = await commitOnlineWalaKalimaResult({
+                      code: currentRoom.code,
+                      tileKey,
+                      sessionId,
+                      earnedPoints: Math.max(0, earnedPoints),
+                    });
+                    applyRoomMutationSuccess(updated);
+                    setActiveOnlineWkTile(null);
+                  } catch (e) {
+                    handleRoomActionError(e, 'تعذر اعتماد نتيجة ولا كلمة.');
+                  }
                 }}
                 onCancel={async () => {
                   if (isMyTurn && currentRoom.activeQuestion?.isWalaKalima) {
-                    await syncOnlineWalaKalimaState(currentRoom.code, null);
+                    try {
+                      const updated = await syncOnlineWalaKalimaState(currentRoom.code, null);
+                      applyRoomMutationSuccess(updated);
+                    } catch (e) {
+                      handleRoomActionError(e, 'تعذر إلغاء جولة ولا كلمة.');
+                    }
                   }
                   setActiveOnlineWkTile(null);
                 }}
@@ -3675,11 +3751,28 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             {isHost ? (
               <button
                 type="button"
-                onClick={() => void hostRestartGame(currentRoom.code).catch((e) => handleRoomActionError(e, 'تعذر بدء جولة جديدة.'))}
-                className="w-full sm:w-auto min-h-[48px] px-6 py-3.5 rounded-xl bg-[#F07842] text-[#FFFFFF] text-sm font-bold hover:bg-[#D9632E] cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                disabled={isRestartingGame}
+                onClick={() => {
+                  if (isRestartingGame) return;
+                  setIsRestartingGame(true);
+                  setErrorMsg(null);
+                  setCategoryBrowserError(null);
+                  void hostRestartGame(currentRoom.code)
+                    .then((updated) => {
+                      categoryQueueGenerationRef.current += 1;
+                      pendingCategoryOpsRef.current = 0;
+                      optimisticPicksRef.current = null;
+                      setOptimisticMyPicks(null);
+                      setActiveOnlineWkTile(null);
+                      applyRoomMutationSuccess(updated);
+                    })
+                    .catch((e) => handleRoomActionError(e, 'تعذر بدء جولة جديدة.'))
+                    .finally(() => setIsRestartingGame(false));
+                }}
+                className="w-full sm:w-auto min-h-[48px] px-6 py-3.5 rounded-xl bg-[#F07842] text-[#FFFFFF] text-sm font-bold hover:bg-[#D9632E] disabled:opacity-60 cursor-pointer flex items-center justify-center gap-2 shadow-sm"
               >
                 <RotateCcw className="w-4 h-4" />
-                <span>جولة جديدة بنفس الغرفة</span>
+                <span>{isRestartingGame ? 'جاري التجهيز...' : 'جولة جديدة بنفس الغرفة'}</span>
               </button>
             ) : (
               <div className="text-xs font-bold text-[#52574E]">

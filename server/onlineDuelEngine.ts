@@ -29,7 +29,7 @@ import type {
 } from '../src/types/multiplayer.ts';
 import type { PointValue, SubcategoryItem, TriviaQuestion } from '../src/types/game.ts';
 
-const ROOMS_COLLECTION = 'gameSessions';
+const ROOMS_COLLECTION = 'gameRooms';
 const ROOM_DOC_PREFIX = 'room_';
 const VALID_POINTS = new Set<number>([100, 200, 300, 400, 500]);
 const MAX_EVENT_LOG_ITEMS = 80;
@@ -442,11 +442,28 @@ function makeEventId(prefix: string): string {
   return `${prefix}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
 }
 
+function nextMonotonicTimestamp(room?: Partial<OnlineGameRoom> | null): number {
+  const now = Date.now();
+  const created = Number(room?.createdAt || 0);
+  const updated = Number(room?.updatedAt || 0);
+  return Math.max(now, created, updated > 0 ? updated + 1 : 0);
+}
+
+function clampActionMessage(raw: string, maxLen = 450): string {
+  const clean = String(raw || '').trim();
+  if (clean.length <= maxLen) return clean;
+  return `${clean.slice(0, Math.max(0, maxLen - 1)).trimEnd()}…`;
+}
+
 function appendEventLog(
   currentLog: RoomEventEntry[] | undefined,
   entry: RoomEventEntry
 ): RoomEventEntry[] {
-  const list = Array.isArray(currentLog) ? [...currentLog, entry] : [entry];
+  const safeEntry: RoomEventEntry = {
+    ...entry,
+    message: clampActionMessage(entry.message, 450),
+  };
+  const list = Array.isArray(currentLog) ? [...currentLog, safeEntry] : [safeEntry];
   if (list.length > MAX_EVENT_LOG_ITEMS) {
     return list.slice(list.length - MAX_EVENT_LOG_ITEMS);
   }
@@ -676,6 +693,7 @@ function handleEngineError(
       actorRole,
       status: normalizedStatus,
       code: err.code,
+      detail: String(err.message || '').slice(0, 220),
       reason:
         normalizedStatus === 403
           ? 'firestore_permission_denied'
@@ -883,7 +901,7 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
         idToken,
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
 
           if (roleRequested === 'spectator') {
             if (room.status === 'finished' || room.status === 'completed') {
@@ -946,10 +964,23 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
             userId: user.uid,
           };
 
-          const nextPlayers = {
-            ...(room.players || {}),
-            [user.uid]: nextPlayer,
-          };
+          const nextGuestUid = assignedRole === 'guest' ? user.uid : guestUid;
+          const nextGuestName = assignedRole === 'guest' ? playerName : room.guestName || null;
+
+          const nextPlayers: Record<string, RoomPlayer> = {};
+          if (hostUid && room.players?.[hostUid]) {
+            nextPlayers[hostUid] = room.players[hostUid];
+          }
+          if (nextGuestUid && room.players?.[nextGuestUid]) {
+            nextPlayers[nextGuestUid] = room.players[nextGuestUid];
+          }
+          nextPlayers[user.uid] = nextPlayer;
+
+          const wasSpectator = Boolean(room.spectators?.[user.uid]);
+          const nextSpectators = wasSpectator ? { ...(room.spectators || {}) } : undefined;
+          if (nextSpectators) {
+            delete nextSpectators[user.uid];
+          }
 
           const nextTeams = (room.teams || []).map((t, idx) => {
             if (idx === 1 && !guestUid && (t.name === 'الضيف' || t.name === 'فريق الصقور')) {
@@ -962,8 +993,6 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
           });
 
           const isReconnect = isHostReconnect || isGuestReconnect;
-          const nextGuestUid = assignedRole === 'guest' ? user.uid : guestUid;
-          const nextGuestName = assignedRole === 'guest' ? playerName : room.guestName || null;
 
           const isLiveOrEnded =
             room.status === 'playing' ||
@@ -981,9 +1010,11 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
                 guestUid: nextGuestUid,
               });
 
-          const eventMsg = isReconnect
-            ? `عاد ${playerName} (${assignedRole === 'host' ? 'المضيف' : 'الضيف'}) للاتصال بالمباراة`
-            : `انضم الضيف ${playerName}! اختاروا 3 فئات لكل لاعب ثم أكّدوا الاختيار`;
+          const eventMsg = clampActionMessage(
+            isReconnect
+              ? `عاد ${playerName} (${assignedRole === 'host' ? 'المضيف' : 'الضيف'}) للاتصال بالمباراة`
+              : `انضم الضيف ${playerName}! اختاروا 3 فئات لكل لاعب ثم أكّدوا الاختيار`
+          );
 
           const evt: RoomEventEntry = {
             id: makeEventId(isReconnect ? 'evt_reconn' : 'evt_join'),
@@ -1003,6 +1034,7 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
             guestName: nextGuestName,
             teams: nextTeams,
             players: nextPlayers,
+            ...(nextSpectators ? { spectators: nextSpectators } : {}),
             status: nextStatus,
             eventLog: appendEventLog(room.eventLog, evt),
             lastActionMessage: eventMsg,
@@ -1042,7 +1074,7 @@ export async function handlePresenceUpdate(req: Request, res: Response): Promise
         idToken,
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           if (room.players?.[user.uid]) {
             const existing = room.players[user.uid];
             const lastSeenAge = now - Number(existing.lastSeen || 0);
@@ -1122,7 +1154,7 @@ export async function handleLeaveOnlineRoom(req: Request, res: Response): Promis
         idToken,
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
 
           if (room.spectators?.[user.uid] && !room.players?.[user.uid]) {
             const nextSpecs = { ...(room.spectators || {}) };
@@ -1157,7 +1189,7 @@ export async function handleLeaveOnlineRoom(req: Request, res: Response): Promis
               host: Boolean(room.categoryConfirmations?.host),
               guest: false,
             };
-            const msg = `غادر الضيف ${player.name} صالة التحدي`;
+            const msg = clampActionMessage(`غادر الضيف ${player.name} صالة التحدي`);
             return {
               ...room,
               guestId: null,
@@ -1182,7 +1214,7 @@ export async function handleLeaveOnlineRoom(req: Request, res: Response): Promis
           }
 
           // In active game or host leaving -> keep slot intact & mark offline for seamless reconnect
-          const msg = `انقطع اتصال ${player.name}`;
+          const msg = clampActionMessage(`انقطع اتصال ${player.name}`);
           return {
             ...room,
             players: {
@@ -1327,9 +1359,11 @@ export async function handleToggleCategoryPick(req: Request, res: Response): Pro
             guestUid: room.guestUid || room.guestId,
           });
 
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const actorName = getRoleDisplayName(room, role);
-          const msg = `حدّث ${actorName} (${role === 'host' ? 'المضيف' : 'الضيف'}) اختياراته (${nextMyPicks.length}/3 فئات)`;
+          const msg = clampActionMessage(
+            `حدّث ${actorName} (${role === 'host' ? 'المضيف' : 'الضيف'}) اختياراته (${nextMyPicks.length}/3 فئات)`
+          );
 
           return {
             ...room,
@@ -1420,11 +1454,13 @@ export async function handleConfirmCategories(req: Request, res: Response): Prom
             guestUid: room.guestUid || room.guestId,
           });
 
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const actorName = getRoleDisplayName(room, role);
-          const msg = confirmed
-            ? `أكّد ${actorName} (${role === 'host' ? 'المضيف' : 'الضيف'}) فئاته الثلاث ✓`
-            : `أعاد ${actorName} فتح تعديل الفئات`;
+          const msg = clampActionMessage(
+            confirmed
+              ? `أكّد ${actorName} (${role === 'host' ? 'المضيف' : 'الضيف'}) فئاته الثلاث ✓`
+              : `أعاد ${actorName} فتح تعديل الفئات`
+          );
 
           return {
             ...room,
@@ -1524,9 +1560,9 @@ export async function handleStartOnlineMatch(req: Request, res: Response): Promi
             }
           }
 
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const hostName = getRoleDisplayName(room, 'host');
-          const startMsg = `انطلقت المنافسة! الدور الأول يبدأ عند المضيف ${hostName} 🔥`;
+          const startMsg = clampActionMessage(`انطلقت المنافسة! الدور الأول يبدأ عند المضيف ${hostName} 🔥`);
 
           return {
             ...room,
@@ -1575,6 +1611,7 @@ export async function handleStartOnlineMatch(req: Request, res: Response): Promi
 }
 
 export async function handleSelectQuestion(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
@@ -1612,11 +1649,14 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
         idToken,
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = 'spectator';
+
           if (room.status !== 'playing' && room.status !== 'in_game') {
             throw new ApiError(400, 'room/not-playing', 'المباراة ليست نشطة حالياً.');
           }
 
-          const actorRole = resolveActorRole(room, user.uid);
           const activeRole = resolveTurnRole(room);
           if (!actorRole || actorRole !== activeRole) {
             throw new ApiError(
@@ -1664,7 +1704,7 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             );
           }
 
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const actorName = getRoleDisplayName(room, actorRole);
           const subLabel = subcategoryNameHint || authQ.category || 'فئة';
 
@@ -1710,7 +1750,9 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             points: authQ.points,
           });
 
-          const msg = `اختار ${actorName} (${actorRole === 'host' ? 'المضيف' : 'الضيف'}) سؤال ${subLabel} بقيمة ${points} نقطة`;
+          const msg = clampActionMessage(
+            `اختار ${actorName} (${actorRole === 'host' ? 'المضيف' : 'الضيف'}) سؤال ${subLabel} بقيمة ${points} نقطة`
+          );
 
           return {
             ...room,
@@ -1740,12 +1782,13 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
   } catch (err) {
     handleEngineError(res, err, 'تعذر فتح السؤال.', {
       endpoint: '/api/online-rooms/:code/select-question',
-      actorRole: 'unknown',
+      actorRole: traceActorRole,
     });
   }
 }
 
 export async function handleSubmitAnswer(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
@@ -1769,11 +1812,13 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
         idToken,
         mutator: async (raw) => {
           const room = raw as unknown as OnlineGameRoom;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = 'spectator';
           if (room.status !== 'playing' && room.status !== 'in_game') {
             throw new ApiError(400, 'room/not-playing', 'المباراة ليست في حالة لعب حالياً.');
           }
 
-          const actorRole = resolveActorRole(room, user.uid);
           const activeRole = resolveTurnRole(room);
           if (!actorRole || actorRole !== activeRole) {
             throw new ApiError(
@@ -1833,7 +1878,7 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
           const nextTeamIndex = nextTurnRole === 'host' ? 0 : 1;
           const nextTurnNumber = (room.turnNumber || 1) + 1;
           const nextTurnName = getRoleDisplayName(room, nextTurnRole);
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
 
           const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
 
@@ -1852,9 +1897,11 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
             resolvedAt: now,
           };
 
-          const msg = verification.isCorrect
-            ? `أجاب ${actorName} إجابة صحيحة وحصل على +${earnedPoints} نقطة! انتقل الدور إلى ${nextTurnName}`
-            : `أجاب ${actorName} إجابة خاطئة («${submittedAnswerRaw}» — الصحيحة: ${secret.correctAnswer}). انتقل الدور إلى ${nextTurnName}`;
+          const msg = clampActionMessage(
+            verification.isCorrect
+              ? `أجاب ${actorName} إجابة صحيحة وحصل على +${earnedPoints} نقطة! انتقل الدور إلى ${nextTurnName}`
+              : `أجاب ${actorName} إجابة خاطئة («${submittedAnswerRaw}» — الصحيحة: ${secret.correctAnswer}). انتقل الدور إلى ${nextTurnName}`
+          );
 
           const answerEvent: RoomEventEntry = {
             id: makeEventId('evt_ans'),
@@ -1897,7 +1944,9 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
             winnerTeamId: outcomeData.winnerTeamId,
             winnerTeamName: outcomeData.winnerTeamName,
             winnerScore: outcomeData.winnerScore,
-            lastActionMessage: outcomeData.finishEvent ? outcomeData.finishEvent.message : msg,
+            lastActionMessage: clampActionMessage(
+              outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
+            ),
             lastActionAt: now,
             updatedAt: now,
           } as unknown as Record<string, unknown>;
@@ -1910,12 +1959,13 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
   } catch (err) {
     handleEngineError(res, err, 'تعذر إرسال الإجابة وتقييمها.', {
       endpoint: '/api/online-rooms/:code/submit-answer',
-      actorRole: 'unknown',
+      actorRole: traceActorRole,
     });
   }
 }
 
 export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
@@ -1926,11 +1976,14 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
         idToken,
         mutator: async (raw) => {
           const room = raw as unknown as OnlineGameRoom;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = 'spectator';
+
           if (room.status !== 'playing' && room.status !== 'in_game') {
             throw new ApiError(400, 'room/not-playing', 'المباراة ليست نشطة.');
           }
 
-          const actorRole = resolveActorRole(room, user.uid);
           if (!actorRole) {
             throw new ApiError(403, 'room/not-a-player', 'أنت لست لاعباً في هذه الغرفة.');
           }
@@ -1941,7 +1994,7 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
           if ((room.usedTileKeys || []).includes(aq.tileKey)) return null;
 
           const activeRole = resolveTurnRole(room);
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const timerDurationSec = room.timerDuration || 60;
           const isAudio = aq.mediaType === 'audio' || Boolean(aq.audioUrl);
           const minElapsedMs = (timerDurationSec + (isAudio ? 8 : 0)) * 1000;
@@ -2005,9 +2058,11 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
             resolvedAt: now,
           };
 
-          const msg = isTimerActuallyExpired
-            ? `انتهى وقت سؤال ${activeName} دون إجابة (الصحيحة: ${secret.correctAnswer}). انتقل الدور إلى ${nextTurnName}`
-            : `تخطّى ${activeName} السؤال بدون نقاط (الصحيحة: ${secret.correctAnswer}). انتقل الدور إلى ${nextTurnName}`;
+          const msg = clampActionMessage(
+            isTimerActuallyExpired
+              ? `انتهى وقت سؤال ${activeName} دون إجابة (الصحيحة: ${secret.correctAnswer}). انتقل الدور إلى ${nextTurnName}`
+              : `تخطّى ${activeName} السؤال بدون نقاط (الصحيحة: ${secret.correctAnswer}). انتقل الدور إلى ${nextTurnName}`
+          );
 
           const timeoutEvent: RoomEventEntry = {
             id: makeEventId('evt_timeout'),
@@ -2049,7 +2104,9 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
             winnerTeamId: outcomeData.winnerTeamId,
             winnerTeamName: outcomeData.winnerTeamName,
             winnerScore: outcomeData.winnerScore,
-            lastActionMessage: outcomeData.finishEvent ? outcomeData.finishEvent.message : msg,
+            lastActionMessage: clampActionMessage(
+              outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
+            ),
             lastActionAt: now,
             updatedAt: now,
           } as unknown as Record<string, unknown>;
@@ -2060,11 +2117,15 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
 
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, 'تعذر إغلاق السؤال.');
+    handleEngineError(res, err, 'تعذر إغلاق السؤال.', {
+      endpoint: '/api/online-rooms/:code/timeout-question',
+      actorRole: traceActorRole,
+    });
   }
 }
 
 export async function handleDismissResolvedQuestion(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
@@ -2076,6 +2137,9 @@ export async function handleDismissResolvedQuestion(req: Request, res: Response)
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
           const role = resolveActorRole(room, user.uid);
+          if (role) traceActorRole = role;
+          else if (room.spectators?.[user.uid]) traceActorRole = 'spectator';
+
           if (!role) {
             throw new ApiError(403, 'room/not-a-player', 'أنت لست لاعباً في هذه الغرفة.');
           }
@@ -2090,7 +2154,7 @@ export async function handleDismissResolvedQuestion(req: Request, res: Response)
           return {
             ...room,
             activeQuestion: null,
-            updatedAt: Date.now(),
+            updatedAt: nextMonotonicTimestamp(room),
           } as unknown as Record<string, unknown>;
         },
       });
@@ -2099,11 +2163,15 @@ export async function handleDismissResolvedQuestion(req: Request, res: Response)
 
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, 'تعذر العودة للوحة.');
+    handleEngineError(res, err, 'تعذر العودة للوحة.', {
+      endpoint: '/api/online-rooms/:code/dismiss-result',
+      actorRole: traceActorRole,
+    });
   }
 }
 
 export async function handleWalaKalimaSyncState(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
@@ -2117,11 +2185,17 @@ export async function handleWalaKalimaSyncState(req: Request, res: Response): Pr
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
           const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = 'spectator';
+
+          if (room.status !== 'playing' && room.status !== 'in_game') {
+            throw new ApiError(400, 'room/not-playing', 'المباراة ليست نشطة حالياً.');
+          }
           const activeRole = resolveTurnRole(room);
           if (!actorRole || actorRole !== activeRole) {
             throw new ApiError(403, 'room/not-your-turn', 'الدور ليس لك الآن.');
           }
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           if (!questionPayload) {
             return {
               ...room,
@@ -2147,11 +2221,15 @@ export async function handleWalaKalimaSyncState(req: Request, res: Response): Pr
 
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, 'تعذر مزامنة جولة ولا كلمة.');
+    handleEngineError(res, err, 'تعذر مزامنة جولة ولا كلمة.', {
+      endpoint: '/api/online-rooms/:code/wala-kalima-sync',
+      actorRole: traceActorRole,
+    });
   }
 }
 
 export async function handleWalaKalimaCommit(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
@@ -2171,6 +2249,12 @@ export async function handleWalaKalimaCommit(req: Request, res: Response): Promi
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
           const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = 'spectator';
+
+          if (room.status !== 'playing' && room.status !== 'in_game') {
+            throw new ApiError(400, 'room/not-playing', 'المباراة ليست نشطة حالياً.');
+          }
           const activeRole = resolveTurnRole(room);
           if (!actorRole || actorRole !== activeRole) {
             throw new ApiError(403, 'room/not-your-turn', 'الدور ليس لك الآن.');
@@ -2194,13 +2278,14 @@ export async function handleWalaKalimaCommit(req: Request, res: Response): Promi
           const nextTurnNumber = (room.turnNumber || 1) + 1;
           const actorName = getRoleDisplayName(room, actorRole);
           const nextTurnName = getRoleDisplayName(room, nextTurnRole);
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
 
           const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
-          const msg =
+          const msg = clampActionMessage(
             earnedPoints > 0
               ? `أتمّ ${actorName} جولة ولا كلمة وحصد +${earnedPoints} نقطة! انتقل الدور إلى ${nextTurnName}`
-              : `أتمّ ${actorName} جولة ولا كلمة دون نقاط. انتقل الدور إلى ${nextTurnName}`;
+              : `أتمّ ${actorName} جولة ولا كلمة دون نقاط. انتقل الدور إلى ${nextTurnName}`
+          );
 
           const wkEvent: RoomEventEntry = {
             id: makeEventId('evt_wk'),
@@ -2241,7 +2326,9 @@ export async function handleWalaKalimaCommit(req: Request, res: Response): Promi
             winnerTeamId: outcomeData.winnerTeamId,
             winnerTeamName: outcomeData.winnerTeamName,
             winnerScore: outcomeData.winnerScore,
-            lastActionMessage: outcomeData.finishEvent ? outcomeData.finishEvent.message : msg,
+            lastActionMessage: clampActionMessage(
+              outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
+            ),
             lastActionAt: now,
             updatedAt: now,
           } as unknown as Record<string, unknown>;
@@ -2252,11 +2339,15 @@ export async function handleWalaKalimaCommit(req: Request, res: Response): Promi
 
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, 'تعذر اعتماد نتيجة ولا كلمة.');
+    handleEngineError(res, err, 'تعذر اعتماد نتيجة ولا كلمة.', {
+      endpoint: '/api/online-rooms/:code/wala-kalima-commit',
+      actorRole: traceActorRole,
+    });
   }
 }
 
 export async function handleFinishOnlineMatch(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
@@ -2267,17 +2358,23 @@ export async function handleFinishOnlineMatch(req: Request, res: Response): Prom
         idToken,
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = 'spectator';
+
           const hostUid = room.hostUid || room.hostId;
           if (user.uid !== hostUid) {
             throw new ApiError(403, 'room/host-only', 'المضيف فقط يملك صلاحية إنهاء المباراة.');
           }
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const outcome = evaluateMatchOutcome(room.teams || []);
-          const msg = outcome.isZeroScore
-            ? 'أنهى المضيف المباراة بدون نقاط مسجلة'
-            : outcome.isTie
-            ? 'انتهت المباراة بالتعادل بين المضيف والضيف!'
-            : `انتهت المباراة! مبروك الفوز لـ ${outcome.winnerTeamName} 🏆`;
+          const msg = clampActionMessage(
+            outcome.isZeroScore
+              ? 'أنهى المضيف المباراة بدون نقاط مسجلة'
+              : outcome.isTie
+              ? 'انتهت المباراة بالتعادل بين المضيف والضيف!'
+              : `انتهت المباراة! مبروك الفوز لـ ${outcome.winnerTeamName} 🏆`
+          );
 
           return {
             ...room,
@@ -2305,11 +2402,15 @@ export async function handleFinishOnlineMatch(req: Request, res: Response): Prom
 
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, 'تعذر إنهاء المباراة.');
+    handleEngineError(res, err, 'تعذر إنهاء المباراة.', {
+      endpoint: '/api/online-rooms/:code/finish',
+      actorRole: traceActorRole,
+    });
   }
 }
 
 export async function handleRestartOnlineMatch(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
@@ -2320,15 +2421,21 @@ export async function handleRestartOnlineMatch(req: Request, res: Response): Pro
         idToken,
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = 'spectator';
+
           const hostUid = room.hostUid || room.hostId;
           if (user.uid !== hostUid) {
             throw new ApiError(403, 'room/host-only', 'المضيف فقط يملك صلاحية إعادة بدء الجولة.');
           }
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const resetTeams = (room.teams || []).map((t) => ({ ...t, score: 0 }));
           const hasGuest = Boolean(room.guestUid || room.guestId) || Object.keys(room.players || {}).length >= 2;
           const hostName = getRoleDisplayName(room, 'host');
-          const msg = `أعاد المضيف ${hostName} تشغيل الغرفة لجولة جديدة! اختاروا الفئات وأكّدوها`;
+          const msg = clampActionMessage(
+            `أعاد المضيف ${hostName} تشغيل الغرفة لجولة جديدة! اختاروا الفئات وأكّدوها`
+          );
 
           return {
             ...room,
@@ -2368,11 +2475,15 @@ export async function handleRestartOnlineMatch(req: Request, res: Response): Pro
 
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, 'تعذر إعادة بدء المباراة.');
+    handleEngineError(res, err, 'تعذر إعادة بدء المباراة.', {
+      endpoint: '/api/online-rooms/:code/restart',
+      actorRole: traceActorRole,
+    });
   }
 }
 
 export async function handleClaimHostRole(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
@@ -2385,11 +2496,16 @@ export async function handleClaimHostRole(req: Request, res: Response): Promise<
           const room = raw as unknown as OnlineGameRoom;
           const currentHostUid = room.hostUid || room.hostId;
           const candidate = room.players?.[user.uid];
+          if (candidate) {
+            traceActorRole = candidate.isHost ? 'host' : 'guest';
+          } else if (room.spectators?.[user.uid]) {
+            traceActorRole = 'spectator';
+          }
           if (!candidate) {
             throw new ApiError(403, 'room/not-a-player', 'أنت لست لاعباً في هذه الغرفة.');
           }
           const currentHost = room.players?.[currentHostUid];
-          const now = Date.now();
+          const now = nextMonotonicTimestamp(room);
           const isStale =
             !currentHost ||
             currentHost.connectionStatus === 'offline' ||
@@ -2444,7 +2560,9 @@ export async function handleClaimHostRole(req: Request, res: Response): Promise<
             lastSeen: now,
           };
 
-          const msg = `انتقلت صلاحية إدارة الغرفة إلى ${candidate.name} بعد انقطاع المضيف السابق`;
+          const msg = clampActionMessage(
+            `انتقلت صلاحية إدارة الغرفة إلى ${candidate.name} بعد انقطاع المضيف السابق`
+          );
           return {
             ...room,
             hostId: user.uid,
@@ -2471,6 +2589,9 @@ export async function handleClaimHostRole(req: Request, res: Response): Promise<
 
     res.json({ room: updatedRoom });
   } catch (err) {
-    handleEngineError(res, err, 'تعذر نقل صلاحية المضيف.');
+    handleEngineError(res, err, 'تعذر نقل صلاحية المضيف.', {
+      endpoint: '/api/online-rooms/:code/claim-host',
+      actorRole: traceActorRole,
+    });
   }
 }
