@@ -20,6 +20,7 @@ import {
   ShieldAlert,
   RefreshCw,
   SlidersHorizontal,
+  Send,
 } from 'lucide-react';
 import {
   MainCategoryMeta,
@@ -58,6 +59,10 @@ import {
 import { WalaKalimaBoardModal } from '../components/WalaKalimaBoardModal';
 import { WhoAnsweredCorrectlyPanel } from '../components/WhoAnsweredCorrectlyPanel';
 import { POINT_TO_DIFFICULTY } from '../types/game';
+import {
+  AnswerVerificationResult,
+  verifySubmittedAnswer,
+} from '../utils/answerVerification';
 
 interface OrderedTeamSelectionItem {
   subcategoryId: string;
@@ -282,6 +287,11 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
   const [pendingJudgmentChoice, setPendingJudgmentChoice] = useState<
     number | 'none' | null
   >(null);
+  const [localTypedAnswer, setLocalTypedAnswer] = useState<string>('');
+  const [localVerificationResult, setLocalVerificationResult] = useState<{
+    submitted: string;
+    result: AnswerVerificationResult;
+  } | null>(null);
 
   const isSubmittingRef = useRef(false);
   const onActiveQuestionChangeRef = useRef(onActiveQuestionChange);
@@ -692,6 +702,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     setMediaAudioReady(inferQuestionMediaType(q) !== 'audio');
     setFeedbackBanner(null);
     setPendingJudgmentChoice(null);
+    setLocalTypedAnswer('');
+    setLocalVerificationResult(null);
   };
 
   const totalTiles = boardColumns.length * POINT_TIERS.length;
@@ -745,6 +757,31 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       isSubmittingRef.current = false;
       judgmentTimeoutRef.current = null;
     }, 850);
+  };
+
+  const handleVerifyTypedAnswer = (e?: React.FormEvent) => {
+    if (e) e.preventDefault();
+    if (!activeSelection || answerRevealed || isSubmittingRef.current) return;
+    const trimmed = localTypedAnswer.trim();
+    if (!trimmed) return;
+
+    const result = verifySubmittedAnswer({
+      submittedAnswer: trimmed,
+      correctAnswer: activeSelection.question.correctAnswer,
+      acceptedAnswers: activeSelection.question.acceptedAnswers,
+      questionText: activeSelection.question.questionText,
+    });
+
+    setLocalVerificationResult({
+      submitted: trimmed,
+      result,
+    });
+    setAnswerRevealed(true);
+    if (result.isCorrect) {
+      soundFX.playCorrect();
+    } else {
+      soundFX.playWrong();
+    }
   };
 
   const handleNoTeamAnswered = () => {
@@ -826,6 +863,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     setActiveSelection(null);
     setFeedbackBanner(null);
     setPendingJudgmentChoice(null);
+    setLocalTypedAnswer('');
+    setLocalVerificationResult(null);
   };
 
   useEffect(() => {
@@ -1712,7 +1751,38 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
 
                 {/* ANSWER & JUDGMENT CONTROLS */}
                 {!answerRevealed ? (
-                  <div className="pt-1 sm:pt-2 flex flex-col items-center gap-2 sm:gap-3">
+                  <div className="pt-1 sm:pt-2 flex flex-col items-center gap-3 sm:gap-4">
+                    <form
+                      onSubmit={handleVerifyTypedAnswer}
+                      className="w-full max-w-xl bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-3 sm:p-4 space-y-2.5"
+                    >
+                      <label
+                        htmlFor="local-typed-answer-input"
+                        className="block text-xs font-bold text-[#1B1F1C]"
+                      >
+                        التحقق التلقائي من إجابة مكتوبة (اختياري)
+                      </label>
+                      <div className="flex flex-col sm:flex-row gap-2">
+                        <input
+                          id="local-typed-answer-input"
+                          type="text"
+                          value={localTypedAnswer}
+                          onChange={(e) => setLocalTypedAnswer(e.target.value)}
+                          maxLength={300}
+                          placeholder="اكتب إجابة الفريق للتحقق الذكي (عربي/إنجليزي/أرقام)..."
+                          className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D8DDD0] bg-white text-sm text-[#1B1F1C] placeholder:text-[#84897E] focus:outline-none focus:border-[#14543D]"
+                        />
+                        <button
+                          type="submit"
+                          disabled={!localTypedAnswer.trim()}
+                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#14543D] hover:bg-[#0F4230] disabled:opacity-45 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
+                        >
+                          <Send className="w-3.5 h-3.5" />
+                          <span>تحقق من الإجابة</span>
+                        </button>
+                      </div>
+                    </form>
+
                     <button
                       type="button"
                       onClick={() => {
@@ -1725,11 +1795,58 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       <span>إظهار الإجابة</span>
                     </button>
                     <span className="text-[11px] text-[#52574E] text-center">
-                      اضغط على «إظهار الإجابة» بعد استماعك لإجابة الفريق لاحتساب النقاط
+                      يمكنك التحقق من إجابة مكتوبة أعلاه أو الضغط على «إظهار الإجابة» بعد استماعك لإجابة الفريق
                     </span>
                   </div>
                 ) : (
                   <div className="space-y-4 sm:space-y-5">
+                    {localVerificationResult && (
+                      <div
+                        className={`rounded-2xl p-3.5 sm:p-4 border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
+                          localVerificationResult.result.isCorrect
+                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
+                            : 'bg-rose-50 border-rose-200 text-rose-900'
+                        }`}
+                      >
+                        <div className="flex items-start gap-2.5">
+                          <span
+                            className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
+                              localVerificationResult.result.isCorrect
+                                ? 'bg-emerald-600 text-white'
+                                : 'bg-rose-600 text-white'
+                            }`}
+                          >
+                            {localVerificationResult.result.isCorrect ? (
+                              <Check className="w-3.5 h-3.5" />
+                            ) : (
+                              <X className="w-3.5 h-3.5" />
+                            )}
+                          </span>
+                          <div className="space-y-0.5">
+                            <div className="text-xs sm:text-sm font-bold">
+                              {localVerificationResult.result.isCorrect
+                                ? `إجابة مقبولة وصحيحة! («${localVerificationResult.submitted}»)`
+                                : `الإجابة المكتوبة غير مطابقة («${localVerificationResult.submitted}»)`}
+                            </div>
+                            <p className="text-[11px] opacity-85">
+                              {localVerificationResult.result.isCorrect
+                                ? 'يمكنك اعتماد النقاط للفريق المجيب أدناه مباشرة.'
+                                : 'يمكن لفريق آخر المحاولة أو اختيار «ولا فريق أجاب صح» أدناه.'}
+                            </p>
+                          </div>
+                        </div>
+                        {localVerificationResult.result.isCorrect && !feedbackBanner && (
+                          <button
+                            type="button"
+                            onClick={() => handleSelectWinnerTeam(safeTeamIndex)}
+                            className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer shrink-0"
+                          >
+                            اعتماد لـ {activeTeam?.name?.trim() || `الفريق ${safeTeamIndex + 1}`} (+{activeSelection.points})
+                          </button>
+                        )}
+                      </div>
+                    )}
+
                     <div className="bg-[#EAF2EE] border border-[#14543D]/30 rounded-2xl p-4 sm:p-5 space-y-2 text-center sm:text-right">
                       <div className="text-xs font-bold text-[#14543D]">
                         الإجابة الصحيحة المعتمدة:

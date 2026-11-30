@@ -164,6 +164,7 @@ async function loadBuiltinCatalog(): Promise<{
         points: Number(q.points) || 100,
         difficulty: q.difficulty || 'سهل',
         correctAnswer: q.correctAnswer,
+        acceptedAnswers: Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers : undefined,
         explanation: q.explanation || '',
         mediaType: q.mediaType,
         imageUrl: q.imageUrl,
@@ -1860,6 +1861,7 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
             submittedAnswer: submittedAnswerRaw,
             correctAnswer: secret.correctAnswer,
             acceptedAnswers: secret.acceptedAnswers,
+            questionText: aq.questionText,
           });
 
           const earnedPoints = verification.isCorrect ? Number(aq.points || secret.points || 0) : 0;

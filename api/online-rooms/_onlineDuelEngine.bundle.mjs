@@ -16757,9 +16757,15 @@ function normalizeAnswerText(raw) {
   if (!raw || typeof raw !== "string") return "";
   let text = raw.normalize("NFKC");
   text = text.replace(/[٠-٩۰-۹]/g, (ch) => ARABIC_INDIC_DIGITS[ch] ?? ch);
-  text = text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640]/g, "");
-  text = text.replace(/[أإآٱ]/g, "\u0627").replace(/ؤ/g, "\u0648").replace(/ئ/g, "\u064A").replace(/ة/g, "\u0647").replace(/ى/g, "\u064A").replace(/گ/g, "\u0643").replace(/پ/g, "\u0628").replace(/چ/g, "\u062C").replace(/ژ/g, "\u0632").replace(/ڤ/g, "\u0641");
-  text = text.toLowerCase().replace(/[-–—_/\\،,.;:!?؟"'`~«»()[\]{}|•·+*=]/g, " ").replace(/\s+/g, " ").trim();
+  text = text.replace(/[\u064B-\u065F\u0670\u06D6-\u06ED\u0640\u200B-\u200F\uFEFF]/g, "");
+  text = text.replace(/[أإآٱ]/g, "\u0627").replace(/ؤ/g, "\u0648").replace(/ئ/g, "\u064A").replace(/ة/g, "\u0647").replace(/ى/g, "\u064A").replace(/[گک]/g, "\u0643").replace(/پ/g, "\u0628").replace(/چ/g, "\u062C").replace(/ژ/g, "\u0632").replace(/ڤ/g, "\u0641").replace(/ی/g, "\u064A");
+  text = text.replace(/(?<=\d)٫(?=\d)/g, ".");
+  text = text.replace(/(?<=\d),(?=\d{3}(?!\d))/g, "");
+  text = text.replace(/(?<=\d),(?=\d{1,2}(?!\d))/g, ".");
+  text = text.replace(/(^|[\s([،,;:])[-−](?=\d)/g, "$1\uE000");
+  text = text.replace(/(?<=\d)\.(?=\d)/g, "\uE001");
+  text = text.replace(/['’]s\b/gi, "");
+  text = text.toLowerCase().replace(/[-–—−_/\\،,.;:!?؟"'`’‘~«»()[\]{}|•·+*=٪%$#@&]/g, " ").replace(/\uE000/g, "-").replace(/\uE001/g, ".").replace(/\s+/g, " ").trim();
   return text;
 }
 var PROTECTED_AL_WORDS = /* @__PURE__ */ new Set([
@@ -16773,7 +16779,9 @@ var PROTECTED_AL_WORDS = /* @__PURE__ */ new Set([
   "\u0627\u0644\u0644\u0627\u062A\u064A",
   "\u0627\u0644\u0644\u0627\u0626\u064A",
   "\u0627\u0644\u0647",
-  "\u0627\u0644\u0648\u0647\u064A\u0629"
+  "\u0627\u0644\u0648\u0647\u064A\u0647",
+  "\u0627\u0644\u0645\u0627\u0646\u064A\u0627",
+  "\u0627\u0644\u064A\u0645\u0646"
 ]);
 function stripDefiniteArticle(normalizedText) {
   if (!normalizedText) return "";
@@ -16784,9 +16792,1539 @@ function stripDefiniteArticle(normalizedText) {
     return token;
   }).filter((token) => token !== "the" && token !== "a" && token !== "an").join(" ").trim();
 }
-function extractDigitTokens(normalizedText) {
-  const matches = normalizedText.match(/\d+/g);
-  return matches ? matches.join("|") : "";
+function stripLeadingAlToken(token) {
+  if (!PROTECTED_AL_WORDS.has(token) && /^[\u0600-\u06FF]+$/.test(token) && token.length >= 4 && token.startsWith("\u0627\u0644")) {
+    return token.slice(2);
+  }
+  return token;
+}
+var EN_UNITS = {
+  zero: 0,
+  one: 1,
+  first: 1,
+  two: 2,
+  second: 2,
+  three: 3,
+  third: 3,
+  four: 4,
+  fourth: 4,
+  five: 5,
+  fifth: 5,
+  six: 6,
+  sixth: 6,
+  seven: 7,
+  seventh: 7,
+  eight: 8,
+  eighth: 8,
+  nine: 9,
+  ninth: 9,
+  ten: 10,
+  tenth: 10,
+  eleven: 11,
+  eleventh: 11,
+  twelve: 12,
+  twelfth: 12,
+  thirteen: 13,
+  thirteenth: 13,
+  fourteen: 14,
+  fourteenth: 14,
+  fifteen: 15,
+  fifteenth: 15,
+  sixteen: 16,
+  sixteenth: 16,
+  seventeen: 17,
+  seventeenth: 17,
+  eighteen: 18,
+  eighteenth: 18,
+  nineteen: 19,
+  nineteenth: 19
+};
+var EN_TENS = {
+  twenty: 20,
+  twentieth: 20,
+  thirty: 30,
+  thirtieth: 30,
+  forty: 40,
+  fourty: 40,
+  fortieth: 40,
+  fifty: 50,
+  fiftieth: 50,
+  sixty: 60,
+  sixtieth: 60,
+  seventy: 70,
+  seventieth: 70,
+  eighty: 80,
+  eightieth: 80,
+  ninety: 90,
+  ninetieth: 90
+};
+var EN_SCALES = {
+  hundred: 100,
+  hundredth: 100,
+  thousand: 1e3,
+  thousandth: 1e3,
+  million: 1e6,
+  millionth: 1e6,
+  billion: 1e9,
+  billionth: 1e9
+};
+var AR_UNITS = {
+  \u0635\u0641\u0631: 0,
+  \u0648\u0627\u062D\u062F: 1,
+  \u0648\u0627\u062D\u062F\u0647: 1,
+  \u0627\u0648\u0644: 1,
+  \u0627\u0648\u0644\u064A: 1,
+  \u0627\u0644\u0627\u0648\u0644: 1,
+  \u0627\u0644\u0627\u0648\u0644\u064A: 1,
+  \u0627\u062B\u0646\u0627\u0646: 2,
+  \u0627\u062B\u0646\u064A\u0646: 2,
+  \u0627\u062B\u0646\u062A\u0627\u0646: 2,
+  \u0627\u062B\u0646\u062A\u064A\u0646: 2,
+  \u062B\u0646\u062A\u064A\u0646: 2,
+  \u062B\u0627\u0646\u064A: 2,
+  \u062B\u0627\u0646\u064A\u0647: 2,
+  \u0627\u0644\u062B\u0627\u0646\u064A: 2,
+  \u0627\u0644\u062B\u0627\u0646\u064A\u0647: 2,
+  \u062B\u0644\u0627\u062B: 3,
+  \u062B\u0644\u0627\u062B\u0647: 3,
+  \u062B\u0627\u0644\u062B: 3,
+  \u062B\u0627\u0644\u062B\u0647: 3,
+  \u0627\u0644\u062B\u0627\u0644\u062B: 3,
+  \u0627\u0644\u062B\u0627\u0644\u062B\u0647: 3,
+  \u0627\u0631\u0628\u0639: 4,
+  \u0627\u0631\u0628\u0639\u0647: 4,
+  \u0631\u0627\u0628\u0639: 4,
+  \u0631\u0627\u0628\u0639\u0647: 4,
+  \u0627\u0644\u0631\u0627\u0628\u0639: 4,
+  \u0627\u0644\u0631\u0627\u0628\u0639\u0647: 4,
+  \u062E\u0645\u0633: 5,
+  \u062E\u0645\u0633\u0647: 5,
+  \u062E\u0627\u0645\u0633: 5,
+  \u062E\u0627\u0645\u0633\u0647: 5,
+  \u0627\u0644\u062E\u0627\u0645\u0633: 5,
+  \u0627\u0644\u062E\u0627\u0645\u0633\u0647: 5,
+  \u0633\u062A: 6,
+  \u0633\u062A\u0647: 6,
+  \u0633\u0627\u062F\u0633: 6,
+  \u0633\u0627\u062F\u0633\u0647: 6,
+  \u0627\u0644\u0633\u0627\u062F\u0633: 6,
+  \u0627\u0644\u0633\u0627\u062F\u0633\u0647: 6,
+  \u0633\u0628\u0639: 7,
+  \u0633\u0628\u0639\u0647: 7,
+  \u0633\u0627\u0628\u0639: 7,
+  \u0633\u0627\u0628\u0639\u0647: 7,
+  \u0627\u0644\u0633\u0627\u0628\u0639: 7,
+  \u0627\u0644\u0633\u0627\u0628\u0639\u0647: 7,
+  \u062B\u0645\u0627\u0646: 8,
+  \u062B\u0645\u0627\u0646\u064A: 8,
+  \u062B\u0645\u0627\u0646\u064A\u0647: 8,
+  \u062B\u0627\u0645\u0646: 8,
+  \u062B\u0627\u0645\u0646\u0647: 8,
+  \u0627\u0644\u062B\u0627\u0645\u0646: 8,
+  \u0627\u0644\u062B\u0627\u0645\u0646\u0647: 8,
+  \u062A\u0633\u0639: 9,
+  \u062A\u0633\u0639\u0647: 9,
+  \u062A\u0627\u0633\u0639: 9,
+  \u062A\u0627\u0633\u0639\u0647: 9,
+  \u0627\u0644\u062A\u0627\u0633\u0639: 9,
+  \u0627\u0644\u062A\u0627\u0633\u0639\u0647: 9,
+  \u0639\u0634\u0631: 10,
+  \u0639\u0634\u0631\u0647: 10,
+  \u0639\u0627\u0634\u0631: 10,
+  \u0639\u0627\u0634\u0631\u0647: 10,
+  \u0627\u0644\u0639\u0627\u0634\u0631: 10,
+  \u0627\u0644\u0639\u0627\u0634\u0631\u0647: 10,
+  \u0627\u062D\u062F\u0639\u0634\u0631: 11,
+  \u0627\u062D\u062F\u0639\u0634: 11,
+  \u0627\u062B\u0646\u0627\u0639\u0634\u0631: 12,
+  \u0627\u062B\u0646\u0639\u0634: 12,
+  \u062B\u0644\u0627\u062B\u062A\u0639\u0634: 13,
+  \u062B\u0644\u0627\u062B\u0637\u0639\u0634: 13,
+  \u0627\u0631\u0628\u0639\u062A\u0639\u0634: 14,
+  \u0627\u0631\u0628\u0639\u0637\u0639\u0634: 14,
+  \u062E\u0645\u0633\u062A\u0639\u0634: 15,
+  \u062E\u0645\u0633\u0637\u0639\u0634: 15,
+  \u0633\u062A\u0639\u0634: 16,
+  \u0633\u062A\u0637\u0639\u0634: 16,
+  \u0633\u0628\u0639\u062A\u0639\u0634: 17,
+  \u0633\u0628\u0639\u0637\u0639\u0634: 17,
+  \u062B\u0645\u0646\u062A\u0639\u0634: 18,
+  \u062B\u0645\u0646\u0637\u0639\u0634: 18,
+  \u062A\u0633\u0639\u062A\u0639\u0634: 19,
+  \u062A\u0633\u0639\u0637\u0639\u0634: 19
+};
+var AR_TENS = {
+  \u0639\u0634\u0631\u0648\u0646: 20,
+  \u0639\u0634\u0631\u064A\u0646: 20,
+  \u0627\u0644\u0639\u0634\u0631\u0648\u0646: 20,
+  \u0627\u0644\u0639\u0634\u0631\u064A\u0646: 20,
+  \u062B\u0644\u0627\u062B\u0648\u0646: 30,
+  \u062B\u0644\u0627\u062B\u064A\u0646: 30,
+  \u0627\u0644\u062B\u0644\u0627\u062B\u0648\u0646: 30,
+  \u0627\u0644\u062B\u0644\u0627\u062B\u064A\u0646: 30,
+  \u0627\u0631\u0628\u0639\u0648\u0646: 40,
+  \u0627\u0631\u0628\u0639\u064A\u0646: 40,
+  \u0627\u0644\u0627\u0631\u0628\u0639\u0648\u0646: 40,
+  \u0627\u0644\u0627\u0631\u0628\u0639\u064A\u0646: 40,
+  \u062E\u0645\u0633\u0648\u0646: 50,
+  \u062E\u0645\u0633\u064A\u0646: 50,
+  \u0627\u0644\u062E\u0645\u0633\u0648\u0646: 50,
+  \u0627\u0644\u062E\u0645\u0633\u064A\u0646: 50,
+  \u0633\u062A\u0648\u0646: 60,
+  \u0633\u062A\u064A\u0646: 60,
+  \u0627\u0644\u0633\u062A\u0648\u0646: 60,
+  \u0627\u0644\u0633\u062A\u064A\u0646: 60,
+  \u0633\u0628\u0639\u0648\u0646: 70,
+  \u0633\u0628\u0639\u064A\u0646: 70,
+  \u0627\u0644\u0633\u0628\u0639\u0648\u0646: 70,
+  \u0627\u0644\u0633\u0628\u0639\u064A\u0646: 70,
+  \u062B\u0645\u0627\u0646\u0648\u0646: 80,
+  \u062B\u0645\u0627\u0646\u064A\u0646: 80,
+  \u0627\u0644\u062B\u0645\u0627\u0646\u0648\u0646: 80,
+  \u0627\u0644\u062B\u0645\u0627\u0646\u064A\u0646: 80,
+  \u062A\u0633\u0639\u0648\u0646: 90,
+  \u062A\u0633\u0639\u064A\u0646: 90,
+  \u0627\u0644\u062A\u0633\u0639\u0648\u0646: 90,
+  \u0627\u0644\u062A\u0633\u0639\u064A\u0646: 90
+};
+var AR_HUNDREDS = {
+  \u0645\u064A\u0647: 100,
+  \u0645\u0627\u064A\u0647: 100,
+  \u0645\u0626\u0647: 100,
+  \u0645\u0627\u0626\u0647: 100,
+  \u0627\u0644\u0645\u064A\u0647: 100,
+  \u0627\u0644\u0645\u0626\u0647: 100,
+  \u0627\u0644\u0645\u0627\u0626\u0647: 100,
+  \u0645\u0626\u062A\u0627\u0646: 200,
+  \u0645\u0626\u062A\u064A\u0646: 200,
+  \u0645\u064A\u062A\u064A\u0646: 200,
+  \u0645\u0627\u0626\u062A\u0627\u0646: 200,
+  \u0645\u0627\u0626\u062A\u064A\u0646: 200,
+  \u062B\u0644\u0627\u062B\u0645\u064A\u0647: 300,
+  \u062B\u0644\u0627\u062B\u0645\u0627\u064A\u0647: 300,
+  \u062B\u0644\u0627\u062B\u0645\u0626\u0647: 300,
+  \u062B\u0644\u0627\u062B\u0645\u0627\u0626\u0647: 300,
+  \u0627\u0631\u0628\u0639\u0645\u064A\u0647: 400,
+  \u0627\u0631\u0628\u0639\u0645\u0627\u064A\u0647: 400,
+  \u0627\u0631\u0628\u0639\u0645\u0626\u0647: 400,
+  \u0627\u0631\u0628\u0639\u0645\u0627\u0626\u0647: 400,
+  \u062E\u0645\u0633\u0645\u064A\u0647: 500,
+  \u062E\u0645\u0633\u0645\u0627\u064A\u0647: 500,
+  \u062E\u0645\u0633\u0645\u0626\u0647: 500,
+  \u062E\u0645\u0633\u0645\u0627\u0626\u0647: 500,
+  \u0633\u062A\u0645\u064A\u0647: 600,
+  \u0633\u062A\u0645\u0627\u064A\u0647: 600,
+  \u0633\u062A\u0645\u0626\u0647: 600,
+  \u0633\u062A\u0645\u0627\u0626\u0647: 600,
+  \u0633\u0628\u0639\u0645\u064A\u0647: 700,
+  \u0633\u0628\u0639\u0645\u0627\u064A\u0647: 700,
+  \u0633\u0628\u0639\u0645\u0626\u0647: 700,
+  \u0633\u0628\u0639\u0645\u0627\u0626\u0647: 700,
+  \u062B\u0645\u0627\u0646\u0645\u064A\u0647: 800,
+  \u062B\u0645\u0627\u0646\u0645\u0627\u064A\u0647: 800,
+  \u062B\u0645\u0627\u0646\u0645\u0626\u0647: 800,
+  \u062B\u0645\u0627\u0646\u0645\u0627\u0626\u0647: 800,
+  \u062A\u0633\u0639\u0645\u064A\u0647: 900,
+  \u062A\u0633\u0639\u0645\u0627\u064A\u0647: 900,
+  \u062A\u0633\u0639\u0645\u0626\u0647: 900,
+  \u062A\u0633\u0639\u0645\u0627\u0626\u0647: 900
+};
+var AR_SCALES = {
+  \u0627\u0644\u0641: { value: 1e3 },
+  \u0627\u0644\u0627\u0644\u0641: { value: 1e3 },
+  \u0627\u0644\u0641\u0627\u0646: { value: 2e3, isDual: true },
+  \u0627\u0644\u0641\u064A\u0646: { value: 2e3, isDual: true },
+  \u0627\u0644\u0627\u0641: { value: 1e3, isPluralMultiplier: true },
+  \u0645\u0644\u064A\u0648\u0646: { value: 1e6 },
+  \u0627\u0644\u0645\u0644\u064A\u0648\u0646: { value: 1e6 },
+  \u0645\u0644\u064A\u0648\u0646\u0627\u0646: { value: 2e6, isDual: true },
+  \u0645\u0644\u064A\u0648\u0646\u064A\u0646: { value: 2e6, isDual: true },
+  \u0645\u0644\u0627\u064A\u064A\u0646: { value: 1e6, isPluralMultiplier: true },
+  \u0645\u0644\u064A\u0627\u0631: { value: 1e9 },
+  \u0627\u0644\u0645\u0644\u064A\u0627\u0631: { value: 1e9 },
+  \u0645\u0644\u064A\u0627\u0631\u0627\u0646: { value: 2e9, isDual: true },
+  \u0645\u0644\u064A\u0627\u0631\u064A\u0646: { value: 2e9, isDual: true },
+  \u0645\u0644\u064A\u0627\u0631\u0627\u062A: { value: 1e9, isPluralMultiplier: true }
+};
+var NEGATIVE_PREFIX_WORDS = /* @__PURE__ */ new Set(["minus", "negative", "\u0633\u0627\u0644\u0628", "\u0646\u0627\u0642\u0635"]);
+var BELOW_ZERO_PHRASES = ["\u062A\u062D\u062A \u0627\u0644\u0635\u0641\u0631", "below zero"];
+function stripArabicWaPrefix(token) {
+  if (token.length >= 3 && token.startsWith("\u0648")) {
+    const rest = token.slice(1);
+    if (rest in AR_UNITS || rest in AR_TENS || rest in AR_HUNDREDS || rest in AR_SCALES || rest === "\u0627\u062D\u062F" || rest === "\u0627\u062D\u062F\u064A" || rest === "\u0627\u062B\u0646\u0627" || rest === "\u0627\u062B\u0646\u064A" || rest === "\u0627\u062B\u0646\u062A\u0627" || rest === "\u0627\u062B\u0646\u062A\u064A") {
+      return rest;
+    }
+  }
+  return token;
+}
+function formatCanonicalNumber(n) {
+  if (Object.is(n, -0) || n === 0) return "0";
+  if (Number.isInteger(n)) return String(n);
+  return String(Number(n.toFixed(8)));
+}
+function isNumericLiteralToken(token) {
+  return /^-?\d+(?:\.\d+)?$/.test(token) || /^-?\d+(?:st|nd|rd|th)$/.test(token);
+}
+function parseNumericLiteralToken(token) {
+  const m = token.match(/^(-?\d+(?:\.\d+)?)(?:st|nd|rd|th)?$/);
+  if (!m) return null;
+  const val = Number(m[1]);
+  return Number.isFinite(val) ? val : null;
+}
+function isArabicTeenPrefix(tok) {
+  if (tok === "\u0627\u062D\u062F" || tok === "\u0627\u062D\u062F\u064A") return 1;
+  if (tok === "\u0627\u062B\u0646\u0627" || tok === "\u0627\u062B\u0646\u064A" || tok === "\u0627\u062B\u0646\u062A\u0627" || tok === "\u0627\u062B\u0646\u062A\u064A") return 2;
+  if (tok === "\u062B\u0644\u0627\u062B" || tok === "\u062B\u0644\u0627\u062B\u0647") return 3;
+  if (tok === "\u0627\u0631\u0628\u0639" || tok === "\u0627\u0631\u0628\u0639\u0647") return 4;
+  if (tok === "\u062E\u0645\u0633" || tok === "\u062E\u0645\u0633\u0647") return 5;
+  if (tok === "\u0633\u062A" || tok === "\u0633\u062A\u0647") return 6;
+  if (tok === "\u0633\u0628\u0639" || tok === "\u0633\u0628\u0639\u0647") return 7;
+  if (tok === "\u062B\u0645\u0627\u0646" || tok === "\u062B\u0645\u0627\u0646\u064A" || tok === "\u062B\u0645\u0627\u0646\u064A\u0647") return 8;
+  if (tok === "\u062A\u0633\u0639" || tok === "\u062A\u0633\u0639\u0647") return 9;
+  return null;
+}
+function isArabicNumberToken(tok) {
+  const stripped = stripArabicWaPrefix(tok);
+  return stripped in AR_UNITS || stripped in AR_TENS || stripped in AR_HUNDREDS || stripped in AR_SCALES || stripped === "\u0627\u062D\u062F" || stripped === "\u0627\u062D\u062F\u064A" || stripped === "\u0627\u062B\u0646\u0627" || stripped === "\u0627\u062B\u0646\u064A" || stripped === "\u0627\u062B\u0646\u062A\u0627" || stripped === "\u0627\u062B\u0646\u062A\u064A";
+}
+function isEnglishNumberToken(tok) {
+  return tok in EN_UNITS || tok in EN_TENS || tok in EN_SCALES;
+}
+function parseNumbersFromNormalizedText(normalizedText) {
+  if (!normalizedText) return { numbers: [], nonNumberTokens: [] };
+  let working = normalizedText;
+  let forceBelowZero = false;
+  for (const phrase of BELOW_ZERO_PHRASES) {
+    if (working.includes(phrase)) {
+      working = working.replace(phrase, " ").replace(/\s+/g, " ").trim();
+      forceBelowZero = true;
+    }
+  }
+  const tokens = working.split(" ").filter(Boolean);
+  const numbers = [];
+  const nonNumberTokens = [];
+  let i = 0;
+  while (i < tokens.length) {
+    const tok = tokens[i];
+    let sign = 1;
+    let consumedSign = false;
+    if (NEGATIVE_PREFIX_WORDS.has(tok) && i + 1 < tokens.length) {
+      const next = tokens[i + 1];
+      if (isNumericLiteralToken(next) || isEnglishNumberToken(next) || isArabicNumberToken(next)) {
+        sign = -1;
+        consumedSign = true;
+        i++;
+      }
+    }
+    const cur = tokens[i];
+    const literalVal = parseNumericLiteralToken(cur);
+    if (literalVal !== null) {
+      let scaledVal = literalVal;
+      let consumed = 1;
+      const nextTok = tokens[i + 1];
+      if (nextTok && (nextTok in EN_SCALES || nextTok in AR_SCALES)) {
+        const scale = EN_SCALES[nextTok] ?? AR_SCALES[nextTok]?.value ?? 1;
+        if (scale >= 100 && !AR_SCALES[nextTok]?.isDual) {
+          scaledVal = literalVal * scale;
+          consumed = 2;
+        }
+      }
+      if (forceBelowZero && scaledVal > 0) scaledVal = -scaledVal;
+      numbers.push(formatCanonicalNumber(sign * scaledVal));
+      i += consumed;
+      continue;
+    }
+    if (isEnglishNumberToken(cur)) {
+      let total = 0;
+      let current = 0;
+      let j = i;
+      while (j < tokens.length) {
+        const w = tokens[j];
+        if (w === "and" && j + 1 < tokens.length && isEnglishNumberToken(tokens[j + 1])) {
+          j++;
+          continue;
+        }
+        if (w in EN_UNITS) {
+          current += EN_UNITS[w];
+          j++;
+        } else if (w in EN_TENS) {
+          current += EN_TENS[w];
+          j++;
+        } else if (w in EN_SCALES) {
+          const scale = EN_SCALES[w];
+          if (scale === 100) {
+            current = (current === 0 ? 1 : current) * 100;
+          } else {
+            total += (current === 0 ? 1 : current) * scale;
+            current = 0;
+          }
+          j++;
+        } else {
+          break;
+        }
+      }
+      let finalVal = total + current;
+      if (forceBelowZero && finalVal > 0) finalVal = -finalVal;
+      numbers.push(formatCanonicalNumber(sign * finalVal));
+      i = j;
+      continue;
+    }
+    const curBare = stripArabicWaPrefix(cur);
+    const isStandaloneAhadTrap = (curBare === "\u0627\u062D\u062F" || curBare === "\u0627\u062D\u062F\u064A") && (() => {
+      const next1 = tokens[i + 1] ? stripArabicWaPrefix(tokens[i + 1]) : "";
+      const next2 = tokens[i + 2] ? stripArabicWaPrefix(tokens[i + 2]) : "";
+      const nextIsAshar = next1 === "\u0639\u0634\u0631" || next1 === "\u0639\u0634\u0631\u0647";
+      const nextIsTens = next1 in AR_TENS || tokens[i + 1] === "\u0648" && next2 in AR_TENS;
+      return !nextIsAshar && !nextIsTens;
+    })();
+    if (!isStandaloneAhadTrap && isArabicNumberToken(cur)) {
+      let total = 0;
+      let current = 0;
+      let j = i;
+      while (j < tokens.length) {
+        const rawW = tokens[j];
+        if (rawW === "\u0648" && j + 1 < tokens.length && isArabicNumberToken(tokens[j + 1])) {
+          j++;
+          continue;
+        }
+        const w = stripArabicWaPrefix(rawW);
+        if ((w === "\u0627\u062D\u062F" || w === "\u0627\u062D\u062F\u064A") && j === i) {
+          const n1 = tokens[j + 1] ? stripArabicWaPrefix(tokens[j + 1]) : "";
+          const n2 = tokens[j + 2] ? stripArabicWaPrefix(tokens[j + 2]) : "";
+          if (n1 !== "\u0639\u0634\u0631" && n1 !== "\u0639\u0634\u0631\u0647" && !(n1 in AR_TENS) && !(tokens[j + 1] === "\u0648" && n2 in AR_TENS)) {
+            break;
+          }
+        }
+        const teenFirst = isArabicTeenPrefix(w);
+        const nextBare = tokens[j + 1] ? stripArabicWaPrefix(tokens[j + 1]) : "";
+        if (teenFirst !== null && (nextBare === "\u0639\u0634\u0631" || nextBare === "\u0639\u0634\u0631\u0647")) {
+          current += 10 + teenFirst;
+          j += 2;
+          continue;
+        }
+        if (w in AR_UNITS) {
+          current += AR_UNITS[w];
+          j++;
+        } else if (w in AR_TENS) {
+          current += AR_TENS[w];
+          j++;
+        } else if (w in AR_HUNDREDS) {
+          current += AR_HUNDREDS[w];
+          j++;
+        } else if (w in AR_SCALES) {
+          const sc = AR_SCALES[w];
+          if (sc.isDual) {
+            total += sc.value;
+            current = 0;
+          } else {
+            total += (current === 0 ? 1 : current) * sc.value;
+            current = 0;
+          }
+          j++;
+        } else {
+          break;
+        }
+      }
+      if (j > i) {
+        let finalVal = total + current;
+        if (forceBelowZero && finalVal > 0) finalVal = -finalVal;
+        numbers.push(formatCanonicalNumber(sign * finalVal));
+        i = j;
+        continue;
+      }
+    }
+    if (consumedSign) {
+      nonNumberTokens.push(tokens[i - 1]);
+    }
+    nonNumberTokens.push(cur);
+    i++;
+  }
+  return { numbers, nonNumberTokens };
+}
+var HONORIFIC_PHRASES = [
+  "\u0635\u0644\u064A \u0627\u0644\u0644\u0647 \u0639\u0644\u064A\u0647 \u0648\u0633\u0644\u0645",
+  "\u0639\u0644\u064A\u0647 \u0627\u0644\u0635\u0644\u0627\u0647 \u0648\u0627\u0644\u0633\u0644\u0627\u0645",
+  "\u0631\u0636\u064A \u0627\u0644\u0644\u0647 \u0639\u0646\u0647\u0645\u0627",
+  "\u0631\u0636\u064A \u0627\u0644\u0644\u0647 \u0639\u0646\u0647\u0645",
+  "\u0631\u0636\u064A \u0627\u0644\u0644\u0647 \u0639\u0646\u0647\u0627",
+  "\u0631\u0636\u064A \u0627\u0644\u0644\u0647 \u0639\u0646\u0647",
+  "\u0633\u0628\u062D\u0627\u0646\u0647 \u0648\u062A\u0639\u0627\u0644\u064A",
+  "\u0639\u0644\u064A\u0647\u0645 \u0627\u0644\u0633\u0644\u0627\u0645",
+  "\u0639\u0644\u064A\u0647 \u0627\u0644\u0633\u0644\u0627\u0645",
+  "\u0639\u0644\u064A\u0647\u0627 \u0627\u0644\u0633\u0644\u0627\u0645",
+  "\u0631\u062D\u0645\u0647\u0645 \u0627\u0644\u0644\u0647",
+  "\u0631\u062D\u0645\u0647\u0627 \u0627\u0644\u0644\u0647",
+  "\u0631\u062D\u0645\u0647 \u0627\u0644\u0644\u0647",
+  "\u0639\u0632 \u0648\u062C\u0644",
+  "\u062C\u0644 \u062C\u0644\u0627\u0644\u0647"
+];
+var HONORIFIC_PREFIX_TOKENS = /* @__PURE__ */ new Set([
+  "\u0627\u0644\u062F\u0643\u062A\u0648\u0631",
+  "\u062F\u0643\u062A\u0648\u0631",
+  "\u062F",
+  "\u0627\u0644\u0627\u0633\u062A\u0627\u0630",
+  "\u0627\u0633\u062A\u0627\u0630",
+  "\u0627\u0644\u0634\u064A\u062E",
+  "\u0634\u064A\u062E",
+  "\u0627\u0644\u0627\u0645\u0627\u0645",
+  "\u0627\u0645\u0627\u0645",
+  "\u0627\u0644\u0645\u0647\u0646\u062F\u0633",
+  "\u0645\u0647\u0646\u062F\u0633",
+  "\u0627\u0644\u0646\u0628\u064A",
+  "\u0627\u0644\u0631\u0633\u0648\u0644",
+  "\u0627\u0644\u062E\u0644\u064A\u0641\u0647",
+  "\u0627\u0644\u0633\u0644\u0637\u0627\u0646",
+  "\u0627\u0644\u0627\u0645\u064A\u0631",
+  "\u0627\u0644\u0645\u0644\u0643",
+  "\u0627\u0644\u0642\u0627\u0626\u062F",
+  "\u0627\u0644\u062C\u0646\u0631\u0627\u0644",
+  "\u0627\u0644\u0643\u0627\u0628\u062A\u0646",
+  "\u0627\u0644\u0645\u062F\u0631\u0628",
+  "\u0627\u0644\u0644\u0627\u0639\u0628",
+  "\u0627\u0644\u062D\u0643\u0645",
+  "\u0627\u0644\u0641\u0646\u0627\u0646",
+  "\u0627\u0644\u0634\u0627\u0639\u0631",
+  "\u0627\u0644\u0635\u062D\u0627\u0628\u064A",
+  "\u0627\u0644\u0634\u0647\u064A\u062F",
+  "\u0627\u0644\u0639\u0627\u0644\u0645",
+  "\u0627\u0644\u0628\u0631\u0648\u0641\u064A\u0633\u0648\u0631",
+  "\u0627\u0644\u0633\u064A\u0631",
+  "dr",
+  "mr",
+  "mrs",
+  "ms",
+  "prof",
+  "professor",
+  "sir",
+  "saint",
+  "st",
+  "king",
+  "queen",
+  "prince",
+  "captain",
+  "coach",
+  "prophet",
+  "imam",
+  "sheikh"
+]);
+var NUMERIC_UNIT_FILLERS = /* @__PURE__ */ new Set([
+  // Arabic count/measurement/time units
+  "\u0644\u0627\u0639\u0628",
+  "\u0644\u0627\u0639\u0628\u064A\u0646",
+  "\u0644\u0627\u0639\u0628\u0627",
+  "\u0634\u062E\u0635",
+  "\u0627\u0634\u062E\u0627\u0635",
+  "\u0627\u0641\u0631\u0627\u062F",
+  "\u0641\u0631\u062F",
+  "\u0641\u0631\u064A\u0642",
+  "\u0641\u0631\u0642",
+  "\u062F\u0648\u0644\u0647",
+  "\u062F\u0648\u0644",
+  "\u0628\u0644\u062F",
+  "\u0628\u0644\u062F\u0627\u0646",
+  "\u0642\u0637\u0639\u0647",
+  "\u0642\u0637\u0639",
+  "\u0633\u062C\u062F\u0647",
+  "\u0633\u062C\u062F\u0627\u062A",
+  "\u062D\u0644\u0642\u0647",
+  "\u062D\u0644\u0642\u0627\u062A",
+  "\u0633\u0648\u0631\u0647",
+  "\u0633\u0648\u0631",
+  "\u0627\u064A\u0647",
+  "\u0627\u064A\u0627\u062A",
+  "\u0631\u0643\u0639\u0647",
+  "\u0631\u0643\u0639\u0627\u062A",
+  "\u062F\u0642\u064A\u0642\u0647",
+  "\u062F\u0642\u0627\u0626\u0642",
+  "\u062F\u0642\u0627\u064A\u0642",
+  "\u062B\u0627\u0646\u064A\u0647",
+  "\u062B\u0648\u0627\u0646\u064A",
+  "\u0633\u0627\u0639\u0647",
+  "\u0633\u0627\u0639\u0627\u062A",
+  "\u064A\u0648\u0645",
+  "\u0627\u064A\u0627\u0645",
+  "\u064A\u0648\u0645\u0627",
+  "\u0634\u0647\u0631",
+  "\u0627\u0634\u0647\u0631",
+  "\u0634\u0647\u0648\u0631",
+  "\u0634\u0647\u0631\u0627",
+  "\u0633\u0646\u0647",
+  "\u0633\u0646\u0648\u0627\u062A",
+  "\u0639\u0627\u0645",
+  "\u0627\u0639\u0648\u0627\u0645",
+  "\u0639\u0627\u0645\u0627",
+  "\u0642\u0631\u0646",
+  "\u0642\u0631\u0648\u0646",
+  "\u0645\u062A\u0631",
+  "\u0627\u0645\u062A\u0627\u0631",
+  "\u0645\u062A\u0631\u0627",
+  "\u0643\u0645",
+  "\u0643\u064A\u0644\u0648\u0645\u062A\u0631",
+  "\u0643\u064A\u0644\u0648\u0645\u062A\u0631\u0627\u062A",
+  "\u0645\u064A\u0644",
+  "\u0627\u0645\u064A\u0627\u0644",
+  "\u0633\u0645",
+  "\u0633\u0646\u062A\u064A\u0645\u062A\u0631",
+  "\u0645\u0644\u0645",
+  "\u0643\u062C\u0645",
+  "\u0643\u064A\u0644\u0648",
+  "\u0643\u064A\u0644\u0648\u063A\u0631\u0627\u0645",
+  "\u0643\u064A\u0644\u0648\u062C\u0631\u0627\u0645",
+  "\u063A\u0631\u0627\u0645",
+  "\u062C\u0631\u0627\u0645",
+  "\u0644\u062A\u0631",
+  "\u0644\u062A\u0631\u0627\u062A",
+  "\u0645\u0644",
+  "\u0628\u0627\u064A\u062A",
+  "\u0643\u064A\u0644\u0648\u0628\u0627\u064A\u062A",
+  "\u0645\u064A\u062C\u0627\u0628\u0627\u064A\u062A",
+  "\u062C\u064A\u062C\u0627\u0628\u0627\u064A\u062A",
+  "\u062A\u064A\u0631\u0627\u0628\u0627\u064A\u062A",
+  "\u0646\u0642\u0637\u0647",
+  "\u0646\u0642\u0627\u0637",
+  "\u0647\u062F\u0641",
+  "\u0627\u0647\u062F\u0627\u0641",
+  "\u0647\u062F\u0641\u0627",
+  "\u0628\u0637\u0648\u0644\u0647",
+  "\u0628\u0637\u0648\u0644\u0627\u062A",
+  "\u0644\u0642\u0628",
+  "\u0627\u0644\u0642\u0627\u0628",
+  "\u0627\u0646\u062A\u0635\u0627\u0631",
+  "\u0627\u0646\u062A\u0635\u0627\u0631\u0627\u062A",
+  "\u0627\u0646\u062A\u0635\u0627\u0631\u0627",
+  "\u0641\u0648\u0632",
+  "\u0645\u0628\u0627\u0631\u0627\u0647",
+  "\u0645\u0628\u0627\u0631\u064A\u0627\u062A",
+  "\u062C\u0648\u0644\u0647",
+  "\u062C\u0648\u0644\u0627\u062A",
+  "\u0634\u0648\u0637",
+  "\u0627\u0634\u0648\u0627\u0637",
+  "\u062F\u0631\u062C\u0647",
+  "\u062F\u0631\u062C\u0627\u062A",
+  "\u0645\u0626\u0648\u064A\u0647",
+  "\u0633\u064A\u0644\u0632\u064A\u0648\u0633",
+  "\u0641\u0647\u0631\u0646\u0647\u0627\u064A\u062A",
+  "\u0643\u0644\u0641\u0646",
+  "\u0628\u0627\u0644\u0645\u064A\u0647",
+  "\u0628\u0627\u0644\u0645\u0626\u0647",
+  "\u0627\u0644\u0645\u064A\u0647",
+  "\u0627\u0644\u0645\u0626\u0647",
+  "\u0645\u064A\u0647",
+  "\u0631\u064A\u0627\u0644",
+  "\u062F\u0648\u0644\u0627\u0631",
+  "\u064A\u0648\u0631\u0648",
+  "\u062C\u0646\u064A\u0647",
+  "\u062F\u0631\u0647\u0645",
+  "\u062F\u064A\u0646\u0627\u0631",
+  "\u0647",
+  "\u0645",
+  "\u0647\u062C\u0631\u064A",
+  "\u0647\u062C\u0631\u064A\u0647",
+  "\u0647\u062C\u0631\u064A\u0627",
+  "\u0644\u0644\u0647\u062C\u0631\u0647",
+  "\u0645\u064A\u0644\u0627\u062F\u064A",
+  "\u0645\u064A\u0644\u0627\u062F\u064A\u0647",
+  "\u0645\u064A\u0644\u0627\u062F\u064A\u0627",
+  "\u0631\u0642\u0645",
+  "\u062A\u0642\u0631\u064A\u0628\u0627",
+  "\u0646\u062D\u0648",
+  "\u062D\u0648\u0627\u0644\u064A",
+  "\u0641\u0642\u0637",
+  "\u0645\u062A\u062A\u0627\u0644\u064A",
+  "\u0645\u062A\u062A\u0627\u0644\u064A\u0627",
+  "\u0645\u062A\u062A\u0627\u0644\u064A\u0647",
+  "\u062A\u0648\u0627\u0644\u064A",
+  "\u0644\u0643\u0644",
+  "\u0641\u064A",
+  "\u0639\u0644\u0649",
+  "\u0627\u0644\u064A",
+  "\u0645\u0646",
+  "\u0643\u0644",
+  "\u062C\u0645\u064A\u0639",
+  "\u0627\u0644\u0645\u0633\u0627\u0628\u0642\u0627\u062A",
+  "\u0627\u0644\u0633\u0646\u0647",
+  "\u0633\u0646\u0647",
+  "\u0627\u0644\u0639\u0627\u0645",
+  "\u0627\u0644\u062A\u0627\u0631\u064A\u062E",
+  "\u0627\u0644\u0639\u0627\u0644\u0645",
+  "\u0627\u0644\u0627\u0631\u0636",
+  "\u0627\u0644\u0633\u0627\u0639\u0647",
+  "\u0627\u0644\u062F\u0642\u064A\u0642\u0647",
+  "\u0627\u0644\u062B\u0627\u0646\u064A\u0647",
+  "\u0628\u0639\u0645\u0642",
+  "\u0628\u0637\u0648\u0644",
+  "\u0628\u0627\u0631\u062A\u0641\u0627\u0639",
+  "\u0628\u0639\u0645\u0631",
+  "\u0628\u0646\u0633\u0628\u0647",
+  "\u062D\u062C\u0645",
+  "\u0645\u062F\u0647",
+  // English count/measurement/time units
+  "player",
+  "players",
+  "person",
+  "people",
+  "member",
+  "members",
+  "team",
+  "teams",
+  "country",
+  "countries",
+  "state",
+  "states",
+  "piece",
+  "pieces",
+  "episode",
+  "episodes",
+  "minute",
+  "minutes",
+  "min",
+  "mins",
+  "second",
+  "seconds",
+  "sec",
+  "secs",
+  "hour",
+  "hours",
+  "hr",
+  "hrs",
+  "day",
+  "days",
+  "month",
+  "months",
+  "year",
+  "years",
+  "yr",
+  "yrs",
+  "century",
+  "centuries",
+  "meter",
+  "meters",
+  "metre",
+  "metres",
+  "km",
+  "kilometer",
+  "kilometers",
+  "kilometre",
+  "kilometres",
+  "mile",
+  "miles",
+  "cm",
+  "mm",
+  "kg",
+  "kilogram",
+  "kilograms",
+  "gram",
+  "grams",
+  "liter",
+  "liters",
+  "litre",
+  "litres",
+  "byte",
+  "bytes",
+  "point",
+  "points",
+  "goal",
+  "goals",
+  "title",
+  "titles",
+  "win",
+  "wins",
+  "round",
+  "rounds",
+  "degree",
+  "degrees",
+  "celsius",
+  "fahrenheit",
+  "kelvin",
+  "percent",
+  "percentage",
+  "approx",
+  "approximately",
+  "about",
+  "around",
+  "only",
+  "total",
+  "per",
+  "each",
+  "in",
+  "of",
+  "the",
+  "a",
+  "an",
+  "ce",
+  "ad",
+  "bc",
+  "ah",
+  "no",
+  "number"
+]);
+function stripHonorificsAndTitles(normalizedText) {
+  let text = normalizedText;
+  for (const phrase of HONORIFIC_PHRASES) {
+    if (text.includes(phrase)) {
+      text = text.replace(phrase, " ").replace(/\s+/g, " ").trim();
+    }
+  }
+  const tokens = text.split(" ").filter(Boolean);
+  while (tokens.length > 1 && HONORIFIC_PREFIX_TOKENS.has(tokens[0])) {
+    tokens.shift();
+  }
+  return tokens.join(" ").trim();
+}
+var EQUIVALENCE_GROUPS_RAW = [
+  // Arab & GCC Countries
+  ["\u0627\u0644\u0633\u0639\u0648\u062F\u064A\u0647", "\u0627\u0644\u0645\u0645\u0644\u0643\u0647 \u0627\u0644\u0639\u0631\u0628\u064A\u0647 \u0627\u0644\u0633\u0639\u0648\u062F\u064A\u0647", "saudi arabia", "saudi", "ksa"],
+  ["\u0627\u0644\u0627\u0645\u0627\u0631\u0627\u062A", "\u0627\u0644\u0627\u0645\u0627\u0631\u0627\u062A \u0627\u0644\u0639\u0631\u0628\u064A\u0647 \u0627\u0644\u0645\u062A\u062D\u062F\u0647", "\u062F\u0648\u0644\u0647 \u0627\u0644\u0627\u0645\u0627\u0631\u0627\u062A", "uae", "united arab emirates"],
+  ["\u0627\u0644\u0643\u0648\u064A\u062A", "\u062F\u0648\u0644\u0647 \u0627\u0644\u0643\u0648\u064A\u062A", "kuwait"],
+  ["\u0642\u0637\u0631", "\u062F\u0648\u0644\u0647 \u0642\u0637\u0631", "qatar"],
+  ["\u0627\u0644\u0628\u062D\u0631\u064A\u0646", "\u0645\u0645\u0644\u0643\u0647 \u0627\u0644\u0628\u062D\u0631\u064A\u0646", "bahrain"],
+  ["\u0639\u0645\u0627\u0646", "\u0633\u0644\u0637\u0646\u0647 \u0639\u0645\u0627\u0646", "oman"],
+  ["\u0639\u0645\u0627\u0646", "amman"],
+  ["\u0645\u0635\u0631", "\u062C\u0645\u0647\u0648\u0631\u064A\u0647 \u0645\u0635\u0631 \u0627\u0644\u0639\u0631\u0628\u064A\u0647", "egypt"],
+  ["\u0627\u0644\u0627\u0631\u062F\u0646", "\u0627\u0644\u0645\u0645\u0644\u0643\u0647 \u0627\u0644\u0627\u0631\u062F\u0646\u064A\u0647 \u0627\u0644\u0647\u0627\u0634\u0645\u064A\u0647", "jordan"],
+  ["\u0641\u0644\u0633\u0637\u064A\u0646", "\u062F\u0648\u0644\u0647 \u0641\u0644\u0633\u0637\u064A\u0646", "palestine"],
+  ["\u0627\u0644\u0639\u0631\u0627\u0642", "\u062C\u0645\u0647\u0648\u0631\u064A\u0647 \u0627\u0644\u0639\u0631\u0627\u0642", "iraq"],
+  ["\u0633\u0648\u0631\u064A\u0627", "\u0627\u0644\u062C\u0645\u0647\u0648\u0631\u064A\u0647 \u0627\u0644\u0639\u0631\u0628\u064A\u0647 \u0627\u0644\u0633\u0648\u0631\u064A\u0647", "syria"],
+  ["\u0644\u0628\u0646\u0627\u0646", "\u0627\u0644\u062C\u0645\u0647\u0648\u0631\u064A\u0647 \u0627\u0644\u0644\u0628\u0646\u0627\u0646\u064A\u0647", "lebanon"],
+  ["\u0627\u0644\u064A\u0645\u0646", "\u0627\u0644\u062C\u0645\u0647\u0648\u0631\u064A\u0647 \u0627\u0644\u064A\u0645\u0646\u064A\u0647", "yemen"],
+  ["\u0627\u0644\u0645\u063A\u0631\u0628", "\u0627\u0644\u0645\u0645\u0644\u0643\u0647 \u0627\u0644\u0645\u063A\u0631\u0628\u064A\u0647", "morocco"],
+  ["\u0627\u0644\u062C\u0632\u0627\u0626\u0631", "algeria"],
+  ["\u062A\u0648\u0646\u0633", "tunisia"],
+  ["\u0644\u064A\u0628\u064A\u0627", "libya"],
+  ["\u0627\u0644\u0633\u0648\u062F\u0627\u0646", "sudan"],
+  ["\u0645\u0648\u0631\u064A\u062A\u0627\u0646\u064A\u0627", "mauritania"],
+  ["\u0627\u0644\u0635\u0648\u0645\u0627\u0644", "somalia"],
+  ["\u062C\u064A\u0628\u0648\u062A\u064A", "djibouti"],
+  ["\u062C\u0632\u0631 \u0627\u0644\u0642\u0645\u0631", "comoros"],
+  // World Countries
+  ["\u0627\u0645\u0631\u064A\u0643\u0627", "\u0627\u0644\u0648\u0644\u0627\u064A\u0627\u062A \u0627\u0644\u0645\u062A\u062D\u062F\u0647", "\u0627\u0644\u0648\u0644\u0627\u064A\u0627\u062A \u0627\u0644\u0645\u062A\u062D\u062F\u0647 \u0627\u0644\u0627\u0645\u0631\u064A\u0643\u064A\u0647", "usa", "us", "united states", "united states of america", "america"],
+  ["\u0628\u0631\u064A\u0637\u0627\u0646\u064A\u0627", "\u0627\u0644\u0645\u0645\u0644\u0643\u0647 \u0627\u0644\u0645\u062A\u062D\u062F\u0647", "uk", "united kingdom", "britain", "great britain"],
+  ["\u0627\u0646\u062C\u0644\u062A\u0631\u0627", "england"],
+  ["\u0641\u0631\u0646\u0633\u0627", "france"],
+  ["\u0627\u0644\u0645\u0627\u0646\u064A\u0627", "germany"],
+  ["\u0627\u0633\u0628\u0627\u0646\u064A\u0627", "spain"],
+  ["\u0627\u064A\u0637\u0627\u0644\u064A\u0627", "italy"],
+  ["\u0627\u0644\u0628\u0631\u062A\u063A\u0627\u0644", "portugal"],
+  ["\u0647\u0648\u0644\u0646\u062F\u0627", "netherlands", "holland"],
+  ["\u0628\u0644\u062C\u064A\u0643\u0627", "belgium"],
+  ["\u0633\u0648\u064A\u0633\u0631\u0627", "switzerland"],
+  ["\u0627\u0644\u0646\u0645\u0633\u0627", "austria"],
+  ["\u0627\u0644\u0633\u0648\u064A\u062F", "sweden"],
+  ["\u0627\u0644\u0646\u0631\u0648\u064A\u062C", "norway"],
+  ["\u0627\u0644\u062F\u0646\u0645\u0627\u0631\u0643", "denmark"],
+  ["\u0641\u0646\u0644\u0646\u062F\u0627", "finland"],
+  ["\u0631\u0648\u0633\u064A\u0627", "russia"],
+  ["\u0627\u0644\u0627\u062A\u062D\u0627\u062F \u0627\u0644\u0633\u0648\u0641\u064A\u062A\u064A", "ussr", "soviet union"],
+  ["\u0627\u0648\u0643\u0631\u0627\u0646\u064A\u0627", "ukraine"],
+  ["\u0628\u0648\u0644\u0646\u062F\u0627", "poland"],
+  ["\u0627\u0644\u064A\u0648\u0646\u0627\u0646", "greece"],
+  ["\u062A\u0631\u0643\u064A\u0627", "turkey", "turkiye"],
+  ["\u0627\u064A\u0631\u0627\u0646", "iran"],
+  ["\u0627\u0644\u0647\u0646\u062F", "india"],
+  ["\u0628\u0627\u0643\u0633\u062A\u0627\u0646", "pakistan"],
+  ["\u0627\u0644\u0635\u064A\u0646", "china"],
+  ["\u0627\u0644\u064A\u0627\u0628\u0627\u0646", "japan"],
+  ["\u0643\u0648\u0631\u064A\u0627 \u0627\u0644\u062C\u0646\u0648\u0628\u064A\u0647", "south korea"],
+  ["\u0643\u0648\u0631\u064A\u0627 \u0627\u0644\u0634\u0645\u0627\u0644\u064A\u0647", "north korea"],
+  ["\u0643\u0646\u062F\u0627", "canada"],
+  ["\u0627\u0644\u0645\u0643\u0633\u064A\u0643", "mexico"],
+  ["\u0627\u0644\u0628\u0631\u0627\u0632\u064A\u0644", "brazil"],
+  ["\u0627\u0644\u0627\u0631\u062C\u0646\u062A\u064A\u0646", "argentina"],
+  ["\u0627\u0648\u0631\u0648\u063A\u0648\u0627\u064A", "uruguay"],
+  ["\u0643\u0648\u0644\u0648\u0645\u0628\u064A\u0627", "colombia"],
+  ["\u062A\u0634\u064A\u0644\u064A", "chile"],
+  ["\u0627\u0633\u062A\u0631\u0627\u0644\u064A\u0627", "australia"],
+  ["\u0646\u064A\u0648\u0632\u064A\u0644\u0646\u062F\u0627", "new zealand"],
+  ["\u062C\u0646\u0648\u0628 \u0627\u0641\u0631\u064A\u0642\u064A\u0627", "south africa"],
+  ["\u0646\u064A\u062C\u064A\u0631\u064A\u0627", "nigeria"],
+  ["\u0627\u0644\u0633\u0646\u063A\u0627\u0644", "senegal"],
+  ["\u0643\u0631\u0648\u0627\u062A\u064A\u0627", "croatia"],
+  ["\u0643\u0627\u0632\u0627\u062E\u0633\u062A\u0627\u0646", "kazakhstan"],
+  ["\u0646\u064A\u0628\u0627\u0644", "nepal"],
+  ["\u0644\u064A\u0633\u0648\u062A\u0648", "lesotho"],
+  ["\u0644\u064A\u062E\u062A\u0646\u0634\u062A\u0627\u064A\u0646", "liechtenstein"],
+  // Major Cities & Capitals
+  ["\u0627\u0644\u0631\u064A\u0627\u0636", "riyadh"],
+  ["\u062C\u062F\u0647", "jeddah", "jiddah"],
+  ["\u0645\u0643\u0647", "\u0645\u0643\u0647 \u0627\u0644\u0645\u0643\u0631\u0645\u0647", "makkah", "mecca"],
+  ["\u0627\u0644\u0645\u062F\u064A\u0646\u0647", "\u0627\u0644\u0645\u062F\u064A\u0646\u0647 \u0627\u0644\u0645\u0646\u0648\u0631\u0647", "madinah", "medina"],
+  ["\u0627\u0644\u062F\u0645\u0627\u0645", "dammam"],
+  ["\u0627\u0628\u0648\u0638\u0628\u064A", "\u0627\u0628\u0648 \u0638\u0628\u064A", "abu dhabi"],
+  ["\u062F\u0628\u064A", "dubai"],
+  ["\u0627\u0644\u062F\u0648\u062D\u0647", "doha"],
+  ["\u0627\u0644\u0645\u0646\u0627\u0645\u0647", "manama"],
+  ["\u0645\u0633\u0642\u0637", "muscat"],
+  ["\u0627\u0644\u0642\u0627\u0647\u0631\u0647", "cairo"],
+  ["\u0627\u0644\u0627\u0633\u0643\u0646\u062F\u0631\u064A\u0647", "alexandria"],
+  ["\u062F\u0645\u0634\u0642", "damascus"],
+  ["\u0628\u064A\u0631\u0648\u062A", "beirut"],
+  ["\u0628\u063A\u062F\u0627\u062F", "baghdad"],
+  ["\u0627\u0644\u0642\u062F\u0633", "jerusalem"],
+  ["\u0627\u0644\u0631\u0628\u0627\u0637", "rabat"],
+  ["\u0627\u0644\u062C\u0632\u0627\u0626\u0631", "algiers"],
+  ["\u0637\u0631\u0627\u0628\u0644\u0633", "tripoli"],
+  ["\u0627\u0644\u062E\u0631\u0637\u0648\u0645", "khartoum"],
+  ["\u0644\u0646\u062F\u0646", "london"],
+  ["\u0628\u0627\u0631\u064A\u0633", "paris"],
+  ["\u0645\u062F\u0631\u064A\u062F", "madrid"],
+  ["\u0628\u0631\u0634\u0644\u0648\u0646\u0647", "barcelona"],
+  ["\u0631\u0648\u0645\u0627", "rome"],
+  ["\u0645\u064A\u0644\u0627\u0646\u0648", "milan"],
+  ["\u0628\u0631\u0644\u064A\u0646", "berlin"],
+  ["\u0645\u064A\u0648\u0646\u062E", "munich"],
+  ["\u0627\u0645\u0633\u062A\u0631\u062F\u0627\u0645", "amsterdam"],
+  ["\u0644\u0634\u0628\u0648\u0646\u0647", "lisbon"],
+  ["\u0637\u0648\u0643\u064A\u0648", "tokyo"],
+  ["\u0628\u0643\u064A\u0646", "beijing"],
+  ["\u0633\u064A\u0648\u0644", "\u0633\u064A\u0624\u0648\u0644", "seoul"],
+  ["\u0645\u0648\u0633\u0643\u0648", "moscow"],
+  ["\u0648\u0627\u0634\u0646\u0637\u0646", "\u0648\u0627\u0634\u0646\u0637\u0646 \u062F\u064A \u0633\u064A", "washington", "washington dc"],
+  ["\u0646\u064A\u0648\u064A\u0648\u0631\u0643", "new york", "nyc"],
+  ["\u0627\u0648\u062A\u0627\u0648\u0627", "ottawa"],
+  ["\u0643\u0627\u0646\u0628\u0631\u0627", "canberra"],
+  ["\u0628\u0631\u0627\u0632\u064A\u0644\u064A\u0627", "brasilia"],
+  ["\u0628\u0648\u064A\u0646\u0633 \u0627\u064A\u0631\u0633", "buenos aires"],
+  ["\u0633\u0648\u0643\u0631\u064A", "sucre"],
+  ["\u0627\u0633\u0637\u0646\u0628\u0648\u0644", "istanbul"],
+  ["\u0627\u0646\u0642\u0631\u0647", "ankara"],
+  // Continents, Oceans, Rivers, Mountains & Landmarks
+  ["\u0627\u0633\u064A\u0627", "\u0642\u0627\u0631\u0647 \u0627\u0633\u064A\u0627", "asia"],
+  ["\u0627\u0641\u0631\u064A\u0642\u064A\u0627", "\u0642\u0627\u0631\u0647 \u0627\u0641\u0631\u064A\u0642\u064A\u0627", "africa"],
+  ["\u0627\u0648\u0631\u0648\u0628\u0627", "\u0642\u0627\u0631\u0647 \u0627\u0648\u0631\u0648\u0628\u0627", "europe"],
+  ["\u0627\u0645\u0631\u064A\u0643\u0627 \u0627\u0644\u0634\u0645\u0627\u0644\u064A\u0647", "north america"],
+  ["\u0627\u0645\u0631\u064A\u0643\u0627 \u0627\u0644\u062C\u0646\u0648\u0628\u064A\u0647", "south america"],
+  ["\u0627\u0633\u062A\u0631\u0627\u0644\u064A\u0627", "\u0627\u0648\u0642\u064A\u0627\u0646\u0648\u0633\u064A\u0627", "australia", "oceania"],
+  ["\u0627\u0644\u0642\u0627\u0631\u0647 \u0627\u0644\u0642\u0637\u0628\u064A\u0647 \u0627\u0644\u062C\u0646\u0648\u0628\u064A\u0647", "\u0627\u0646\u062A\u0627\u0631\u0643\u062A\u064A\u0643\u0627", "antarctica"],
+  ["\u0627\u0644\u0645\u062D\u064A\u0637 \u0627\u0644\u0647\u0627\u062F\u064A", "\u0627\u0644\u0645\u062D\u064A\u0637 \u0627\u0644\u0647\u0627\u062F\u0626", "\u0627\u0644\u0647\u0627\u062F\u0626", "\u0627\u0644\u0647\u0627\u062F\u064A", "pacific", "pacific ocean"],
+  ["\u0627\u0644\u0645\u062D\u064A\u0637 \u0627\u0644\u0627\u0637\u0644\u0633\u064A", "\u0627\u0644\u0627\u0637\u0644\u0633\u064A", "atlantic", "atlantic ocean"],
+  ["\u0627\u0644\u0645\u062D\u064A\u0637 \u0627\u0644\u0647\u0646\u062F\u064A", "indian ocean"],
+  ["\u0627\u0644\u0628\u062D\u0631 \u0627\u0644\u0627\u062D\u0645\u0631", "red sea"],
+  ["\u0627\u0644\u0628\u062D\u0631 \u0627\u0644\u0645\u062A\u0648\u0633\u0637", "\u0627\u0644\u0628\u062D\u0631 \u0627\u0644\u0627\u0628\u064A\u0636 \u0627\u0644\u0645\u062A\u0648\u0633\u0637", "mediterranean", "mediterranean sea"],
+  ["\u0646\u0647\u0631 \u0627\u0644\u0646\u064A\u0644", "\u0627\u0644\u0646\u064A\u0644", "nile", "nile river"],
+  ["\u0646\u0647\u0631 \u0627\u0644\u0627\u0645\u0627\u0632\u0648\u0646", "\u0627\u0644\u0627\u0645\u0627\u0632\u0648\u0646", "amazon", "amazon river"],
+  ["\u062C\u0628\u0644 \u0627\u064A\u0641\u0631\u0633\u062A", "\u0627\u064A\u0641\u0631\u0633\u062A", "\u0627\u0641\u0631\u0633\u062A", "everest", "mount everest"],
+  ["\u062C\u0628\u0627\u0644 \u0627\u0644\u0647\u064A\u0645\u0627\u0644\u0627\u064A\u0627", "\u0627\u0644\u0647\u064A\u0645\u0627\u0644\u0627\u064A\u0627", "himalayas"],
+  ["\u0628\u0631\u062C \u0627\u064A\u0641\u0644", "eiffel tower"],
+  ["\u0628\u0631\u062C \u062E\u0644\u064A\u0641\u0647", "burj khalifa"],
+  ["\u062A\u0627\u062C \u0645\u062D\u0644", "taj mahal"],
+  ["\u0627\u0647\u0631\u0627\u0645\u0627\u062A \u0627\u0644\u062C\u064A\u0632\u0647", "\u0627\u0644\u0627\u0647\u0631\u0627\u0645\u0627\u062A", "\u0627\u0644\u0647\u0631\u0645 \u0627\u0644\u0627\u0643\u0628\u0631", "pyramids", "giza pyramids"],
+  // Football Stars, Clubs & Competitions
+  ["\u0644\u064A\u0648\u0646\u064A\u0644 \u0645\u064A\u0633\u064A", "\u0645\u064A\u0633\u064A", "\u0644\u064A\u0648 \u0645\u064A\u0633\u064A", "lionel messi", "leo messi", "messi"],
+  ["\u0643\u0631\u064A\u0633\u062A\u064A\u0627\u0646\u0648 \u0631\u0648\u0646\u0627\u0644\u062F\u0648", "\u0643\u0631\u064A\u0633\u062A\u064A\u0627\u0646\u0648", "\u0643\u0631\u0633\u062A\u064A\u0627\u0646\u0648", "\u0627\u0644\u062F\u0648\u0646", "cristiano ronaldo", "cristiano", "cr7"],
+  ["\u0643\u064A\u0644\u064A\u0627\u0646 \u0645\u0628\u0627\u0628\u064A", "\u0645\u0628\u0627\u0628\u064A", "kylian mbappe", "mbappe"],
+  ["\u0646\u064A\u0645\u0627\u0631", "\u0646\u064A\u0645\u0627\u0631 \u062C\u0648\u0646\u064A\u0648\u0631", "neymar", "neymar jr"],
+  ["\u0645\u062D\u0645\u062F \u0635\u0644\u0627\u062D", "\u0635\u0644\u0627\u062D", "mohamed salah", "mo salah", "salah"],
+  ["\u0643\u0631\u064A\u0645 \u0628\u0646\u0632\u064A\u0645\u0627", "\u0628\u0646\u0632\u064A\u0645\u0627", "karim benzema", "benzema"],
+  ["\u0644\u0648\u0643\u0627 \u0645\u0648\u062F\u0631\u064A\u062A\u0634", "\u0645\u0648\u062F\u0631\u064A\u062A\u0634", "luka modric", "modric"],
+  ["\u0632\u064A\u0646 \u0627\u0644\u062F\u064A\u0646 \u0632\u064A\u062F\u0627\u0646", "\u0632\u064A\u062F\u0627\u0646", "zinedine zidane", "zidane"],
+  ["\u062F\u064A\u064A\u063A\u0648 \u0645\u0627\u0631\u0627\u062F\u0648\u0646\u0627", "\u0645\u0627\u0631\u0627\u062F\u0648\u0646\u0627", "diego maradona", "maradona"],
+  ["\u0628\u064A\u0644\u064A\u0647", "pele"],
+  ["\u0627\u064A\u0631\u0644\u064A\u0646\u063A \u0647\u0627\u0644\u0627\u0646\u062F", "\u0647\u0627\u0644\u0627\u0646\u062F", "erling haaland", "haaland"],
+  ["\u062C\u0648\u062F \u0628\u064A\u0644\u064A\u0646\u063A\u0647\u0627\u0645", "\u0628\u064A\u0644\u064A\u0646\u063A\u0647\u0627\u0645", "jude bellingham", "bellingham"],
+  ["\u0641\u064A\u0646\u064A\u0633\u064A\u0648\u0633 \u062C\u0648\u0646\u064A\u0648\u0631", "\u0641\u064A\u0646\u064A\u0633\u064A\u0648\u0633", "\u0641\u064A\u0646\u064A", "vinicius junior", "vinicius jr", "vinicius", "vini jr"],
+  ["\u0643\u064A\u0641\u0646 \u062F\u064A \u0628\u0631\u0648\u064A\u0646", "\u062F\u064A \u0628\u0631\u0648\u064A\u0646", "kevin de bruyne", "de bruyne"],
+  ["\u0631\u0648\u0628\u0631\u062A \u0644\u064A\u0641\u0627\u0646\u062F\u0648\u0641\u0633\u0643\u064A", "\u0644\u064A\u0641\u0627\u0646\u062F\u0648\u0641\u0633\u0643\u064A", "robert lewandowski", "lewandowski"],
+  ["\u0633\u0627\u0644\u0645 \u0627\u0644\u062F\u0648\u0633\u0631\u064A", "salem al dawsari", "salem aldawsari"],
+  ["\u0645\u0627\u062C\u062F \u0639\u0628\u062F\u0627\u0644\u0644\u0647", "\u0645\u0627\u062C\u062F \u0639\u0628\u062F \u0627\u0644\u0644\u0647", "majed abdullah"],
+  ["\u0633\u0627\u0645\u064A \u0627\u0644\u062C\u0627\u0628\u0631", "sami al jaber"],
+  ["\u064A\u0627\u0633\u0631 \u0627\u0644\u0642\u062D\u0637\u0627\u0646\u064A", "yasser al qahtani"],
+  ["\u0631\u064A\u0627\u0644 \u0645\u062F\u0631\u064A\u062F", "\u0627\u0644\u0631\u064A\u0627\u0644", "\u0627\u0644\u0645\u0644\u0643\u064A", "real madrid"],
+  ["\u0628\u0631\u0634\u0644\u0648\u0646\u0647", "\u0627\u0644\u0628\u0627\u0631\u0633\u0627", "fc barcelona", "barcelona", "barca"],
+  ["\u0645\u0627\u0646\u0634\u0633\u062A\u0631 \u0633\u064A\u062A\u064A", "\u0627\u0644\u0633\u064A\u062A\u064A", "manchester city", "man city"],
+  ["\u0645\u0627\u0646\u0634\u0633\u062A\u0631 \u064A\u0648\u0646\u0627\u064A\u062A\u062F", "\u0627\u0644\u064A\u0648\u0646\u0627\u064A\u062A\u062F", "manchester united", "man united", "man utd"],
+  ["\u0644\u064A\u0641\u0631\u0628\u0648\u0644", "\u0627\u0644\u0631\u064A\u062F\u0632", "liverpool"],
+  ["\u0627\u0631\u0633\u0646\u0627\u0644", "\u0627\u0644\u062C\u0627\u0646\u0631\u0632", "arsenal"],
+  ["\u062A\u0634\u064A\u0644\u0633\u064A", "\u0627\u0644\u0628\u0644\u0648\u0632", "chelsea"],
+  ["\u0628\u0627\u064A\u0631\u0646 \u0645\u064A\u0648\u0646\u062E", "\u0627\u0644\u0628\u0627\u064A\u0631\u0646", "bayern munich", "bayern"],
+  ["\u0628\u0627\u0631\u064A\u0633 \u0633\u0627\u0646 \u062C\u064A\u0631\u0645\u0627\u0646", "\u0628\u064A \u0627\u0633 \u062C\u064A", "paris saint germain", "psg"],
+  ["\u064A\u0648\u0641\u0646\u062A\u0648\u0633", "\u0627\u0644\u064A\u0648\u0641\u064A", "juventus", "juve"],
+  ["\u0627\u064A \u0633\u064A \u0645\u064A\u0644\u0627\u0646", "\u0645\u064A\u0644\u0627\u0646", "ac milan", "milan"],
+  ["\u0627\u0646\u062A\u0631 \u0645\u064A\u0644\u0627\u0646", "\u0627\u0644\u0627\u0646\u062A\u0631", "inter milan", "inter"],
+  ["\u0627\u0644\u0647\u0644\u0627\u0644", "\u0646\u0627\u062F\u064A \u0627\u0644\u0647\u0644\u0627\u0644", "\u0627\u0644\u0632\u0639\u064A\u0645", "al hilal", "alhilal"],
+  ["\u0627\u0644\u0646\u0635\u0631", "\u0646\u0627\u062F\u064A \u0627\u0644\u0646\u0635\u0631", "\u0627\u0644\u0639\u0627\u0644\u0645\u064A", "al nassr", "alnassr"],
+  ["\u0627\u0644\u0627\u062A\u062D\u0627\u062F", "\u0646\u0627\u062F\u064A \u0627\u0644\u0627\u062A\u062D\u0627\u062F", "\u0627\u0644\u0639\u0645\u064A\u062F", "al ittihad", "alittihad"],
+  ["\u0627\u0644\u0627\u0647\u0644\u064A", "\u0646\u0627\u062F\u064A \u0627\u0644\u0627\u0647\u0644\u064A", "al ahly", "al ahli"],
+  ["\u0643\u0627\u0633 \u0627\u0644\u0639\u0627\u0644\u0645", "\u0627\u0644\u0645\u0648\u0646\u062F\u064A\u0627\u0644", "world cup", "fifa world cup"],
+  ["\u062F\u0648\u0631\u064A \u0627\u0628\u0637\u0627\u0644 \u0627\u0648\u0631\u0648\u0628\u0627", "\u0627\u0644\u0634\u0627\u0645\u0628\u064A\u0648\u0646\u0632 \u0644\u064A\u063A", "champions league", "ucl"],
+  ["\u0627\u0644\u062F\u0648\u0631\u064A \u0627\u0644\u0627\u0646\u062C\u0644\u064A\u0632\u064A", "\u0627\u0644\u0628\u0631\u064A\u0645\u064A\u0631\u0644\u064A\u063A", "premier league", "epl"],
+  ["\u0627\u0644\u062F\u0648\u0631\u064A \u0627\u0644\u0627\u0633\u0628\u0627\u0646\u064A", "\u0627\u0644\u0644\u064A\u063A\u0627", "la liga", "laliga"],
+  ["\u0627\u0644\u062F\u0648\u0631\u064A \u0627\u0644\u0633\u0639\u0648\u062F\u064A", "\u062F\u0648\u0631\u064A \u0631\u0648\u0634\u0646", "roshn saudi league", "saudi pro league"],
+  ["\u0627\u0644\u0643\u0631\u0647 \u0627\u0644\u0630\u0647\u0628\u064A\u0647", "\u0627\u0644\u0628\u0627\u0644\u0648\u0646 \u062F\u0648\u0631", "ballon dor", "golden ball"],
+  ["\u0641\u0648\u0631\u0645\u0648\u0644\u0627 1", "\u0641\u0648\u0631\u0645\u0644\u0627 1", "\u0641\u0648\u0631\u0645\u0648\u0644\u0627 \u0648\u0646", "\u0641\u0648\u0631\u0645\u0644\u0627 \u0648\u0646", "formula 1", "formula one", "f1"],
+  ["\u064A\u0648 \u0627\u0641 \u0633\u064A", "ufc"],
+  ["\u0627\u0646 \u0628\u064A \u0627\u064A", "nba"],
+  // Tech, Science, Chemistry & Currencies
+  ["\u0648\u062D\u062F\u0647 \u0627\u0644\u0645\u0639\u0627\u0644\u062C\u0647 \u0627\u0644\u0645\u0631\u0643\u0632\u064A\u0647", "\u0627\u0644\u0645\u0639\u0627\u0644\u062C", "cpu", "central processing unit"],
+  ["\u0630\u0627\u0643\u0631\u0647 \u0627\u0644\u0648\u0635\u0648\u0644 \u0627\u0644\u0639\u0634\u0648\u0627\u0626\u064A", "\u0627\u0644\u0631\u0627\u0645", "ram", "random access memory"],
+  ["\u0627\u0644\u0630\u0643\u0627\u0621 \u0627\u0644\u0627\u0635\u0637\u0646\u0627\u0639\u064A", "ai", "artificial intelligence"],
+  ["\u0639\u0646\u0648\u0627\u0646 \u0627\u0644\u0628\u0631\u0648\u062A\u0648\u0643\u0648\u0644", "ip", "ip address"],
+  ["\u0644\u063A\u0647 \u062A\u0631\u0645\u064A\u0632 \u0627\u0644\u0646\u0635 \u0627\u0644\u062A\u0634\u0639\u0628\u064A", "html"],
+  ["\u0642\u0648\u0627\u0639\u062F \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A", "sql"],
+  ["\u0645\u0627\u064A\u0643\u0631\u0648\u0633\u0648\u0641\u062A", "microsoft"],
+  ["\u062C\u0648\u062C\u0644", "\u063A\u0648\u063A\u0644", "google"],
+  ["\u0627\u0628\u0644", "apple"],
+  ["\u0627\u0645\u0627\u0632\u0648\u0646", "amazon"],
+  ["\u0645\u064A\u062A\u0627", "\u0641\u064A\u0633\u0628\u0648\u0643", "meta", "facebook"],
+  ["\u064A\u0648\u062A\u064A\u0648\u0628", "youtube"],
+  ["\u0648\u0627\u062A\u0633\u0627\u0628", "\u0648\u0627\u062A\u0633 \u0627\u0628", "whatsapp"],
+  ["\u0627\u0646\u0633\u062A\u063A\u0631\u0627\u0645", "\u0627\u0646\u0633\u062A\u0642\u0631\u0627\u0645", "instagram"],
+  ["\u062A\u064A\u0643 \u062A\u0648\u0643", "tiktok"],
+  ["\u0627\u0643\u0633", "\u062A\u0648\u064A\u062A\u0631", "x", "twitter"],
+  ["\u062A\u0644\u064A\u063A\u0631\u0627\u0645", "\u062A\u0644\u0642\u0631\u0627\u0645", "\u062A\u0644\u063A\u0631\u0627\u0645", "telegram"],
+  ["\u0633\u0646\u0627\u0628 \u0634\u0627\u062A", "snapchat"],
+  ["\u0627\u0644\u0630\u0647\u0628", "\u0630\u0647\u0628", "gold", "au"],
+  ["\u0627\u0644\u0641\u0636\u0647", "\u0641\u0636\u0647", "silver", "ag"],
+  ["\u0627\u0644\u062D\u062F\u064A\u062F", "\u062D\u062F\u064A\u062F", "iron", "fe"],
+  ["\u0627\u0644\u0627\u0643\u0633\u062C\u064A\u0646", "\u0627\u0643\u0633\u062C\u064A\u0646", "oxygen", "o2"],
+  ["\u0627\u0644\u0647\u064A\u062F\u0631\u0648\u062C\u064A\u0646", "\u0647\u064A\u062F\u0631\u0648\u062C\u064A\u0646", "hydrogen", "h2"],
+  ["\u0627\u0644\u0646\u064A\u062A\u0631\u0648\u062C\u064A\u0646", "\u0646\u064A\u062A\u0631\u0648\u062C\u064A\u0646", "nitrogen", "n2"],
+  ["\u0627\u0644\u0643\u0631\u0628\u0648\u0646", "\u0643\u0631\u0628\u0648\u0646", "carbon"],
+  ["\u062B\u0627\u0646\u064A \u0627\u0643\u0633\u064A\u062F \u0627\u0644\u0643\u0631\u0628\u0648\u0646", "co2", "carbon dioxide"],
+  ["\u0627\u0644\u0645\u0627\u0621", "\u0645\u0627\u0621", "\u0645\u064A\u0627\u0647", "h2o", "water"],
+  ["\u0645\u0644\u062D \u0627\u0644\u0637\u0639\u0627\u0645", "\u0643\u0644\u0648\u0631\u064A\u062F \u0627\u0644\u0635\u0648\u062F\u064A\u0648\u0645", "nacl", "sodium chloride", "salt"],
+  ["\u0627\u0644\u0634\u0645\u0633", "sun"],
+  ["\u0627\u0644\u0642\u0645\u0631", "moon"],
+  ["\u0627\u0644\u0627\u0631\u0636", "\u0643\u0648\u0643\u0628 \u0627\u0644\u0627\u0631\u0636", "earth"],
+  ["\u0627\u0644\u0645\u0631\u064A\u062E", "\u0643\u0648\u0643\u0628 \u0627\u0644\u0645\u0631\u064A\u062E", "mars"],
+  ["\u0627\u0644\u0645\u0634\u062A\u0631\u064A", "\u0643\u0648\u0643\u0628 \u0627\u0644\u0645\u0634\u062A\u0631\u064A", "jupiter"],
+  ["\u0632\u062D\u0644", "\u0643\u0648\u0643\u0628 \u0632\u062D\u0644", "saturn"],
+  ["\u0639\u0637\u0627\u0631\u062F", "\u0643\u0648\u0643\u0628 \u0639\u0637\u0627\u0631\u062F", "mercury"],
+  ["\u0627\u0644\u0632\u0647\u0631\u0647", "\u0643\u0648\u0643\u0628 \u0627\u0644\u0632\u0647\u0631\u0647", "venus"],
+  ["\u0627\u0648\u0631\u0627\u0646\u0648\u0633", "\u0643\u0648\u0643\u0628 \u0627\u0648\u0631\u0627\u0646\u0648\u0633", "uranus"],
+  ["\u0646\u0628\u062A\u0648\u0646", "\u0643\u0648\u0643\u0628 \u0646\u0628\u062A\u0648\u0646", "neptune"],
+  ["\u0628\u0644\u0648\u062A\u0648", "pluto"],
+  ["\u0646\u0627\u0633\u0627", "nasa"],
+  ["\u0627\u0644\u0631\u064A\u0627\u0644 \u0627\u0644\u0633\u0639\u0648\u062F\u064A", "\u0631\u064A\u0627\u0644 \u0633\u0639\u0648\u062F\u064A", "\u0631\u064A\u0627\u0644", "sar", "saudi riyal"],
+  ["\u0627\u0644\u062F\u0648\u0644\u0627\u0631 \u0627\u0644\u0627\u0645\u0631\u064A\u0643\u064A", "\u062F\u0648\u0644\u0627\u0631 \u0627\u0645\u0631\u064A\u0643\u064A", "\u062F\u0648\u0644\u0627\u0631", "usd", "dollar"],
+  ["\u0627\u0644\u064A\u0648\u0631\u0648", "\u064A\u0648\u0631\u0648", "eur", "euro"],
+  ["\u0627\u0644\u062C\u0646\u064A\u0647 \u0627\u0644\u0627\u0633\u062A\u0631\u0644\u064A\u0646\u064A", "\u0627\u0644\u0627\u0633\u062A\u0631\u0644\u064A\u0646\u064A", "gbp", "pound sterling"],
+  ["\u0627\u0644\u062F\u0631\u0647\u0645 \u0627\u0644\u0627\u0645\u0627\u0631\u0627\u062A\u064A", "\u062F\u0631\u0647\u0645 \u0627\u0645\u0627\u0631\u0627\u062A\u064A", "\u062F\u0631\u0647\u0645", "aed"],
+  ["\u0627\u0644\u062F\u064A\u0646\u0627\u0631 \u0627\u0644\u0643\u0648\u064A\u062A\u064A", "\u062F\u064A\u0646\u0627\u0631 \u0643\u0648\u064A\u062A\u064A", "\u062F\u064A\u0646\u0627\u0631", "kwd"],
+  ["\u0627\u0644\u064A\u0646 \u0627\u0644\u064A\u0627\u0628\u0627\u0646\u064A", "\u064A\u0646 \u064A\u0627\u0628\u0627\u0646\u064A", "\u064A\u0646", "jpy", "yen"],
+  ["\u0627\u0644\u064A\u0648\u0627\u0646 \u0627\u0644\u0635\u064A\u0646\u064A", "\u0627\u0644\u0631\u0646\u0645\u064A\u0646\u0628\u064A", "\u064A\u0648\u0627\u0646", "rmb", "cny", "yuan", "renminbi"],
+  // Games & Anime
+  ["\u0645\u0627\u064A\u0646\u0643\u0631\u0627\u0641\u062A", "\u0645\u0627\u064A\u0646 \u0643\u0631\u0627\u0641\u062A", "minecraft"],
+  ["\u0641\u0648\u0631\u062A\u0646\u0627\u064A\u062A", "fortnite"],
+  ["\u0631\u0648\u0643\u064A\u062A \u0644\u064A\u063A", "\u0631\u0648\u0643\u064A\u062A \u0644\u064A\u0642", "rocket league"],
+  ["\u0631\u064A\u062F \u062F\u064A\u062F", "\u0631\u064A\u062F \u062F\u064A\u062F \u0631\u064A\u062F\u0645\u0628\u0634\u0646", "red dead redemption", "red dead", "rdr2"],
+  ["\u0627\u0644\u062F\u0646 \u0631\u064A\u0646\u063A", "\u0627\u0644\u062F\u0646 \u0631\u064A\u0646\u0642", "elden ring"],
+  ["\u0631\u064A\u0632\u062F\u0646\u062A \u0627\u064A\u0641\u0644", "\u0631\u0632\u062F\u0646\u062A \u0627\u064A\u0641\u0644", "resident evil"],
+  ["\u0645\u064A\u062A\u0644 \u0642\u064A\u0631", "\u0645\u064A\u062A\u0627\u0644 \u062C\u064A\u0631", "metal gear", "mgs"],
+  ["\u062C\u064A \u062A\u064A \u0627\u064A", "\u0642\u0631\u0627\u0646\u062F", "gta", "grand theft auto"],
+  ["\u0643\u0648\u0644 \u0627\u0648\u0641 \u062F\u064A\u0648\u062A\u064A", "\u0643\u0648\u062F", "call of duty", "cod"],
+  ["\u0646\u0627\u0631\u0648\u062A\u0648", "\u0646\u0627\u0631\u0648\u062A\u0648 \u0627\u0648\u0632\u0648\u0645\u0627\u0643\u064A", "naruto", "naruto uzumaki"],
+  ["\u0648\u0646 \u0628\u064A\u0633", "one piece"],
+  ["\u0644\u0648\u0641\u064A", "\u0645\u0648\u0646\u0643\u064A \u062F\u064A \u0644\u0648\u0641\u064A", "luffy", "monkey d luffy"],
+  ["\u0647\u0646\u062A\u0631 \u0627\u0643\u0633 \u0647\u0646\u062A\u0631", "\u0627\u0644\u0642\u0646\u0627\u0635", "hunter x hunter", "hxh"],
+  ["\u0647\u062C\u0648\u0645 \u0627\u0644\u0639\u0645\u0627\u0644\u0642\u0647", "attack on titan", "aot", "shingeki no kyojin"],
+  ["\u0645\u0630\u0643\u0631\u0647 \u0627\u0644\u0645\u0648\u062A", "\u062F\u064A\u062B \u0646\u0648\u062A", "death note"],
+  ["\u0627\u0644\u0645\u062D\u0642\u0642 \u0643\u0648\u0646\u0627\u0646", "\u0643\u0648\u0646\u0627\u0646", "detective conan", "conan"],
+  ["\u062F\u0631\u0627\u063A\u0648\u0646 \u0628\u0648\u0644", "dragon ball"],
+  ["\u063A\u0648\u0643\u0648", "\u0633\u0648\u0646 \u063A\u0648\u0643\u0648", "goku", "son goku"],
+  ["\u0628\u0644\u064A\u062A\u0634", "bleach"],
+  ["\u062C\u0648\u062C\u0648\u062A\u0633\u0648 \u0643\u0627\u064A\u0633\u0646", "jujutsu kaisen", "jjk"],
+  ["\u0642\u0627\u062A\u0644 \u0627\u0644\u0634\u064A\u0627\u0637\u064A\u0646", "\u062F\u064A\u0645\u0648\u0646 \u0633\u0644\u0627\u064A\u0631", "demon slayer", "kimetsu no yaiba"],
+  // Islamic, History & Science Figures
+  ["\u0627\u0644\u0642\u0631\u0627\u0646 \u0627\u0644\u0643\u0631\u064A\u0645", "\u0627\u0644\u0642\u0631\u0627\u0646", "quran", "holy quran"],
+  ["\u0627\u0628\u0648 \u0628\u0643\u0631 \u0627\u0644\u0635\u062F\u064A\u0642", "\u0627\u0628\u0648 \u0628\u0643\u0631", "\u0627\u0644\u0635\u062F\u064A\u0642"],
+  ["\u0639\u0645\u0631 \u0628\u0646 \u0627\u0644\u062E\u0637\u0627\u0628", "\u0627\u0644\u0641\u0627\u0631\u0648\u0642"],
+  ["\u0639\u062B\u0645\u0627\u0646 \u0628\u0646 \u0639\u0641\u0627\u0646", "\u0630\u0648 \u0627\u0644\u0646\u0648\u0631\u064A\u0646"],
+  ["\u0639\u0644\u064A \u0628\u0646 \u0627\u0628\u064A \u0637\u0627\u0644\u0628", "\u0627\u0644\u0627\u0645\u0627\u0645 \u0639\u0644\u064A"],
+  ["\u062E\u0627\u0644\u062F \u0628\u0646 \u0627\u0644\u0648\u0644\u064A\u062F", "\u0633\u064A\u0641 \u0627\u0644\u0644\u0647 \u0627\u0644\u0645\u0633\u0644\u0648\u0644"],
+  ["\u0635\u0644\u0627\u062D \u0627\u0644\u062F\u064A\u0646 \u0627\u0644\u0627\u064A\u0648\u0628\u064A", "\u0635\u0644\u0627\u062D \u0627\u0644\u062F\u064A\u0646"],
+  ["\u0627\u0628\u0648 \u0639\u0628\u064A\u062F\u0647 \u0639\u0627\u0645\u0631 \u0628\u0646 \u0627\u0644\u062C\u0631\u0627\u062D", "\u0627\u0628\u0648 \u0639\u0628\u064A\u062F\u0647", "\u0627\u0645\u064A\u0646 \u0627\u0644\u0627\u0645\u0647"],
+  ["\u0627\u0628\u0648 \u0627\u0644\u0637\u064A\u0628 \u0627\u0644\u0645\u062A\u0646\u0628\u064A", "\u0627\u0644\u0645\u062A\u0646\u0628\u064A"],
+  ["\u0627\u0644\u0628\u0631\u062A \u0627\u064A\u0646\u0634\u062A\u0627\u064A\u0646", "\u0627\u064A\u0646\u0634\u062A\u0627\u064A\u0646", "albert einstein", "einstein"],
+  ["\u0627\u0633\u062D\u0627\u0642 \u0646\u064A\u0648\u062A\u0646", "\u0646\u064A\u0648\u062A\u0646", "isaac newton", "newton"],
+  ["\u062A\u0648\u0645\u0627\u0633 \u0627\u062F\u064A\u0633\u0648\u0646", "\u0627\u062F\u064A\u0633\u0648\u0646", "thomas edison", "edison"],
+  ["\u0646\u064A\u0643\u0648\u0644\u0627 \u062A\u0633\u0644\u0627", "\u062A\u0633\u0644\u0627", "nikola tesla", "tesla"],
+  ["\u0644\u064A\u0648\u0646\u0627\u0631\u062F\u0648 \u062F\u0627\u0641\u0646\u0634\u064A", "\u062F\u0627\u0641\u0646\u0634\u064A", "leonardo da vinci", "da vinci"],
+  ["\u0648\u064A\u0644\u064A\u0627\u0645 \u0634\u0643\u0633\u0628\u064A\u0631", "\u0634\u0643\u0633\u0628\u064A\u0631", "william shakespeare", "shakespeare"],
+  ["\u0645\u062D\u0645\u062F \u0639\u0644\u064A \u0643\u0644\u0627\u064A", "\u0645\u062D\u0645\u062F \u0639\u0644\u064A", "muhammad ali"],
+  ["\u0645\u0627\u064A\u0643 \u062A\u0627\u064A\u0633\u0648\u0646", "\u062A\u0627\u064A\u0633\u0648\u0646", "mike tyson", "tyson"],
+  ["\u0631\u0648\u062C\u0631 \u0641\u064A\u062F\u0631\u0631", "\u0641\u064A\u062F\u0631\u0631", "roger federer", "federer"],
+  ["\u0631\u0627\u0641\u0627\u0626\u064A\u0644 \u0646\u0627\u062F\u0627\u0644", "\u0646\u0627\u062F\u0627\u0644", "rafael nadal", "nadal"],
+  ["\u0646\u0648\u0641\u0627\u0643 \u062F\u062C\u0648\u0643\u0648\u0641\u064A\u062A\u0634", "\u062F\u062C\u0648\u0643\u0648\u0641\u064A\u062A\u0634", "novak djokovic", "djokovic"],
+  ["\u062D\u0628\u064A\u0628 \u0646\u0648\u0631\u0645\u062D\u0645\u062F\u0648\u0641", "\u062D\u0628\u064A\u0628", "khabib nurmagomedov", "khabib"]
+];
+var EQUIVALENCE_GROUP_MAP = /* @__PURE__ */ new Map();
+EQUIVALENCE_GROUPS_RAW.forEach((group, groupIdx) => {
+  for (const rawTerm of group) {
+    const norm = normalizeAnswerText(rawTerm);
+    const noAl = stripDefiniteArticle(norm);
+    const keys = [norm, noAl, noAl.replace(/\s+/g, "")].filter(Boolean);
+    for (const k of keys) {
+      const existing = EQUIVALENCE_GROUP_MAP.get(k);
+      if (existing) {
+        if (!existing.includes(groupIdx)) existing.push(groupIdx);
+      } else {
+        EQUIVALENCE_GROUP_MAP.set(k, [groupIdx]);
+      }
+    }
+  }
+});
+function shareEquivalenceGroup(aNorm, bNorm) {
+  const aNoAl = stripDefiniteArticle(aNorm);
+  const bNoAl = stripDefiniteArticle(bNorm);
+  const aKeys = [aNorm, aNoAl, aNoAl.replace(/\s+/g, "")].filter(Boolean);
+  const bKeys = [bNorm, bNoAl, bNoAl.replace(/\s+/g, "")].filter(Boolean);
+  const aGroups = /* @__PURE__ */ new Set();
+  for (const k of aKeys) {
+    for (const gid of EQUIVALENCE_GROUP_MAP.get(k) || []) {
+      aGroups.add(gid);
+    }
+  }
+  if (aGroups.size === 0) return false;
+  for (const k of bKeys) {
+    for (const gid of EQUIVALENCE_GROUP_MAP.get(k) || []) {
+      if (aGroups.has(gid)) return true;
+    }
+  }
+  return false;
+}
+function getEquivalenceGroupSet(norm) {
+  const noAl = stripDefiniteArticle(norm);
+  const out = /* @__PURE__ */ new Set();
+  for (const k of [norm, noAl, noAl.replace(/\s+/g, "")].filter(Boolean)) {
+    for (const gid of EQUIVALENCE_GROUP_MAP.get(k) || []) {
+      out.add(gid);
+    }
+  }
+  return out;
+}
+function getNormalizedTermsInSharedGroups(norm) {
+  const gids = getEquivalenceGroupSet(norm);
+  if (gids.size === 0) return [];
+  const terms = [];
+  for (const gid of gids) {
+    for (const raw of EQUIVALENCE_GROUPS_RAW[gid] || []) {
+      terms.push(normalizeAnswerText(raw));
+    }
+  }
+  return terms;
+}
+function hasArabicScript(s) {
+  return /[\u0600-\u06FF]/.test(s);
+}
+function hasLatinScript(s) {
+  return /[a-z]/i.test(s);
+}
+function latinWordPhoneticSkeleton(word) {
+  let w = word.toLowerCase().replace(/[^a-z]/g, "");
+  if (!w) return "";
+  w = w.replace(/ph/g, "f").replace(/kh/g, "kh").replace(/gh/g, "g").replace(/sh/g, "sh").replace(/ch/g, "sh").replace(/th/g, "th").replace(/qu/g, "k").replace(/ck/g, "k").replace(/c(?=[eiy])/g, "s").replace(/c/g, "k").replace(/x/g, "ks").replace(/v/g, "f").replace(/p/g, "b").replace(/z/g, "z").replace(/q/g, "k").replace(/oo|ou|u|w/g, "w").replace(/ee|ea|ie|ei|i|y/g, "y");
+  const lead = /^[aeo]/.test(w) ? "a" : "";
+  let body = w.replace(/[aeo]/g, "");
+  if (lead && !body.startsWith("a")) {
+    body = lead + body;
+  }
+  body = body.replace(/(.)\1+/g, "$1");
+  return body;
+}
+function arabicWordPhoneticSkeleton(word) {
+  const clean = stripLeadingAlToken(word).replace(/[^\u0600-\u06FF]/g, "");
+  if (!clean) return "";
+  const map = {
+    \u0627: "",
+    \u0628: "b",
+    \u062A: "t",
+    \u062B: "th",
+    \u062C: "g",
+    \u062D: "h",
+    \u062E: "kh",
+    \u062F: "d",
+    \u0630: "z",
+    \u0631: "r",
+    \u0632: "z",
+    \u0633: "s",
+    \u0634: "sh",
+    \u0635: "s",
+    \u0636: "d",
+    \u0637: "t",
+    \u0638: "z",
+    \u0639: "a",
+    \u063A: "g",
+    \u0641: "f",
+    \u0642: "k",
+    \u0643: "k",
+    \u0644: "l",
+    \u0645: "m",
+    \u0646: "n",
+    \u0647: "h",
+    \u0648: "w",
+    \u064A: "y"
+  };
+  let out = clean.startsWith("\u0627") ? "a" : "";
+  for (let i = 0; i < clean.length; i++) {
+    const ch = clean[i];
+    if (i === 0 && ch === "\u0627") continue;
+    out += map[ch] ?? "";
+  }
+  out = out.replace(/(.)\1+/g, "$1");
+  return out;
+}
+function phoneticTokensMatchCrossScript(tokA, tokB, isMultiWordContext = false) {
+  const aAr = hasArabicScript(tokA);
+  const bAr = hasArabicScript(tokB);
+  const aLat = hasLatinScript(tokA);
+  const bLat = hasLatinScript(tokB);
+  if (!(aAr && bLat || aLat && bAr)) return false;
+  const skelA = aAr ? arabicWordPhoneticSkeleton(tokA) : latinWordPhoneticSkeleton(tokA);
+  const skelB = bAr ? arabicWordPhoneticSkeleton(tokB) : latinWordPhoneticSkeleton(tokB);
+  if (skelA.length < 3 || skelB.length < 3) return false;
+  if (skelA === skelB) return true;
+  const relax = (s) => s.replace(/j/g, "g").replace(/[yw]$/g, "");
+  const rA = relax(skelA);
+  const rB = relax(skelB);
+  if (rA.length >= 4 && rA === rB) return true;
+  const core = (s) => (s[0] || "") + s.slice(1).replace(/[wy]/g, "").replace(/j/g, "g");
+  const cA = core(rA);
+  const cB = core(rB);
+  const minCore = isMultiWordContext ? 3 : 4;
+  if (cA.length >= minCore && cA === cB) return true;
+  return false;
+}
+var GENERIC_NON_DISTINCTIVE_TOKENS = /* @__PURE__ */ new Set([
+  // Connectors & particles
+  "\u0641\u064A",
+  "\u0645\u0646",
+  "\u0627\u0644\u064A",
+  "\u0639\u0644\u0649",
+  "\u0639\u0646",
+  "\u0645\u0639",
+  "\u0628\u064A\u0646",
+  "\u0639\u0646\u062F",
+  "\u0636\u062F",
+  "\u0646\u062D\u0648",
+  "\u0628\u0646",
+  "\u0627\u0628\u0646",
+  "\u0627\u0628\u0648",
+  "\u0627\u0628\u064A",
+  "\u0627\u0645",
+  "\u0627\u0644",
+  "\u0648",
+  "\u0627\u0648",
+  "\u062B\u0645",
+  "\u0643\u0644",
+  "\u0644\u0643\u0644",
+  "\u0630\u064A",
+  "\u0630\u0648",
+  "\u0627\u0644\u0630\u064A",
+  "\u0627\u0644\u062A\u064A",
+  "the",
+  "of",
+  "and",
+  "in",
+  "on",
+  "at",
+  "to",
+  "for",
+  "by",
+  "with",
+  "from",
+  "as",
+  "vs",
+  "al",
+  "el",
+  "bin",
+  "ibn",
+  "abu",
+  "jr",
+  "junior",
+  "sr",
+  "ii",
+  "iii",
+  // Generic nouns / category prefixes
+  "\u0633\u0648\u0631\u0647",
+  "\u0627\u064A\u0647",
+  "\u062D\u062F\u064A\u062B",
+  "\u063A\u0632\u0648\u0647",
+  "\u0645\u0639\u0631\u0643\u0647",
+  "\u062D\u0631\u0628",
+  "\u0641\u062A\u062D",
+  "\u0646\u0627\u062F\u064A",
+  "\u0645\u0646\u062A\u062E\u0628",
+  "\u0641\u0631\u064A\u0642",
+  "\u0643\u0627\u0633",
+  "\u062F\u0648\u0631\u064A",
+  "\u0628\u0637\u0648\u0644\u0647",
+  "\u062C\u0627\u0626\u0632\u0647",
+  "\u0646\u0647\u0631",
+  "\u062C\u0628\u0644",
+  "\u062C\u0628\u0627\u0644",
+  "\u0628\u062D\u0631",
+  "\u0645\u062D\u064A\u0637",
+  "\u062E\u0644\u064A\u062C",
+  "\u0645\u0636\u064A\u0642",
+  "\u0642\u0646\u0627\u0647",
+  "\u062C\u0632\u064A\u0631\u0647",
+  "\u062C\u0632\u0631",
+  "\u0634\u0628\u0647",
+  "\u0645\u062F\u064A\u0646\u0647",
+  "\u0639\u0627\u0635\u0645\u0647",
+  "\u062F\u0648\u0644\u0647",
+  "\u0645\u0645\u0644\u0643\u0647",
+  "\u062C\u0645\u0647\u0648\u0631\u064A\u0647",
+  "\u0633\u0644\u0637\u0646\u0647",
+  "\u0627\u0645\u0627\u0631\u0647",
+  "\u0648\u0644\u0627\u064A\u0647",
+  "\u0642\u0627\u0631\u0647",
+  "\u0643\u062A\u0627\u0628",
+  "\u0645\u0639\u062C\u0645",
+  "\u062F\u064A\u0648\u0627\u0646",
+  "\u0645\u0633\u062C\u062F",
+  "\u062C\u0627\u0645\u0639",
+  "\u0642\u0635\u0631",
+  "\u0628\u0631\u062C",
+  "\u0645\u0644\u0639\u0628",
+  "\u0627\u0633\u062A\u0627\u062F",
+  "\u0628\u0626\u0631",
+  "\u0631\u0643\u0644\u0647",
+  "\u062D\u0631\u0643\u0647",
+  "\u0636\u0631\u0628\u0647",
+  "\u0639\u0645\u0644\u064A\u0647",
+  "\u0646\u0638\u0631\u064A\u0647",
+  "\u0642\u0627\u0646\u0648\u0646",
+  "\u0639\u0646\u0635\u0631",
+  "\u0645\u0639\u062F\u0646",
+  "\u0644\u063A\u0647",
+  "\u0639\u0627\u0626\u0644\u0647",
+  "\u0639\u0638\u0645\u0647",
+  "\u0645\u0644\u0643",
+  "\u0631\u0626\u064A\u0633",
+  "\u0648\u0632\u064A\u0631",
+  "\u0627\u0645\u064A\u0631",
+  "\u0633\u0644\u0637\u0627\u0646",
+  "\u062E\u0644\u064A\u0641\u0647",
+  "\u0634\u064A\u062E",
+  "\u0627\u0645\u0627\u0645",
+  "\u0642\u0627\u0626\u062F",
+  "\u062F\u0643\u062A\u0648\u0631",
+  "\u0627\u0633\u062A\u0627\u0630",
+  "\u0634\u0627\u0639\u0631",
+  "\u0641\u0646\u0627\u0646",
+  "\u0644\u0627\u0639\u0628",
+  "\u0645\u062F\u0631\u0628",
+  "\u0635\u062D\u0627\u0628\u064A",
+  "\u0646\u0628\u064A",
+  "\u0631\u0633\u0648\u0644",
+  "\u0643\u0648\u0643\u0628",
+  "\u0646\u062C\u0645",
+  "\u0645\u062C\u0631\u0647",
+  "\u0644\u0648\u0646",
+  "\u0627\u062A\u062C\u0627\u0647",
+  "\u0631\u0642\u0645",
+  "\u0634\u062E\u0635",
+  "\u0639\u0627\u0644\u0645",
+  "\u0639\u0627\u0645",
+  "\u0633\u0646\u0647",
+  "\u064A\u0648\u0645",
+  "\u0634\u0647\u0631",
+  "\u0641\u0635\u0644",
+  "\u0628\u0627\u0628",
+  "\u0646\u0635\u0641",
+  "\u0631\u0628\u0639",
+  "\u0627\u0645\u064A\u0646",
+  "\u0633\u0641\u064A\u0631",
+  "\u0645\u062F\u064A\u0631",
+  "\u0645\u0624\u0633\u0633",
+  "\u0648\u0632\u0627\u0631\u0647",
+  "\u0645\u0646\u0638\u0645\u0647",
+  "\u0647\u064A\u0626\u0647",
+  "\u0645\u062E\u0631\u062C",
+  "\u0628\u0637\u0644",
+  "\u0645\u0624\u0644\u0641",
+  "\u0645\u062E\u062A\u0631\u0639",
+  "\u0645\u0643\u062A\u0634\u0641",
+  "cup",
+  "league",
+  "club",
+  "team",
+  "river",
+  "sea",
+  "ocean",
+  "mountain",
+  "mount",
+  "city",
+  "country",
+  "state",
+  "republic",
+  "kingdom",
+  "king",
+  "queen",
+  "prince",
+  "book",
+  "battle",
+  "war",
+  "operation",
+  "tower",
+  "stadium",
+  "pyramid",
+  "championship",
+  "world",
+  "united",
+  "arab",
+  "south",
+  "north",
+  "east",
+  "west",
+  "new",
+  "old",
+  "great",
+  "big",
+  "first",
+  "second",
+  "third",
+  "game",
+  "play",
+  "part",
+  // Common first names (never accepted standalone without surname/full name)
+  "\u0645\u062D\u0645\u062F",
+  "\u0627\u062D\u0645\u062F",
+  "\u0639\u0644\u064A",
+  "\u0639\u0645\u0631",
+  "\u0639\u062B\u0645\u0627\u0646",
+  "\u062E\u0627\u0644\u062F",
+  "\u0639\u0628\u062F\u0627\u0644\u0644\u0647",
+  "\u0639\u0628\u062F\u0627\u0644\u0631\u062D\u0645\u0646",
+  "\u0639\u0628\u062F\u0627\u0644\u0639\u0632\u064A\u0632",
+  "\u0639\u0628\u062F\u0627\u0644\u0645\u0644\u0643",
+  "\u0633\u0644\u0645\u0627\u0646",
+  "\u0641\u0647\u062F",
+  "\u0633\u0639\u062F",
+  "\u0641\u064A\u0635\u0644",
+  "\u064A\u0648\u0633\u0641",
+  "\u0627\u0628\u0631\u0627\u0647\u064A\u0645",
+  "\u0645\u0648\u0633\u064A",
+  "\u0639\u064A\u0633\u064A",
+  "\u062D\u0633\u0646",
+  "\u062D\u0633\u064A\u0646",
+  "\u0637\u0627\u0631\u0642",
+  "\u0633\u0627\u0644\u0645",
+  "\u064A\u0627\u0633\u0631",
+  "\u0643\u0631\u064A\u0645",
+  "\u0645\u0627\u062C\u062F",
+  "\u0633\u0627\u0645\u064A",
+  "\u0628\u0646\u062F\u0631",
+  "\u062A\u0631\u0643\u064A",
+  "\u062C\u0648\u0646",
+  "\u0645\u0627\u064A\u0643",
+  "\u0645\u0627\u064A\u0643\u0644",
+  "\u062C\u0648\u0631\u062C",
+  "\u062F\u064A\u0641\u064A\u062F",
+  "\u0643\u0631\u064A\u0633",
+  "\u0631\u0648\u0628\u0631\u062A",
+  "\u062C\u064A\u0645\u0633",
+  "\u0648\u064A\u0644\u064A\u0627\u0645",
+  "\u062A\u0648\u0645\u0627\u0633",
+  "\u0631\u064A\u062A\u0634\u0627\u0631\u062F",
+  "\u0645\u0627\u0631\u0643",
+  "\u062F\u0627\u0646\u064A\u0627\u0644",
+  "\u0628\u0648\u0644",
+  "\u0628\u064A\u062A\u0631",
+  "\u0643\u064A\u0641\u0646",
+  "\u0641\u064A\u0644",
+  "\u062C\u0648",
+  "\u0644\u064A\u0648",
+  "\u0627\u064A\u062F\u064A\u0646",
+  "\u0631\u0648\u062F",
+  "\u0628\u0631\u0648\u0643",
+  "\u062F\u0627\u0646\u0627",
+  "john",
+  "mike",
+  "michael",
+  "george",
+  "david",
+  "chris",
+  "robert",
+  "james",
+  "william",
+  "thomas",
+  "richard",
+  "mark",
+  "daniel",
+  "paul",
+  "peter",
+  "kevin",
+  "phil",
+  "joe",
+  "leo",
+  "eden",
+  "mohamed",
+  "muhammad",
+  "ahmed",
+  "ali",
+  "omar"
+]);
+var ARABIC_PATRONYMIC_JOINERS = /* @__PURE__ */ new Set(["\u0628\u0646", "\u0627\u0628\u0646"]);
+function tokensMatch(tokSub, tokCand) {
+  const s = stripLeadingAlToken(tokSub);
+  const c = stripLeadingAlToken(tokCand);
+  if (!s || !c) return false;
+  if (s === c) return true;
+  if (shareEquivalenceGroup(tokSub, tokCand)) return true;
+  if (phoneticTokensMatchCrossScript(tokSub, tokCand)) return true;
+  return false;
+}
+function isSafeEntityShortFormMatch(submittedTokensRaw, candidateTokensRaw) {
+  const subMeaningful = submittedTokensRaw.map(stripLeadingAlToken).filter((t) => t && t !== "the" && t !== "a" && t !== "an" && t !== "\u0648");
+  const candMeaningful = candidateTokensRaw.map(stripLeadingAlToken).filter((t) => t && t !== "the" && t !== "a" && t !== "an" && t !== "\u0648");
+  if (subMeaningful.length === 0 || candMeaningful.length <= 1) return false;
+  if (subMeaningful.length > candMeaningful.length) return false;
+  const patronymicIdx = candMeaningful.findIndex((t) => ARABIC_PATRONYMIC_JOINERS.has(t));
+  if (subMeaningful.length === 1) {
+    const single = subMeaningful[0];
+    if (single.length < 4) return false;
+    if (GENERIC_NON_DISTINCTIVE_TOKENS.has(single)) return false;
+    if (patronymicIdx >= 0) {
+      return false;
+    }
+    const nonGenericCandIndices = [];
+    candMeaningful.forEach((t, idx) => {
+      if (!GENERIC_NON_DISTINCTIVE_TOKENS.has(t)) {
+        nonGenericCandIndices.push(idx);
+      }
+    });
+    if (nonGenericCandIndices.length === 0) return false;
+    const lastNonGenericIdx = nonGenericCandIndices[nonGenericCandIndices.length - 1];
+    const firstIdx = 0;
+    const lastToken = candMeaningful[lastNonGenericIdx];
+    if (tokensMatch(single, lastToken) || single.length >= 5 && isSafeFuzzyMatch(single, lastToken, single, lastToken)) {
+      return true;
+    }
+    const firstToken = candMeaningful[firstIdx];
+    if (candMeaningful.length <= 3 && !GENERIC_NON_DISTINCTIVE_TOKENS.has(firstToken) && firstToken.length >= 4 && (tokensMatch(single, firstToken) || single.length >= 5 && isSafeFuzzyMatch(single, firstToken, single, firstToken))) {
+      return true;
+    }
+    return false;
+  }
+  const matchedIndices = [];
+  const usedCand = /* @__PURE__ */ new Set();
+  for (const sTok of subMeaningful) {
+    let foundIdx = -1;
+    for (let j = 0; j < candMeaningful.length; j++) {
+      if (!usedCand.has(j) && tokensMatch(sTok, candMeaningful[j])) {
+        foundIdx = j;
+        break;
+      }
+    }
+    if (foundIdx === -1) {
+      return false;
+    }
+    usedCand.add(foundIdx);
+    matchedIndices.push(foundIdx);
+  }
+  if (patronymicIdx > 0) {
+    const matchedBeforePatronymic = matchedIndices.some((idx) => idx < patronymicIdx);
+    if (!matchedBeforePatronymic) {
+      return false;
+    }
+  }
+  const hasDistinctiveMatch = matchedIndices.some(
+    (idx) => !GENERIC_NON_DISTINCTIVE_TOKENS.has(candMeaningful[idx])
+  );
+  if (!hasDistinctiveMatch) return false;
+  return true;
 }
 function damerauLevenshtein(a, b) {
   const n = a.length;
@@ -16811,6 +18349,37 @@ function damerauLevenshtein(a, b) {
     }
   }
   return dp[n][m];
+}
+function isSafeFuzzyMatch(submittedNorm, candidateNorm, submittedCompact, candidateCompact) {
+  if (!submittedCompact || !candidateCompact) return false;
+  if (hasArabicScript(submittedCompact) !== hasArabicScript(candidateCompact)) {
+    return false;
+  }
+  const subGroups = getEquivalenceGroupSet(submittedNorm);
+  const candGroups = getEquivalenceGroupSet(candidateNorm);
+  if (subGroups.size > 0 && candGroups.size > 0) {
+    let overlaps = false;
+    for (const g of subGroups) {
+      if (candGroups.has(g)) {
+        overlaps = true;
+        break;
+      }
+    }
+    if (!overlaps) return false;
+  }
+  const maxLen = Math.max(submittedCompact.length, candidateCompact.length);
+  const lenDiff = Math.abs(submittedCompact.length - candidateCompact.length);
+  const maxEdits = maxLen >= 11 ? 2 : maxLen >= 5 ? 1 : 0;
+  if (maxEdits === 0 || lenDiff > maxEdits) return false;
+  if (maxLen <= 7 && submittedCompact[0] !== candidateCompact[0]) {
+    const isStartTransposition = submittedCompact.length >= 2 && candidateCompact.length >= 2 && submittedCompact[0] === candidateCompact[1] && submittedCompact[1] === candidateCompact[0];
+    const isLeadingVowelInsertion = lenDiff === 1 && (submittedCompact.slice(1) === candidateCompact || candidateCompact.slice(1) === submittedCompact);
+    if (!isStartTransposition && !isLeadingVowelInsertion) {
+      return false;
+    }
+  }
+  const dist = damerauLevenshtein(submittedCompact, candidateCompact);
+  return dist <= maxEdits;
 }
 function extractAcceptedAnswerCandidates(correctAnswer, acceptedAnswers) {
   const rawList = [];
@@ -16849,10 +18418,36 @@ function extractAcceptedAnswerCandidates(correctAnswer, acceptedAnswers) {
   }
   const snapshot = Array.from(expanded);
   for (const item of snapshot) {
-    const parts = item.split(/\s*[/|]\s*|\s+(?:أو|او|or)\s+/i).map((p) => p.trim()).filter((p) => p.length >= 2);
+    const parts = item.split(/\s*[/|]\s*|\s+-\s+|\s+(?:أو|او|or)\s+/i).map((p) => p.trim()).filter((p) => p.length >= 2);
     if (parts.length > 1) {
       for (const part of parts) {
         addCandidate(part);
+      }
+    }
+  }
+  const coreSnapshot = Array.from(expanded);
+  for (const item of coreSnapshot) {
+    const norm = normalizeAnswerText(item);
+    const noHon = stripHonorificsAndTitles(norm);
+    if (noHon && noHon !== norm) {
+      expanded.add(noHon);
+    }
+    const tailSplit = noHon.match(/^(.+?)\s+(?:في|عند|بعمق|بارتفاع|بطول)\s+.+$/);
+    if (tailSplit?.[1]) {
+      const prefix = tailSplit[1].trim();
+      const prefixWords = prefix.split(" ").filter((w) => !GENERIC_NON_DISTINCTIVE_TOKENS.has(stripLeadingAlToken(w)));
+      if (prefix.split(" ").length >= 2 && prefixWords.length >= 1) {
+        expanded.add(prefix);
+      }
+    }
+    const authorSplit = noHon.match(
+      /^((?:كتاب|معجم|ديوان|قصيده|روايه|مسرحيه|موسوعه)\s+.+?)\s+لل[\u0600-\u06FF]{2,}(?:\s+.+)?$/
+    );
+    if (authorSplit?.[1]) {
+      const prefix = authorSplit[1].trim();
+      const prefixWords = prefix.split(" ").filter((w) => !GENERIC_NON_DISTINCTIVE_TOKENS.has(stripLeadingAlToken(w)));
+      if (prefix.split(" ").length >= 2 && prefixWords.length >= 1) {
+        expanded.add(prefix);
       }
     }
   }
@@ -16871,9 +18466,12 @@ function verifySubmittedAnswer(params) {
     params.correctAnswer,
     params.acceptedAnswers
   );
-  const submittedNoAl = stripDefiniteArticle(normalizedSubmitted);
+  const submittedClean = stripHonorificsAndTitles(normalizedSubmitted);
+  const submittedNoAl = stripDefiniteArticle(submittedClean);
   const submittedCompact = submittedNoAl.replace(/\s+/g, "");
-  const submittedDigits = extractDigitTokens(normalizedSubmitted);
+  const submittedParsed = parseNumbersFromNormalizedText(submittedClean);
+  const submittedNumberSig = submittedParsed.numbers.join("|");
+  const submittedNonUnitTokens = submittedParsed.nonNumberTokens.map(stripLeadingAlToken).filter((t) => t && !NUMERIC_UNIT_FILLERS.has(t) && !NUMERIC_UNIT_FILLERS.has(`\u0627\u0644${t}`));
   for (const rawCandidate of candidates) {
     const normCandidate = normalizeAnswerText(rawCandidate);
     if (!normCandidate) continue;
@@ -16885,11 +18483,36 @@ function verifySubmittedAnswer(params) {
         matchMethod: "exact_normalized"
       };
     }
-    const candidateDigits = extractDigitTokens(normCandidate);
-    if (candidateDigits !== submittedDigits) {
+    const candidateClean = stripHonorificsAndTitles(normCandidate);
+    const candidateParsed = parseNumbersFromNormalizedText(candidateClean);
+    const candidateNumberSig = candidateParsed.numbers.join("|");
+    if (candidateNumberSig !== submittedNumberSig) {
       continue;
     }
-    const candidateNoAl = stripDefiniteArticle(normCandidate);
+    if (candidateNumberSig !== "") {
+      const candidateNonUnitTokens = candidateParsed.nonNumberTokens.map(stripLeadingAlToken).filter((t) => t && !NUMERIC_UNIT_FILLERS.has(t) && !NUMERIC_UNIT_FILLERS.has(`\u0627\u0644${t}`));
+      if (candidateNonUnitTokens.length === 0 && submittedNonUnitTokens.length === 0) {
+        return {
+          isCorrect: true,
+          normalizedSubmitted,
+          matchedCandidate: rawCandidate,
+          matchMethod: "numeric_equivalent"
+        };
+      }
+      if (candidateNonUnitTokens.length > 0 && submittedNonUnitTokens.length > 0) {
+        const subRejoined = submittedNonUnitTokens.join(" ");
+        const candRejoined = candidateNonUnitTokens.join(" ");
+        if (subRejoined === candRejoined || shareEquivalenceGroup(subRejoined, candRejoined) || isSafeEntityShortFormMatch(submittedNonUnitTokens, candidateNonUnitTokens)) {
+          return {
+            isCorrect: true,
+            normalizedSubmitted,
+            matchedCandidate: rawCandidate,
+            matchMethod: "numeric_equivalent"
+          };
+        }
+      }
+    }
+    const candidateNoAl = stripDefiniteArticle(candidateClean);
     if (candidateNoAl && submittedNoAl === candidateNoAl) {
       return {
         isCorrect: true,
@@ -16907,12 +18530,49 @@ function verifySubmittedAnswer(params) {
         matchMethod: "space_collapsed"
       };
     }
-    const maxLen = Math.max(submittedCompact.length, candidateCompact.length);
-    const lenDiff = Math.abs(submittedCompact.length - candidateCompact.length);
-    const maxEdits = maxLen >= 11 ? 2 : maxLen >= 5 ? 1 : 0;
-    if (maxEdits > 0 && lenDiff <= maxEdits) {
-      const dist = damerauLevenshtein(submittedCompact, candidateCompact);
-      if (dist <= maxEdits) {
+    if (shareEquivalenceGroup(normalizedSubmitted, normCandidate) || shareEquivalenceGroup(submittedClean, candidateClean)) {
+      return {
+        isCorrect: true,
+        normalizedSubmitted,
+        matchedCandidate: rawCandidate,
+        matchMethod: "bilingual_equivalent"
+      };
+    }
+    const subTokens = submittedClean.split(" ").filter(Boolean);
+    const candTokens = candidateClean.split(" ").filter(Boolean);
+    if (subTokens.length === candTokens.length && subTokens.length >= 1 && subTokens.every(
+      (t, idx) => phoneticTokensMatchCrossScript(t, candTokens[idx], subTokens.length >= 2)
+    )) {
+      const totalSkelOk = subTokens.length >= 2 || arabicWordPhoneticSkeleton(subTokens[0]).length >= 4 || latinWordPhoneticSkeleton(subTokens[0]).length >= 4 || arabicWordPhoneticSkeleton(candTokens[0]).length >= 4 || latinWordPhoneticSkeleton(candTokens[0]).length >= 4;
+      if (totalSkelOk) {
+        return {
+          isCorrect: true,
+          normalizedSubmitted,
+          matchedCandidate: rawCandidate,
+          matchMethod: "bilingual_equivalent"
+        };
+      }
+    }
+    if (isSafeEntityShortFormMatch(subTokens, candTokens)) {
+      return {
+        isCorrect: true,
+        normalizedSubmitted,
+        matchedCandidate: rawCandidate,
+        matchMethod: "short_entity_equivalent"
+      };
+    }
+    if (isSafeFuzzyMatch(submittedClean, candidateClean, submittedCompact, candidateCompact)) {
+      return {
+        isCorrect: true,
+        normalizedSubmitted,
+        matchedCandidate: rawCandidate,
+        matchMethod: "fuzzy_typo"
+      };
+    }
+    const groupAliases = getNormalizedTermsInSharedGroups(candidateClean);
+    for (const aliasNorm of groupAliases) {
+      const aliasCompact = stripDefiniteArticle(aliasNorm).replace(/\s+/g, "");
+      if (isSafeFuzzyMatch(submittedClean, aliasNorm, submittedCompact, aliasCompact)) {
         return {
           isCorrect: true,
           normalizedSubmitted,
@@ -17034,6 +18694,7 @@ async function loadBuiltinCatalog() {
         points: Number(q.points) || 100,
         difficulty: q.difficulty || "\u0633\u0647\u0644",
         correctAnswer: q.correctAnswer,
+        acceptedAnswers: Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers : void 0,
         explanation: q.explanation || "",
         mediaType: q.mediaType,
         imageUrl: q.imageUrl,
@@ -18421,7 +20082,8 @@ async function handleSubmitAnswer(req, res) {
           const verification = verifySubmittedAnswer({
             submittedAnswer: submittedAnswerRaw,
             correctAnswer: secret.correctAnswer,
-            acceptedAnswers: secret.acceptedAnswers
+            acceptedAnswers: secret.acceptedAnswers,
+            questionText: aq.questionText
           });
           const earnedPoints = verification.isCorrect ? Number(aq.points || secret.points || 0) : 0;
           const actorName = getRoleDisplayName(room, actorRole);

@@ -125,6 +125,7 @@ export interface TriviaQuestion {
   points: PointValue;
   options: string[];
   correctAnswer: string;
+  acceptedAnswers?: string[];
   explanation: string;
   source: string;
   status: ApprovalStatus;
