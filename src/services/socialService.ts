@@ -152,12 +152,18 @@ export async function isBlockedBetween(uidA: string, uidB: string): Promise<{
   blockedByMe: boolean;
   blockedMe: boolean;
 }> {
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('social', 'dedup_skip', 1, 'quota_paused_isBlockedBetween');
+    throw new Error(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
+  }
   const mode = await ensureSocialStoreMode(uidA);
-  const readPair = async (targetMode: 'native' | 'fallback') =>
-    Promise.all([
+  const readPair = async (targetMode: 'native' | 'fallback') => {
+    trackFirestoreOp('social', 'read', 2, `isBlockedBetween_${targetMode}`);
+    return Promise.all([
       getDoc(getRef('block', `${uidA}_${uidB}`, targetMode)),
       getDoc(getRef('block', `${uidB}_${uidA}`, targetMode)),
     ]);
+  };
 
   let docs;
   try {
@@ -173,7 +179,12 @@ export async function isBlockedBetween(uidA: string, uidB: string): Promise<{
       reason: 'block_read_fallback',
     });
     const altMode = mode === 'native' ? 'fallback' : 'native';
-    docs = await readPair(altMode).catch(() => [null, null] as const);
+    docs = await readPair(altMode).catch((altErr) => {
+      if (isFirestoreQuotaExceededError(altErr)) {
+        triggerFirestoreQuotaCooldown('social', altErr);
+      }
+      return [null, null] as const;
+    });
   }
 
   const [aDoc, bDoc] = docs;
@@ -194,6 +205,10 @@ export async function searchPlayersByUsername(
 ): Promise<PlayerProfile[]> {
   const clean = searchTerm.trim().toLowerCase();
   if (!clean) return [];
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('social', 'dedup_skip', 1, 'quota_paused_searchPlayers');
+    throw new Error(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
+  }
 
   const mode = await ensureSocialStoreMode(currentUid);
 
@@ -205,6 +220,7 @@ export async function searchPlayersByUsername(
         limit(100)
       );
       const snap = await getDocs(q);
+      trackFirestoreOp('social', 'read', Math.max(1, snap.size), 'searchPlayers_native');
       const results: PlayerProfile[] = [];
       snap.forEach((docSnap) => {
         const profile = docSnap.data() as PlayerProfile;
@@ -217,29 +233,42 @@ export async function searchPlayersByUsername(
       });
       return results.slice(0, 25);
     } catch (err) {
+      if (isFirestoreQuotaExceededError(err)) {
+        triggerFirestoreQuotaCooldown('social', err);
+        throw new Error(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
+      }
       if (!isPermissionDeniedError(err)) throw err;
       enableFallbackSocialStore();
     }
   }
 
-  const qFallback = query(
-    collection(db, SOCIAL_FALLBACK_COLLECTION),
-    where('socialDocType', '==', 'playerProfile'),
-    limit(200)
-  );
-  const snap = await getDocs(qFallback);
-  const results: PlayerProfile[] = [];
-  snap.forEach((docSnap) => {
-    const profile = docSnap.data() as PlayerProfile & { _deleted?: boolean };
-    if (profile._deleted) return;
-    if (!profile.uid || profile.uid === currentUid) return;
-    const nameMatch = (profile.displayName || '').toLowerCase().includes(clean);
-    const lowerMatch = (profile.displayNameLower || '').includes(clean);
-    if (nameMatch || lowerMatch) {
-      results.push(profile);
+  try {
+    const qFallback = query(
+      collection(db, SOCIAL_FALLBACK_COLLECTION),
+      where('socialDocType', '==', 'playerProfile'),
+      limit(200)
+    );
+    const snap = await getDocs(qFallback);
+    trackFirestoreOp('social', 'read', Math.max(1, snap.size), 'searchPlayers_fallback');
+    const results: PlayerProfile[] = [];
+    snap.forEach((docSnap) => {
+      const profile = docSnap.data() as PlayerProfile & { _deleted?: boolean };
+      if (profile._deleted) return;
+      if (!profile.uid || profile.uid === currentUid) return;
+      const nameMatch = (profile.displayName || '').toLowerCase().includes(clean);
+      const lowerMatch = (profile.displayNameLower || '').includes(clean);
+      if (nameMatch || lowerMatch) {
+        results.push(profile);
+      }
+    });
+    return results.slice(0, 25);
+  } catch (err) {
+    if (isFirestoreQuotaExceededError(err)) {
+      triggerFirestoreQuotaCooldown('social', err);
+      throw new Error(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
     }
-  });
-  return results.slice(0, 25);
+    throw err;
+  }
 }
 
 // =========================================================================
@@ -253,6 +282,10 @@ export async function sendFriendRequest(
   if (!targetPlayer?.uid || targetPlayer.uid === currentUser.uid) {
     throw new Error('لا يمكنك إرسال طلب صداقة إلى نفسك');
   }
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('social', 'dedup_skip', 1, 'quota_paused_sendFriendRequest');
+    throw new Error(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
+  }
 
   const mode = await ensureSocialStoreMode(currentUser.uid);
 
@@ -265,6 +298,7 @@ export async function sendFriendRequest(
   }
 
   const { pairId } = getSortedPairId(currentUser.uid, targetPlayer.uid);
+  trackFirestoreOp('social', 'read', 3, 'sendFriendRequest_prechecks');
   const existingFriend = await getDoc(getRef('friendship', pairId, mode)).catch(() => null);
   if (
     existingFriend &&
@@ -593,10 +627,12 @@ export function subscribeToFriendships(
       const q1 = query(collection(db, FRIENDSHIPS_COL), where('user1', '==', uid));
       const q2 = query(collection(db, FRIENDSHIPS_COL), where('user2', '==', uid));
 
+      trackFirestoreOp('social', 'listener_attach', 2, 'friendships_native');
       unsubs.push(
         onSnapshot(
           q1,
           (snap) => {
+            trackFirestoreOp('social', 'listener_snapshot', Math.max(1, snap.size), 'friendships_q1');
             list1 = snap.docs.map((d) => d.data() as Friendship);
             emit();
           },
@@ -618,6 +654,7 @@ export function subscribeToFriendships(
         onSnapshot(
           q2,
           (snap) => {
+            trackFirestoreOp('social', 'listener_snapshot', Math.max(1, snap.size), 'friendships_q2');
             list2 = snap.docs.map((d) => d.data() as Friendship);
             emit();
           },
@@ -640,10 +677,12 @@ export function subscribeToFriendships(
         collection(db, SOCIAL_FALLBACK_COLLECTION),
         where('socialFriendUsers', 'array-contains', uid)
       );
+      trackFirestoreOp('social', 'listener_attach', 1, 'friendships_fallback');
       unsubs.push(
         onSnapshot(
           qF,
           (snap) => {
+            trackFirestoreOp('social', 'listener_snapshot', Math.max(1, snap.size), 'friendships_fallback');
             const list = snap.docs
               .map((d) => d.data() as Friendship & { _deleted?: boolean; socialDocType?: string })
               .filter((f) => !f._deleted && f.socialDocType === 'friendship')
@@ -707,10 +746,12 @@ export function subscribeToFriendRequests(
           ? query(collection(db, REQUESTS_COL), where('toUid', '==', uid))
           : query(collection(db, SOCIAL_FALLBACK_COLLECTION), where('socialReqToUid', '==', uid));
 
+      trackFirestoreOp('social', 'listener_attach', 1, 'friendRequests_in');
       unsubs.push(
         onSnapshot(
           qIn,
           (snap) => {
+            trackFirestoreOp('social', 'listener_snapshot', Math.max(1, snap.size), 'friendRequests_in');
             incoming = snap.docs
               .map((d) => d.data() as FriendRequest & { _deleted?: boolean })
               .filter((r) => !r._deleted && r.status === 'pending')
@@ -737,10 +778,12 @@ export function subscribeToFriendRequests(
           ? query(collection(db, REQUESTS_COL), where('fromUid', '==', uid))
           : query(collection(db, SOCIAL_FALLBACK_COLLECTION), where('socialReqFromUid', '==', uid));
 
+      trackFirestoreOp('social', 'listener_attach', 1, 'friendRequests_out');
       unsubs.push(
         onSnapshot(
           qOut,
           (snap) => {
+            trackFirestoreOp('social', 'listener_snapshot', Math.max(1, snap.size), 'friendRequests_out');
             outgoing = snap.docs
               .map((d) => d.data() as FriendRequest & { _deleted?: boolean })
               .filter((r) => !r._deleted && r.status === 'pending')
@@ -920,9 +963,11 @@ export function subscribeToBlockedUsers(
             collection(db, SOCIAL_FALLBACK_COLLECTION),
             where('socialBlockOwnerUid', '==', uid)
           );
+    trackFirestoreOp('social', 'listener_attach', 1, 'blockedUsers');
     unsub = onSnapshot(
       q,
       (snap) => {
+        trackFirestoreOp('social', 'listener_snapshot', Math.max(1, snap.size), 'blockedUsers');
         const list = snap.docs
           .map((d) => d.data() as UserBlock & { _deleted?: boolean })
           .filter((b) => !b._deleted)
@@ -1498,10 +1543,12 @@ export function subscribeToGameInvites(
           ? query(collection(db, INVITES_COL), where('toUid', '==', uid))
           : query(collection(db, SOCIAL_FALLBACK_COLLECTION), where('socialInvToUid', '==', uid));
 
+      trackFirestoreOp('social', 'listener_attach', 1, 'gameInvites_in');
       unsubs.push(
         onSnapshot(
           qIn,
           (snap) => {
+            trackFirestoreOp('social', 'listener_snapshot', Math.max(1, snap.size), 'gameInvites_in');
             const now = Date.now();
             incoming = snap.docs
               .map((d) => {
@@ -1543,10 +1590,12 @@ export function subscribeToGameInvites(
           ? query(collection(db, INVITES_COL), where('fromUid', '==', uid))
           : query(collection(db, SOCIAL_FALLBACK_COLLECTION), where('socialInvFromUid', '==', uid));
 
+      trackFirestoreOp('social', 'listener_attach', 1, 'gameInvites_out');
       unsubs.push(
         onSnapshot(
           qOut,
           (snap) => {
+            trackFirestoreOp('social', 'listener_snapshot', Math.max(1, snap.size), 'gameInvites_out');
             const now = Date.now();
             outgoing = snap.docs
               .map((d) => {
@@ -1625,9 +1674,11 @@ export function subscribeToNotifications(
             where('socialNotifUserId', '==', uid)
           );
 
+    trackFirestoreOp('social', 'listener_attach', 1, 'notifications');
     unsub = onSnapshot(
       q,
       (snap) => {
+        trackFirestoreOp('social', 'listener_snapshot', Math.max(1, snap.size), 'notifications');
         const list = snap.docs
           .map((d) => {
             const raw = d.data() as UserNotification & {
@@ -1728,10 +1779,15 @@ export async function deleteNotification(notifId: string): Promise<void> {
 
 // Lookup a single pending invite by ID (used from Notification Center inline Accept/Reject)
 export async function fetchGameInviteById(inviteId: string): Promise<GameInvite | null> {
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('social', 'dedup_skip', 1, 'quota_paused_fetchGameInviteById');
+    throw new Error(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
+  }
   const mode = await ensureSocialStoreMode();
   const altMode: 'native' | 'fallback' = mode === 'native' ? 'fallback' : 'native';
 
   const readOne = async (targetMode: 'native' | 'fallback'): Promise<GameInvite | null> => {
+    trackFirestoreOp('social', 'read', 1, `fetchGameInviteById_${targetMode}`);
     const snap = await getDoc(getRef('invite', inviteId, targetMode));
     if (!snap.exists()) return null;
     const data = snap.data() as GameInvite & {
@@ -1758,14 +1814,24 @@ export async function fetchGameInviteById(inviteId: string): Promise<GameInvite 
     }
   }
 
-  return await readOne(altMode).catch(() => null);
+  return await readOne(altMode).catch((err) => {
+    if (isFirestoreQuotaExceededError(err)) {
+      triggerFirestoreQuotaCooldown('social', err);
+    }
+    return null;
+  });
 }
 
 export async function fetchFriendRequestById(requestId: string): Promise<FriendRequest | null> {
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('social', 'dedup_skip', 1, 'quota_paused_fetchFriendRequestById');
+    throw new Error(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
+  }
   const mode = await ensureSocialStoreMode();
   const altMode: 'native' | 'fallback' = mode === 'native' ? 'fallback' : 'native';
 
   const readOne = async (targetMode: 'native' | 'fallback'): Promise<FriendRequest | null> => {
+    trackFirestoreOp('social', 'read', 1, `fetchFriendRequestById_${targetMode}`);
     const snap = await getDoc(getRef('request', requestId, targetMode));
     if (!snap.exists()) return null;
     const data = snap.data() as FriendRequest & { _deleted?: boolean };
@@ -1783,5 +1849,10 @@ export async function fetchFriendRequestById(requestId: string): Promise<FriendR
     }
   }
 
-  return await readOne(altMode).catch(() => null);
+  return await readOne(altMode).catch((err) => {
+    if (isFirestoreQuotaExceededError(err)) {
+      triggerFirestoreQuotaCooldown('social', err);
+    }
+    return null;
+  });
 }

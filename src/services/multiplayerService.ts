@@ -224,12 +224,12 @@ async function callRoomApi<T>(
   path: string,
   body: Record<string, unknown> = {},
   user?: User | null,
-  meta?: { actorRole?: RoomApiActorRole }
+  meta?: { actorRole?: RoomApiActorRole; bypassQuotaCooldown?: boolean }
 ): Promise<T> {
   const endpoint = sanitizeRoomEndpointForLog(path);
   const actorRole: RoomApiActorRole = meta?.actorRole || 'unknown';
 
-  if (isFirestoreQuotaPaused()) {
+  if (!meta?.bypassQuotaCooldown && isFirestoreQuotaPaused('online')) {
     trackFirestoreOp('online_api', 'dedup_skip', 1, `quota_paused:${path}`);
     console.warn('[NIZAL RoomApi Trace]', {
       endpoint,
@@ -248,12 +248,16 @@ async function callRoomApi<T>(
   const effectiveUser = user || auth.currentUser;
   const doFetchWithToken = async (token: string): Promise<Response> => {
     try {
+      const headers: Record<string, string> = {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${token}`,
+      };
+      if (meta?.bypassQuotaCooldown) {
+        headers['X-Nizal-Retry'] = '1';
+      }
       return await fetch(path, {
         method: 'POST',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${token}`,
-        },
+        headers,
         body: JSON.stringify(body),
       });
     } catch {
@@ -359,8 +363,11 @@ export async function createOnlineRoom(params: CreateRoomParams): Promise<Online
   return res.room;
 }
 
-export async function fetchOnlineRoom(code: string): Promise<OnlineGameRoom | null> {
-  if (isFirestoreQuotaPaused()) {
+export async function fetchOnlineRoom(
+  code: string,
+  options?: { bypassQuotaCooldown?: boolean }
+): Promise<OnlineGameRoom | null> {
+  if (!options?.bypassQuotaCooldown && isFirestoreQuotaPaused('online')) {
     trackFirestoreOp('online_room_fetch', 'dedup_skip', 1, 'quota_paused');
     throw new RoomApiError(
       429,
@@ -488,7 +495,7 @@ export async function updateOnlinePlayerPresence(
   _playerId: string,
   status: 'online' | 'connecting' | 'offline'
 ): Promise<void> {
-  if (isFirestoreQuotaPaused()) {
+  if (isFirestoreQuotaPaused('online')) {
     trackFirestoreOp('online_presence', 'dedup_skip', 1, 'quota_paused');
     return;
   }

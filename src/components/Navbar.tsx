@@ -18,6 +18,7 @@ interface NavbarProps {
   onOpenAuth?: () => void;
   onLogout?: () => void;
   onJoinRoomFromInvite?: (roomCode: string, role: 'player' | 'spectator') => void;
+  disableCloudSync?: boolean;
 }
 
 export const Navbar: React.FC<NavbarProps> = ({
@@ -32,6 +33,7 @@ export const Navbar: React.FC<NavbarProps> = ({
   onOpenAuth,
   onLogout,
   onJoinRoomFromInvite,
+  disableCloudSync = false,
 }) => {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [userDropdownOpen, setUserDropdownOpen] = useState(false);
@@ -226,6 +228,7 @@ export const Navbar: React.FC<NavbarProps> = ({
                 user={user}
                 onNavigate={handleSelect}
                 onJoinRoomFromInvite={onJoinRoomFromInvite}
+                disableCloudSync={disableCloudSync}
               />
             )}
 

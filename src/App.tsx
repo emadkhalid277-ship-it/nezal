@@ -41,11 +41,13 @@ import {
   fetchContactSettingsFromFirestore,
   fetchDeletedBuiltinQuestionIds,
   fetchMainCategoriesFromFirestore,
+  isQuestionsCacheInvalidatedSince,
   loadExpandedQuestionsBank,
   matchesSubcategoryQuestion,
   mergeActiveQuestionsWithManifest,
   readPersistentActiveSubcategories,
   readPersistentAdminSubcategories,
+  readPersistentContactSettings,
   readPersistentMainCategories,
   recordGameSessionInFirestore,
   seedInitialQuestionsToFirestore,
@@ -54,6 +56,7 @@ import { DEFAULT_QUESTION_DEDUP_SETTINGS } from './utils/questionDedupLogic';
 import {
   fetchQuestionDedupSettingsFromFirestore,
   flushPendingSeenQuestions,
+  getCachedSeenIdsForUser,
   recordQuestionSeenForUser,
   subscribeToUserSeenQuestions,
 } from './services/seenQuestionsService';
@@ -321,6 +324,9 @@ export default function App() {
     return saved && VALID_PAGES.includes(saved) ? saved : 'home';
   });
 
+  const activePageRef = useRef<PageView>(activePage);
+  activePageRef.current = activePage;
+
   const [initialMainCategoryId, setInitialMainCategoryId] =
     useState<string | null>(null);
 
@@ -353,7 +359,7 @@ export default function App() {
   const [categoriesLoaded, setCategoriesLoaded] = useState(false);
   const [initialMinSplashDone, setInitialMinSplashDone] = useState(false);
   const [contactSettings, setContactSettings] = useState<ContactSettings>(
-    DEFAULT_CONTACT_SETTINGS
+    () => readPersistentContactSettings() || DEFAULT_CONTACT_SETTINGS
   );
   const [questionDedupSettings, setQuestionDedupSettings] =
     useState<QuestionDedupSettings>(DEFAULT_QUESTION_DEDUP_SETTINGS);
@@ -767,20 +773,27 @@ export default function App() {
     [isGameLocked, teams, activeSubcategories]
   );
 
-  const OFFLINE_QUESTIONS_FRESH_MS = 30 * 60 * 1000;
+  const PUBLIC_QUESTIONS_FRESH_MS = 6 * 60 * 60 * 1000;
+  const ADMIN_QUESTIONS_FRESH_MS = 60 * 60 * 1000;
   const bootstrappedCatalogScopeRef = useRef<'none' | 'public' | 'admin'>('none');
+  const adminQuestionsLoadedFromServerRef = useRef(false);
 
-  // Load questions from Firestore (or fresh IndexedDB snapshot for non-admin), respect deleted built-in manifest, and merge seamlessly
+  // Load questions from Firestore (or fresh IndexedDB snapshot), respect deleted built-in manifest, and merge seamlessly
   const loadQuestions = useCallback(async (adminAccess: boolean, forceRefresh = false) => {
     setLoadingQuestions(true);
     try {
-      if (!adminAccess && !forceRefresh) {
+      const canUseIndexedDbSnapshot = !adminAccess || activePageRef.current !== 'admin';
+      if (!forceRefresh && canUseIndexedDbSnapshot) {
         const offlineSnap = await loadActiveOfflineDataset();
+        const freshWindowMs = adminAccess
+          ? ADMIN_QUESTIONS_FRESH_MS
+          : PUBLIC_QUESTIONS_FRESH_MS;
         if (
           offlineSnap &&
           offlineSnap.source === 'firebase' &&
           offlineSnap.questions.length > 0 &&
-          Date.now() - offlineSnap.syncedAt < OFFLINE_QUESTIONS_FRESH_MS
+          Date.now() - offlineSnap.syncedAt < freshWindowMs &&
+          !isQuestionsCacheInvalidatedSince(offlineSnap.syncedAt)
         ) {
           trackFirestoreOp(
             'questions_bootstrap',
@@ -801,6 +814,9 @@ export default function App() {
         fetchDeletedBuiltinQuestionIds(forceRefresh),
       ]);
 
+      if (adminAccess) {
+        adminQuestionsLoadedFromServerRef.current = true;
+      }
       deletedBuiltinIdsCountRef.current = deletedBuiltinIds.size;
 
       const mergedList = mergeActiveQuestionsWithManifest({
@@ -811,28 +827,26 @@ export default function App() {
 
       setAllQuestions(mergedList);
 
-      if (forceRefresh) {
-        const activeQuestionsForOffline = mergedList.filter(
-          (q) => q.status !== 'rejected'
+      const activeQuestionsForOffline = mergedList.filter(
+        (q) => q.status !== 'rejected'
+      );
+      if (forceRefresh && activeQuestionsForOffline.length === 0) {
+        await clearOfflineDatasetSnapshots();
+        const nextStatus = await getOfflineDataStatus();
+        setOfflineStatus({ ...nextStatus, syncing: false });
+      } else if (activeQuestionsForOffline.length > 0) {
+        const syncRes = await syncOfflineDatasetAtomically(
+          {
+            mainCategories: mainCategoriesRef.current,
+            subcategories: subcategoriesRef.current,
+            questions: activeQuestionsForOffline,
+            source: 'firebase',
+          },
+          { precacheMedia: false, force: forceRefresh }
         );
-        if (activeQuestionsForOffline.length === 0) {
-          await clearOfflineDatasetSnapshots();
+        if (syncRes.ok && !syncRes.skipped) {
           const nextStatus = await getOfflineDataStatus();
           setOfflineStatus({ ...nextStatus, syncing: false });
-        } else {
-          const syncRes = await syncOfflineDatasetAtomically(
-            {
-              mainCategories: mainCategoriesRef.current,
-              subcategories: subcategoriesRef.current,
-              questions: activeQuestionsForOffline,
-              source: 'firebase',
-            },
-            { precacheMedia: false }
-          );
-          if (syncRes.ok && !syncRes.skipped) {
-            const nextStatus = await getOfflineDataStatus();
-            setOfflineStatus({ ...nextStatus, syncing: false });
-          }
         }
       }
 
@@ -913,18 +927,18 @@ export default function App() {
     []
   );
 
-  // Load contact settings from Firestore
-  const loadContactSettings = useCallback(async () => {
+  // Load contact settings from Firestore (persistent localStorage cache backed)
+  const loadContactSettings = useCallback(async (forceRefresh = false) => {
     if (isFirestoreQuotaPaused()) {
-      return DEFAULT_CONTACT_SETTINGS;
+      return readPersistentContactSettings() || DEFAULT_CONTACT_SETTINGS;
     }
     try {
-      const settings = await fetchContactSettingsFromFirestore();
+      const settings = await fetchContactSettingsFromFirestore(forceRefresh);
       setContactSettings(settings);
       return settings;
     } catch (err) {
       console.error('Failed to load contact settings from Firestore:', err);
-      return DEFAULT_CONTACT_SETTINGS;
+      return readPersistentContactSettings() || DEFAULT_CONTACT_SETTINGS;
     }
   }, []);
 
@@ -1132,16 +1146,30 @@ export default function App() {
         setCategoriesLoaded(true);
       }
 
-      // Check if user has an unfinished active match from a previous session
+      // Check if user has an unfinished active match from a previous session (once per tab session)
       if (currentUser && playModeRef.current !== 'offline_local' && !isFirestoreQuotaPaused()) {
+        const checkedKey = `nizal_checked_incomplete_match_${currentUser.uid}`;
+        let alreadyCheckedInSession = false;
         try {
-          const match = await fetchActiveIncompleteMatch(currentUser.uid);
-          if (match && match.status === 'in_progress') {
-            setIncompleteMatch(match);
-            setIsResumeModalOpen(true);
+          alreadyCheckedInSession = sessionStorage.getItem(checkedKey) === '1';
+        } catch {
+          // ignore
+        }
+        if (!alreadyCheckedInSession) {
+          try {
+            try {
+              sessionStorage.setItem(checkedKey, '1');
+            } catch {
+              // ignore
+            }
+            const match = await fetchActiveIncompleteMatch(currentUser.uid);
+            if (match && match.status === 'in_progress') {
+              setIncompleteMatch(match);
+              setIsResumeModalOpen(true);
+            }
+          } catch (err) {
+            console.warn('Could not check incomplete matches:', err);
           }
-        } catch (err) {
-          console.warn('Could not check incomplete matches:', err);
         }
       }
     });
@@ -1236,7 +1264,26 @@ export default function App() {
     };
   }, []);
 
-  // Persistent per-UID seen questions real-time subscription + offline retry flush
+  // Lazy-load full admin question bank (including rejected) only when admin opens the Admin page
+  useEffect(() => {
+    if (
+      activePage === 'admin' &&
+      isAdmin &&
+      isOnline &&
+      !isFirestoreQuotaPaused() &&
+      !adminQuestionsLoadedFromServerRef.current
+    ) {
+      void loadQuestions(true, false);
+    }
+  }, [activePage, isAdmin, isOnline, loadQuestions]);
+
+  // Persistent per-UID seen questions: hydrate immediately from localStorage cache, attach sync once across gameplay pages
+  const isSeenGameplayPage =
+    activePage === 'categories' ||
+    activePage === 'setup' ||
+    activePage === 'board' ||
+    activePage === 'online_multiplayer';
+
   useEffect(() => {
     if (!user?.uid) {
       setSeenQuestionIds(new Set());
@@ -1244,6 +1291,12 @@ export default function App() {
     }
 
     const uid = user.uid;
+    setSeenQuestionIds(getCachedSeenIdsForUser(uid));
+
+    if (playMode === 'offline_local' || !isOnline || !isSeenGameplayPage) {
+      return;
+    }
+
     flushPendingSeenQuestions(uid).catch(() => {});
 
     const unsubSeen = subscribeToUserSeenQuestions(uid, (ids) => {
@@ -1253,13 +1306,27 @@ export default function App() {
     const handleOnlineFlush = () => {
       flushPendingSeenQuestions(uid).catch(() => {});
     };
+    const handleVisibilityFlush = () => {
+      if (document.visibilityState === 'hidden') {
+        flushPendingSeenQuestions(uid).catch(() => {});
+      }
+    };
+    const handlePageHideFlush = () => {
+      flushPendingSeenQuestions(uid).catch(() => {});
+    };
+
     window.addEventListener('online', handleOnlineFlush);
+    document.addEventListener('visibilitychange', handleVisibilityFlush);
+    window.addEventListener('pagehide', handlePageHideFlush);
 
     return () => {
       unsubSeen();
       window.removeEventListener('online', handleOnlineFlush);
+      document.removeEventListener('visibilitychange', handleVisibilityFlush);
+      window.removeEventListener('pagehide', handlePageHideFlush);
+      flushPendingSeenQuestions(uid).catch(() => {});
     };
-  }, [user?.uid]);
+  }, [user?.uid, playMode, isOnline, isSeenGameplayPage]);
 
   const handleRecordQuestionSeen = useCallback(
     async (params: {
@@ -2122,6 +2189,7 @@ export default function App() {
         onOpenAuth={() => setIsAuthModalOpen(true)}
         onLogout={handleLogout}
         onJoinRoomFromInvite={handleJoinRoomFromInvite}
+        disableCloudSync={playMode === 'offline_local' || !isOnline}
       />
 
       <OfflineIndicator />
@@ -2216,6 +2284,9 @@ export default function App() {
                 onMarkTileUsedNoPoints={handleMarkTileUsedNoPoints}
                 onSelectTurn={setActiveTeamIndex}
                 onFinishGame={() => {
+                  if (user?.uid && playMode !== 'offline_local' && isOnline) {
+                    flushPendingSeenQuestions(user.uid).catch(() => {});
+                  }
                   soundFX.playMatchWin();
                   handleNavigate('results');
                 }}
@@ -2373,7 +2444,7 @@ export default function App() {
                     }
                   }}
                   onRefreshContactSettings={async () => {
-                    await loadContactSettings();
+                    await loadContactSettings(true);
                   }}
                   onRefreshQuestionDedupSettings={async () => {
                     await loadQuestionDedupSettings(true);

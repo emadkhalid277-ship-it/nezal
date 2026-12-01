@@ -123,27 +123,30 @@ export const AdminSeenQuestionsSection: React.FC<
     setTrackSpectators(Boolean(questionDedupSettings.trackSpectators));
   }, [questionDedupSettings]);
 
-  const loadSeenAnalytics = useCallback(async () => {
-    if (!isAdmin) return;
-    setLoading(true);
-    setLoadError(null);
-    try {
-      const [records, uMap] = await Promise.all([
-        fetchAllSeenQuestionsForAdmin(),
-        fetchAllUsersMapForAdmin(),
-      ]);
-      setSeenRecords(records);
-      setUsersMap(uMap);
-    } catch (err) {
-      console.error('Failed to load seen question analytics:', err);
-      setLoadError('تعذر تحميل سجل الأسئلة المشاهدة من قاعدة البيانات.');
-    } finally {
-      setLoading(false);
-    }
-  }, [isAdmin]);
+  const loadSeenAnalytics = useCallback(
+    async (forceRefresh = false) => {
+      if (!isAdmin) return;
+      setLoading(true);
+      setLoadError(null);
+      try {
+        const [records, uMap] = await Promise.all([
+          fetchAllSeenQuestionsForAdmin(forceRefresh),
+          fetchAllUsersMapForAdmin(),
+        ]);
+        setSeenRecords(records);
+        setUsersMap(uMap);
+      } catch (err) {
+        console.error('Failed to load seen question analytics:', err);
+        setLoadError('تعذر تحميل سجل الأسئلة المشاهدة من قاعدة البيانات.');
+      } finally {
+        setLoading(false);
+      }
+    },
+    [isAdmin]
+  );
 
   useEffect(() => {
-    loadSeenAnalytics();
+    void loadSeenAnalytics(false);
   }, [loadSeenAnalytics]);
 
   const approvedQuestions = useMemo(
@@ -401,7 +404,7 @@ export const AdminSeenQuestionsSection: React.FC<
         `تم تصفير سجل الأسئلة المشاهدة للاعب «${resetTargetUser.displayName}» (${deletedCount} سجل).`
       );
       setResetTargetUser(null);
-      await loadSeenAnalytics();
+      await loadSeenAnalytics(true);
     } catch (err) {
       setStatusMessage(
         `تعذر تصفير سجل اللاعب: ${err instanceof Error ? err.message : 'خطأ غير معروف'}`
@@ -426,7 +429,7 @@ export const AdminSeenQuestionsSection: React.FC<
 
         <button
           type="button"
-          onClick={loadSeenAnalytics}
+          onClick={() => void loadSeenAnalytics(true)}
           disabled={loading}
           className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] hover:bg-[#E5E8DD]/70 text-xs font-bold text-[#14543D] flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap transition-colors disabled:opacity-50"
         >

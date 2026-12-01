@@ -5,6 +5,7 @@ import {
   type VerifiedFirebaseUser,
 } from './cloudinarySignCore.ts';
 import {
+  clearServerQuotaCooldown,
   firestoreBatchGetDocs,
   firestoreCreateDoc,
   firestoreGetDoc,
@@ -16,6 +17,7 @@ import { evaluateMatchOutcome } from '../src/utils/matchOutcome.ts';
 import {
   DEFAULT_SUBCATEGORIES,
   INITIAL_SEED_QUESTIONS,
+  MAIN_CATEGORIES,
 } from '../src/data/categoriesAndSeed.ts';
 import type {
   ActiveQuestionState,
@@ -66,7 +68,7 @@ const roomLocks = new Map<string, Promise<void>>();
 // Short-lived secret answer cache so correctAnswer never sits in Firestore before submission
 const secretAnswerCache = new Map<string, CachedQuestionAnswer>();
 
-const METADATA_CACHE_TTL_MS = 5 * 60 * 1000;
+const METADATA_CACHE_TTL_MS = 60 * 60 * 1000;
 const PRESENCE_WRITE_MIN_INTERVAL_MS = 65_000;
 const HOST_STALE_THRESHOLD_MS = 150_000;
 
@@ -245,6 +247,14 @@ async function resolveAuthoritativeQuestion(
     });
   } catch (err) {
     if (err instanceof FirestoreHttpError && err.status === 429) {
+      if (cachedFs?.value) {
+        return cachedFs.value.status === 'rejected' ? null : cachedFs.value;
+      }
+      const { questionsById } = await loadBuiltinCatalog();
+      const builtinFallback = questionsById.get(rawId) || questionsById.get(cleanId) || null;
+      if (builtinFallback) {
+        return builtinFallback;
+      }
       throw err;
     }
     // Fallback to built-in catalog on non-quota transient error
@@ -354,15 +364,30 @@ async function checkSubcategoriesComingSoonBatch(
       }
     } catch (err) {
       if (err instanceof FirestoreHttpError && err.status === 429) {
-        throw err;
+        const allResolvedLocally = Array.from(resolvedState.values()).every((state) => {
+          const staleSub = firestoreSubcategoryCache.get(state.cleanId);
+          return Boolean(state.exists || staleSub?.value);
+        });
+        if (!allResolvedLocally) {
+          throw err;
+        }
       }
-      // Fallback to built-in catalog / existing cache on non-quota error
+      // Fallback to built-in catalog / existing cache
     }
   }
 
   // Discover any custom subcategory mainCategoryIds that were not in DEFAULT_SUBCATEGORIES
   const extraMainTargets: { collectionPath: string; docId: string }[] = [];
   const queuedExtraMains = new Set<string>();
+  const builtinMainById = new Map<string, { isComingSoon?: boolean; isActive?: boolean; isDeleted?: boolean }>();
+  for (const m of MAIN_CATEGORIES) {
+    builtinMainById.set(sanitizeDocId(m.id), {
+      isComingSoon: Boolean(m.isComingSoon),
+      isActive: m.isActive,
+      isDeleted: Boolean(m.isDeleted),
+    });
+  }
+
   for (const state of resolvedState.values()) {
     const cachedSub = firestoreSubcategoryCache.get(state.cleanId);
     if (cachedSub && cachedSub.value) {
@@ -399,15 +424,22 @@ async function checkSubcategoriesComingSoonBatch(
       }
     } catch (err) {
       if (err instanceof FirestoreHttpError && err.status === 429) {
-        throw err;
+        const allMainsResolvedLocally = Array.from(queuedExtraMains).every((mainCleanId) => {
+          const staleMain = firestoreMainCategoryCache.get(mainCleanId);
+          return Boolean(staleMain?.value || builtinMainById.has(mainCleanId));
+        });
+        if (!allMainsResolvedLocally) {
+          throw err;
+        }
       }
     }
   }
 
   for (const state of resolvedState.values()) {
     if (state.mainCatId) {
-      const cachedMain = firestoreMainCategoryCache.get(sanitizeDocId(state.mainCatId));
-      const mainData = cachedMain?.value;
+      const cleanMainId = sanitizeDocId(state.mainCatId);
+      const cachedMain = firestoreMainCategoryCache.get(cleanMainId);
+      const mainData = cachedMain?.value || builtinMainById.get(cleanMainId);
       if (mainData && (mainData.isComingSoon || mainData.isDeleted || mainData.isActive === false)) {
         state.subComingSoon = true;
       }
@@ -617,6 +649,10 @@ async function requireAuthenticatedUser(req: Request): Promise<{
   const idToken = tokenMatch[1].trim();
   try {
     const user = await verifyFirebaseIdToken(idToken);
+    const retryHeader = String(req.headers['x-nizal-retry'] || '').trim().toLowerCase();
+    if (retryHeader === '1' || retryHeader === 'true') {
+      clearServerQuotaCooldown();
+    }
     return { user, idToken };
   } catch {
     throw new ApiError(
@@ -1667,7 +1703,12 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             );
           }
 
-          if (room.activeQuestion) {
+          const hasUnresolvedActiveQuestion =
+            Boolean(room.activeQuestion) &&
+            (Boolean(room.activeQuestion?.isWalaKalima) ||
+              (room.activeQuestion?.submissionStatus !== 'resolved' &&
+                !room.activeQuestion?.isAnswerRevealed));
+          if (hasUnresolvedActiveQuestion) {
             throw new ApiError(
               409,
               'room/question-already-open',
@@ -1884,21 +1925,6 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
 
           const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
 
-          const resolvedQuestion: ActiveQuestionState = {
-            ...aq,
-            correctAnswer: secret.correctAnswer,
-            explanation: secret.explanation || '',
-            isAnswerRevealed: true,
-            submissionStatus: 'resolved',
-            submittedByRole: actorRole,
-            submittedByUid: user.uid,
-            submittedByName: actorName,
-            submittedAnswer: submittedAnswerRaw,
-            isCorrect: verification.isCorrect,
-            earnedPoints,
-            resolvedAt: now,
-          };
-
           const msg = clampActionMessage(
             verification.isCorrect
               ? `أجاب ${actorName} إجابة صحيحة وحصل على +${earnedPoints} نقطة! انتقل الدور إلى ${nextTurnName}`
@@ -1924,6 +1950,12 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
             message: msg,
           };
 
+          const lastResolvedTurnPayload: RoomEventEntry = {
+            ...answerEvent,
+            ...(secret.explanation ? { explanation: secret.explanation } : {}),
+            ...(aq.openedByName ? { openedByName: aq.openedByName } : {}),
+          };
+
           let nextLog = appendEventLog(room.eventLog, answerEvent);
           if (outcomeData.finishEvent) {
             nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
@@ -1936,11 +1968,11 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
             teams: nextTeams,
             usedTileKeys: nextUsedTileKeys,
             roundUsedQuestionIds: nextRoundUsedQuestionIds,
-            activeQuestion: resolvedQuestion,
+            activeQuestion: null,
             activeTurnRole: nextTurnRole,
             activeTeamIndex: nextTeamIndex,
             turnNumber: nextTurnNumber,
-            lastResolvedTurn: answerEvent,
+            lastResolvedTurn: lastResolvedTurnPayload,
             eventLog: nextLog,
             status: outcomeData.isGameFinished ? 'finished' : 'playing',
             winnerTeamId: outcomeData.winnerTeamId,
@@ -2045,21 +2077,6 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
 
           const outcomeData = buildFinalOutcomeUpdate(room, room.teams || [], nextUsedTileKeys, now);
 
-          const resolvedQuestion: ActiveQuestionState = {
-            ...aq,
-            correctAnswer: secret.correctAnswer,
-            explanation: secret.explanation || '',
-            isAnswerRevealed: true,
-            submissionStatus: 'resolved',
-            submittedByRole: activeRole,
-            submittedByUid: aq.openedByUid || null,
-            submittedByName: activeName,
-            submittedAnswer: isTimerActuallyExpired ? 'انتهى الوقت' : 'تم تخطي السؤال',
-            isCorrect: false,
-            earnedPoints: 0,
-            resolvedAt: now,
-          };
-
           const msg = clampActionMessage(
             isTimerActuallyExpired
               ? `انتهى وقت سؤال ${activeName} دون إجابة (الصحيحة: ${secret.correctAnswer}). انتقل الدور إلى ${nextTurnName}`
@@ -2085,6 +2102,12 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
             message: msg,
           };
 
+          const lastResolvedTurnPayload: RoomEventEntry = {
+            ...timeoutEvent,
+            ...(secret.explanation ? { explanation: secret.explanation } : {}),
+            ...(aq.openedByName ? { openedByName: aq.openedByName } : {}),
+          };
+
           let nextLog = appendEventLog(room.eventLog, timeoutEvent);
           if (outcomeData.finishEvent) {
             nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
@@ -2096,11 +2119,11 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
             ...room,
             usedTileKeys: nextUsedTileKeys,
             roundUsedQuestionIds: nextRoundUsedQuestionIds,
-            activeQuestion: resolvedQuestion,
+            activeQuestion: null,
             activeTurnRole: nextTurnRole,
             activeTeamIndex: nextTeamIndex,
             turnNumber: nextTurnNumber,
-            lastResolvedTurn: timeoutEvent,
+            lastResolvedTurn: lastResolvedTurnPayload,
             eventLog: nextLog,
             status: outcomeData.isGameFinished ? 'finished' : 'playing',
             winnerTeamId: outcomeData.winnerTeamId,

@@ -74,6 +74,8 @@ export interface RoomEventEntry {
   earnedPoints?: number;
   nextTurnRole?: TurnRole;
   nextTurnName?: string;
+  explanation?: string;
+  openedByName?: string;
   message: string;
 }
 

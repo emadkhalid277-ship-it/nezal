@@ -111,10 +111,117 @@ var init_walaKalima = __esm({
 });
 
 // src/data/categoriesAndSeed.ts
-var DEFAULT_SUBCATEGORIES, INITIAL_SEED_QUESTIONS;
+var MAIN_CATEGORIES, DEFAULT_SUBCATEGORIES, INITIAL_SEED_QUESTIONS;
 var init_categoriesAndSeed = __esm({
   "src/data/categoriesAndSeed.ts"() {
     init_walaKalima();
+    MAIN_CATEGORIES = [
+      {
+        id: "main-general",
+        name: "\u0639\u0627\u0645",
+        tagline: "\u0645\u0639\u0644\u0648\u0645\u0627\u062A \u0639\u0627\u0645\u0629\u060C \u0639\u0644\u0648\u0645\u060C \u062A\u0642\u0646\u064A\u0629\u060C \u0633\u064A\u0627\u0631\u0627\u062A\u060C \u0648\u0644\u063A\u0629 \u0648\u0623\u062F\u0628",
+        description: "\u062A\u0634\u0643\u064A\u0644\u0629 \u0648\u0627\u0633\u0639\u0629 \u0645\u0646 \u0627\u0644\u0641\u0626\u0627\u062A \u0627\u0644\u0645\u0639\u0631\u0641\u064A\u0629 \u0627\u0644\u064A\u0648\u0645\u064A\u0629\u060C \u0627\u0644\u0639\u0644\u0648\u0645\u060C \u0627\u0644\u062A\u0642\u0646\u064A\u0629\u060C \u0648\u0631\u0648\u0627\u0626\u0639 \u0627\u0644\u0644\u063A\u0629 \u0627\u0644\u0639\u0631\u0628\u064A\u0629.",
+        accentColor: "#14543D",
+        bgTint: "#EAF2EE",
+        borderTint: "#C5DDD1",
+        imageUrl: "",
+        sortOrder: 1,
+        isActive: true,
+        iconName: "compass"
+      },
+      {
+        id: "main-football",
+        name: "\u0643\u0631\u0629 \u0642\u062F\u0645",
+        tagline: "\u0627\u0644\u062F\u0648\u0631\u064A \u0627\u0644\u0633\u0639\u0648\u062F\u064A\u060C \u0643\u0623\u0633 \u0627\u0644\u0639\u0627\u0644\u0645\u060C \u0648\u062F\u0648\u0631\u064A \u0623\u0628\u0637\u0627\u0644 \u0623\u0648\u0631\u0648\u0628\u0627",
+        description: "\u062A\u062D\u062F\u064A\u0627\u062A \u0643\u0631\u0648\u064A\u0629 \u0634\u0627\u0645\u0644\u0629 \u0644\u0639\u0634\u0627\u0642 \u0627\u0644\u0645\u0633\u062A\u062F\u064A\u0631\u0629 \u0645\u0646 \u0627\u0644\u0645\u0644\u0627\u0639\u0628 \u0627\u0644\u0633\u0639\u0648\u062F\u064A\u0629 \u0625\u0644\u0649 \u0627\u0644\u0628\u0637\u0648\u0644\u0627\u062A \u0627\u0644\u0639\u0627\u0644\u0645\u064A\u0629.",
+        accentColor: "#D9602B",
+        bgTint: "#FDF0EA",
+        borderTint: "#F5D0BE",
+        imageUrl: "",
+        sortOrder: 2,
+        isActive: true,
+        iconName: "football"
+      },
+      {
+        id: "main-sports",
+        name: "\u0631\u064A\u0627\u0636\u0627\u062A",
+        tagline: "\u0627\u0644\u0623\u0648\u0644\u0645\u0628\u064A\u0627\u062F\u060C \u0643\u0631\u0629 \u0627\u0644\u0633\u0644\u0629\u060C \u0627\u0644\u062A\u0646\u0633\u060C \u0648\u0633\u0628\u0627\u0642\u0627\u062A \u0627\u0644\u0633\u0631\u0639\u0629",
+        description: "\u0645\u0646\u0627\u0641\u0633\u0627\u062A \u0641\u064A \u0645\u062E\u062A\u0644\u0641 \u0627\u0644\u0623\u0644\u0639\u0627\u0628 \u0627\u0644\u0631\u064A\u0627\u0636\u064A\u0629 \u0627\u0644\u0641\u0631\u062F\u064A\u0629 \u0648\u0627\u0644\u062C\u0645\u0627\u0639\u064A\u0629\u060C \u0627\u0644\u0641\u0648\u0631\u0645\u0648\u0644\u0627 1\u060C \u0648\u0627\u0644\u0623\u0631\u0642\u0627\u0645 \u0627\u0644\u0642\u064A\u0627\u0633\u064A\u0629.",
+        accentColor: "#2B5B6C",
+        bgTint: "#EBF2F5",
+        borderTint: "#C6DCE5",
+        imageUrl: "",
+        sortOrder: 3,
+        isActive: true,
+        iconName: "trophy"
+      },
+      {
+        id: "main-religion",
+        name: "\u0627\u0644\u062F\u064A\u0646",
+        tagline: "\u0627\u0644\u0642\u0631\u0622\u0646 \u0627\u0644\u0643\u0631\u064A\u0645\u060C \u0627\u0644\u0633\u064A\u0631\u0629 \u0627\u0644\u0646\u0628\u0648\u064A\u0629\u060C \u0648\u0642\u0635\u0635 \u0627\u0644\u0623\u0646\u0628\u064A\u0627\u0621 \u0648\u0627\u0644\u0635\u062D\u0627\u0628\u0629",
+        description: "\u0623\u0633\u0626\u0644\u0629 \u0645\u0648\u062B\u0642\u0629 \u0641\u064A \u0639\u0644\u0648\u0645 \u0627\u0644\u0642\u0631\u0622\u0646 \u0627\u0644\u0643\u0631\u064A\u0645\u060C \u0627\u0644\u0633\u064A\u0631\u0629 \u0627\u0644\u0646\u0628\u0648\u064A\u0629 \u0627\u0644\u0639\u0637\u0631\u0629\u060C \u0648\u0627\u0644\u0641\u0642\u0647 \u0627\u0644\u0625\u0633\u0644\u0627\u0645\u064A.",
+        accentColor: "#1F634A",
+        bgTint: "#EBF4F0",
+        borderTint: "#C4DFD3",
+        imageUrl: "",
+        sortOrder: 4,
+        isActive: true,
+        iconName: "moon"
+      },
+      {
+        id: "main-geo-history",
+        name: "\u062C\u063A\u0631\u0627\u0641\u064A\u0627 \u0648\u062A\u0627\u0631\u064A\u062E",
+        tagline: "\u062A\u0627\u0631\u064A\u062E \u0627\u0644\u0645\u0645\u0644\u0643\u0629\u060C \u0627\u0644\u0639\u0648\u0627\u0635\u0645\u060C \u0627\u0644\u062E\u0631\u0627\u0626\u0637\u060C \u0648\u0627\u0644\u062D\u0636\u0627\u0631\u0627\u062A",
+        description: "\u0645\u062D\u0637\u0627\u062A \u062A\u0627\u0631\u064A\u062E\u064A\u0629 \u0645\u0641\u0635\u0644\u064A\u0629\u060C \u062F\u0648\u0644 \u0648\u0639\u0648\u0627\u0635\u0645 \u0627\u0644\u0639\u0627\u0644\u0645\u060C \u0648\u062A\u0636\u0627\u0631\u064A\u0633 \u0627\u0644\u0642\u0627\u0631\u0627\u062A \u0648\u0627\u0644\u0645\u062D\u064A\u0637\u0627\u062A.",
+        accentColor: "#9C5A25",
+        bgTint: "#FBF3EB",
+        borderTint: "#EBD5BE",
+        imageUrl: "",
+        sortOrder: 5,
+        isActive: true,
+        iconName: "globe"
+      },
+      {
+        id: "main-anime",
+        name: "\u0623\u0646\u0645\u064A",
+        tagline: "\u0648\u0646 \u0628\u064A\u0633\u060C \u0646\u0627\u0631\u0648\u062A\u0648\u060C \u0647\u062C\u0648\u0645 \u0627\u0644\u0639\u0645\u0627\u0644\u0642\u0629\u060C \u0648\u0631\u0648\u0627\u0626\u0639 \u0627\u0644\u0623\u0646\u0645\u064A",
+        description: "\u0645\u064A\u062F\u0627\u0646 \u062E\u0627\u0635 \u0644\u062E\u0628\u0631\u0627\u0621 \u0627\u0644\u0623\u0646\u0645\u064A \u0648\u0627\u0644\u0645\u0627\u0646\u063A\u0627\u060C \u0627\u0644\u0642\u062A\u0627\u0644\u0627\u062A \u0627\u0644\u0623\u0633\u0637\u0648\u0631\u064A\u0629\u060C \u0648\u0623\u0634\u0647\u0631 \u0627\u0644\u0627\u0633\u062A\u0648\u062F\u064A\u0648\u0647\u0627\u062A \u0627\u0644\u064A\u0627\u0628\u0627\u0646\u064A\u0629.",
+        accentColor: "#F07842",
+        bgTint: "#FEF2EC",
+        borderTint: "#F7D4C4",
+        imageUrl: "",
+        sortOrder: 6,
+        isActive: true,
+        iconName: "sparkles"
+      },
+      {
+        id: "main-games",
+        name: "\u0623\u0644\u0639\u0627\u0628",
+        tagline: "\u0623\u0644\u0639\u0627\u0628 \u0627\u0644\u0641\u064A\u062F\u064A\u0648\u060C \u0628\u0644\u0627\u064A\u0633\u062A\u064A\u0634\u0646\u060C \u0641\u064A\u0641\u0627\u060C \u0648\u0623\u0644\u0639\u0627\u0628 \u0627\u0644\u062A\u062D\u062F\u064A",
+        description: "\u0623\u0633\u0626\u0644\u0629 \u0639\u0646 \u0623\u0634\u0647\u0631 \u0633\u0644\u0627\u0633\u0644 \u0623\u0644\u0639\u0627\u0628 \u0627\u0644\u0641\u064A\u062F\u064A\u0648 \u0627\u0644\u0643\u0644\u0627\u0633\u064A\u0643\u064A\u0629 \u0648\u0627\u0644\u062D\u062F\u064A\u062B\u0629\u060C \u0627\u0644\u0634\u062E\u0635\u064A\u0627\u062A\u060C \u0648\u0627\u0644\u0628\u0637\u0648\u0644\u0627\u062A \u0627\u0644\u0625\u0644\u0643\u062A\u0631\u0648\u0646\u064A\u0629.",
+        accentColor: "#14543D",
+        bgTint: "#EAF2EE",
+        borderTint: "#C5DDD1",
+        imageUrl: "",
+        sortOrder: 7,
+        isActive: true,
+        iconName: "gamepad"
+      },
+      {
+        id: WALA_KALIMA_MAIN_CATEGORY_ID,
+        name: WALA_KALIMA_MAIN_CATEGORY_NAME,
+        tagline: "\u0644\u0639\u0628\u0629 \u0627\u0644\u062A\u0645\u062B\u064A\u0644 \u0627\u0644\u0635\u0627\u0645\u062A \u0627\u0644\u062A\u0641\u0627\u0639\u0644\u064A\u0629 \u0639\u0628\u0631 \u0645\u0633\u062D \u0631\u0645\u0632 QR \u0645\u0646 \u0627\u0644\u062C\u0648\u0627\u0644",
+        description: "\u064A\u0645\u0633\u062D \u0623\u062D\u062F \u0623\u0639\u0636\u0627\u0621 \u0627\u0644\u0641\u0631\u064A\u0642 \u0631\u0645\u0632 QR \u0628\u062C\u0648\u0627\u0644\u0647 \u0644\u062A\u0638\u0647\u0631 \u0644\u0647 \u0627\u0644\u0643\u0644\u0645\u0629 \u0627\u0644\u0633\u0631\u064A\u0629 \u0648\u062D\u062F\u0647\u060C \u0648\u064A\u0645\u062B\u0644\u0647\u0627 \u0628\u0627\u0644\u062D\u0631\u0643\u0627\u062A \u0648\u0627\u0644\u0625\u0634\u0627\u0631\u0627\u062A \u0648\u062A\u0639\u0628\u064A\u0631\u0627\u062A \u0627\u0644\u0648\u062C\u0647 \u062F\u0648\u0646 \u0643\u0644\u0627\u0645 \u062E\u0644\u0627\u0644 45 \u062B\u0627\u0646\u064A\u0629!",
+        accentColor: "#F07842",
+        bgTint: "#FEF2EC",
+        borderTint: "#F7D4C4",
+        imageUrl: "",
+        sortOrder: 8,
+        isActive: true,
+        isComingSoon: false,
+        iconName: "sparkles"
+      }
+    ];
     DEFAULT_SUBCATEGORIES = [
       // 1. عام
       {
@@ -16362,7 +16469,7 @@ async function verifyFirebaseIdToken(idToken) {
 }
 
 // server/firestoreRestClient.ts
-var SERVER_QUOTA_COOLDOWN_MS = 45e3;
+var SERVER_QUOTA_COOLDOWN_MS = 2e4;
 var SERVER_QUOTA_EXCEEDED_MESSAGE = "\u062A\u0645 \u062A\u062C\u0627\u0648\u0632 \u062D\u0635\u0629 \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A (Firestore Quota Exceeded) \u0645\u0624\u0642\u062A\u0627\u064B. \u062A\u0645 \u0625\u064A\u0642\u0627\u0641 \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0627\u0644\u0645\u062A\u0643\u0631\u0631\u0629 \u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u062D\u0635\u0629\u060C \u064A\u0631\u062C\u0649 \u0627\u0644\u0627\u0646\u062A\u0638\u0627\u0631 \u0642\u0644\u064A\u0644\u0627\u064B \u0648\u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u062C\u062F\u062F\u0627\u064B.";
 var FirestoreHttpError = class extends Error {
   constructor(status, code, message, retryAfterMs) {
@@ -16440,6 +16547,9 @@ function throwMappedFirestoreError(status, code, message, collectionPath) {
     );
   }
   throw new FirestoreHttpError(status, code, message);
+}
+function clearServerQuotaCooldown() {
+  serverQuotaCooldownUntil = 0;
 }
 function getDatabaseId() {
   const cfg = loadFirebaseConfig();
@@ -16688,7 +16798,7 @@ async function firestorePatchDocWithUpdateTime(collectionPath, docId, data, upda
 async function runRoomCasTransaction(params) {
   const cleanCode = params.roomCode.trim().toUpperCase();
   const docId = `room_${cleanCode}`;
-  const attempts = Math.max(1, params.maxAttempts ?? 5);
+  const attempts = Math.max(1, params.maxAttempts ?? 3);
   for (let i = 0; i < attempts; i++) {
     const fetched = await firestoreGetDoc("gameRooms", docId, params.idToken);
     if (!fetched.exists || !fetched.data || !fetched.updateTime) {
@@ -18630,7 +18740,7 @@ var VALID_POINTS = /* @__PURE__ */ new Set([100, 200, 300, 400, 500]);
 var MAX_EVENT_LOG_ITEMS = 80;
 var roomLocks = /* @__PURE__ */ new Map();
 var secretAnswerCache = /* @__PURE__ */ new Map();
-var METADATA_CACHE_TTL_MS = 5 * 60 * 1e3;
+var METADATA_CACHE_TTL_MS = 60 * 60 * 1e3;
 var PRESENCE_WRITE_MIN_INTERVAL_MS = 65e3;
 var HOST_STALE_THRESHOLD_MS = 15e4;
 var firestoreQuestionCache = /* @__PURE__ */ new Map();
@@ -18766,6 +18876,14 @@ async function resolveAuthoritativeQuestion(questionId, idToken) {
     });
   } catch (err) {
     if (err instanceof FirestoreHttpError && err.status === 429) {
+      if (cachedFs?.value) {
+        return cachedFs.value.status === "rejected" ? null : cachedFs.value;
+      }
+      const { questionsById: questionsById2 } = await loadBuiltinCatalog();
+      const builtinFallback = questionsById2.get(rawId) || questionsById2.get(cleanId) || null;
+      if (builtinFallback) {
+        return builtinFallback;
+      }
       throw err;
     }
   }
@@ -18843,12 +18961,26 @@ async function checkSubcategoriesComingSoonBatch(subcategoryIds, idToken) {
       }
     } catch (err) {
       if (err instanceof FirestoreHttpError && err.status === 429) {
-        throw err;
+        const allResolvedLocally = Array.from(resolvedState.values()).every((state) => {
+          const staleSub = firestoreSubcategoryCache.get(state.cleanId);
+          return Boolean(state.exists || staleSub?.value);
+        });
+        if (!allResolvedLocally) {
+          throw err;
+        }
       }
     }
   }
   const extraMainTargets = [];
   const queuedExtraMains = /* @__PURE__ */ new Set();
+  const builtinMainById = /* @__PURE__ */ new Map();
+  for (const m of MAIN_CATEGORIES) {
+    builtinMainById.set(sanitizeDocId(m.id), {
+      isComingSoon: Boolean(m.isComingSoon),
+      isActive: m.isActive,
+      isDeleted: Boolean(m.isDeleted)
+    });
+  }
   for (const state of resolvedState.values()) {
     const cachedSub = firestoreSubcategoryCache.get(state.cleanId);
     if (cachedSub && cachedSub.value) {
@@ -18884,14 +19016,21 @@ async function checkSubcategoriesComingSoonBatch(subcategoryIds, idToken) {
       }
     } catch (err) {
       if (err instanceof FirestoreHttpError && err.status === 429) {
-        throw err;
+        const allMainsResolvedLocally = Array.from(queuedExtraMains).every((mainCleanId) => {
+          const staleMain = firestoreMainCategoryCache.get(mainCleanId);
+          return Boolean(staleMain?.value || builtinMainById.has(mainCleanId));
+        });
+        if (!allMainsResolvedLocally) {
+          throw err;
+        }
       }
     }
   }
   for (const state of resolvedState.values()) {
     if (state.mainCatId) {
-      const cachedMain = firestoreMainCategoryCache.get(sanitizeDocId(state.mainCatId));
-      const mainData = cachedMain?.value;
+      const cleanMainId = sanitizeDocId(state.mainCatId);
+      const cachedMain = firestoreMainCategoryCache.get(cleanMainId);
+      const mainData = cachedMain?.value || builtinMainById.get(cleanMainId);
       if (mainData && (mainData.isComingSoon || mainData.isDeleted || mainData.isActive === false)) {
         state.subComingSoon = true;
       }
@@ -19041,6 +19180,10 @@ async function requireAuthenticatedUser(req) {
   const idToken = tokenMatch[1].trim();
   try {
     const user = await verifyFirebaseIdToken(idToken);
+    const retryHeader = String(req.headers["x-nizal-retry"] || "").trim().toLowerCase();
+    if (retryHeader === "1" || retryHeader === "true") {
+      clearServerQuotaCooldown();
+    }
     return { user, idToken };
   } catch {
     throw new ApiError(
@@ -19910,7 +20053,8 @@ async function handleSelectQuestion(req, res) {
               "\u0627\u0644\u062F\u0648\u0631 \u0644\u064A\u0633 \u0644\u0643 \u0627\u0644\u0622\u0646! \u0627\u0646\u062A\u0638\u0631 \u0625\u0643\u0645\u0627\u0644 \u0627\u0644\u062E\u0635\u0645 \u0644\u062F\u0648\u0631\u0647."
             );
           }
-          if (room.activeQuestion) {
+          const hasUnresolvedActiveQuestion = Boolean(room.activeQuestion) && (Boolean(room.activeQuestion?.isWalaKalima) || room.activeQuestion?.submissionStatus !== "resolved" && !room.activeQuestion?.isAnswerRevealed);
+          if (hasUnresolvedActiveQuestion) {
             throw new ApiError(
               409,
               "room/question-already-open",
@@ -20099,20 +20243,6 @@ async function handleSubmitAnswer(req, res) {
           const nextTurnName = getRoleDisplayName(room, nextTurnRole);
           const now = nextMonotonicTimestamp(room);
           const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
-          const resolvedQuestion = {
-            ...aq,
-            correctAnswer: secret.correctAnswer,
-            explanation: secret.explanation || "",
-            isAnswerRevealed: true,
-            submissionStatus: "resolved",
-            submittedByRole: actorRole,
-            submittedByUid: user.uid,
-            submittedByName: actorName,
-            submittedAnswer: submittedAnswerRaw,
-            isCorrect: verification.isCorrect,
-            earnedPoints,
-            resolvedAt: now
-          };
           const msg = clampActionMessage(
             verification.isCorrect ? `\u0623\u062C\u0627\u0628 ${actorName} \u0625\u062C\u0627\u0628\u0629 \u0635\u062D\u064A\u062D\u0629 \u0648\u062D\u0635\u0644 \u0639\u0644\u0649 +${earnedPoints} \u0646\u0642\u0637\u0629! \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}` : `\u0623\u062C\u0627\u0628 ${actorName} \u0625\u062C\u0627\u0628\u0629 \u062E\u0627\u0637\u0626\u0629 (\xAB${submittedAnswerRaw}\xBB \u2014 \u0627\u0644\u0635\u062D\u064A\u062D\u0629: ${secret.correctAnswer}). \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}`
           );
@@ -20134,6 +20264,11 @@ async function handleSubmitAnswer(req, res) {
             nextTurnName,
             message: msg
           };
+          const lastResolvedTurnPayload = {
+            ...answerEvent,
+            ...secret.explanation ? { explanation: secret.explanation } : {},
+            ...aq.openedByName ? { openedByName: aq.openedByName } : {}
+          };
           let nextLog = appendEventLog(room.eventLog, answerEvent);
           if (outcomeData.finishEvent) {
             nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
@@ -20144,11 +20279,11 @@ async function handleSubmitAnswer(req, res) {
             teams: nextTeams,
             usedTileKeys: nextUsedTileKeys,
             roundUsedQuestionIds: nextRoundUsedQuestionIds,
-            activeQuestion: resolvedQuestion,
+            activeQuestion: null,
             activeTurnRole: nextTurnRole,
             activeTeamIndex: nextTeamIndex,
             turnNumber: nextTurnNumber,
-            lastResolvedTurn: answerEvent,
+            lastResolvedTurn: lastResolvedTurnPayload,
             eventLog: nextLog,
             status: outcomeData.isGameFinished ? "finished" : "playing",
             winnerTeamId: outcomeData.winnerTeamId,
@@ -20236,20 +20371,6 @@ async function handleTimeoutOrSkipQuestion(req, res) {
           const activeName = getRoleDisplayName(room, activeRole);
           const nextTurnName = getRoleDisplayName(room, nextTurnRole);
           const outcomeData = buildFinalOutcomeUpdate(room, room.teams || [], nextUsedTileKeys, now);
-          const resolvedQuestion = {
-            ...aq,
-            correctAnswer: secret.correctAnswer,
-            explanation: secret.explanation || "",
-            isAnswerRevealed: true,
-            submissionStatus: "resolved",
-            submittedByRole: activeRole,
-            submittedByUid: aq.openedByUid || null,
-            submittedByName: activeName,
-            submittedAnswer: isTimerActuallyExpired ? "\u0627\u0646\u062A\u0647\u0649 \u0627\u0644\u0648\u0642\u062A" : "\u062A\u0645 \u062A\u062E\u0637\u064A \u0627\u0644\u0633\u0624\u0627\u0644",
-            isCorrect: false,
-            earnedPoints: 0,
-            resolvedAt: now
-          };
           const msg = clampActionMessage(
             isTimerActuallyExpired ? `\u0627\u0646\u062A\u0647\u0649 \u0648\u0642\u062A \u0633\u0624\u0627\u0644 ${activeName} \u062F\u0648\u0646 \u0625\u062C\u0627\u0628\u0629 (\u0627\u0644\u0635\u062D\u064A\u062D\u0629: ${secret.correctAnswer}). \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}` : `\u062A\u062E\u0637\u0651\u0649 ${activeName} \u0627\u0644\u0633\u0624\u0627\u0644 \u0628\u062F\u0648\u0646 \u0646\u0642\u0627\u0637 (\u0627\u0644\u0635\u062D\u064A\u062D\u0629: ${secret.correctAnswer}). \u0627\u0646\u062A\u0642\u0644 \u0627\u0644\u062F\u0648\u0631 \u0625\u0644\u0649 ${nextTurnName}`
           );
@@ -20271,6 +20392,11 @@ async function handleTimeoutOrSkipQuestion(req, res) {
             nextTurnName,
             message: msg
           };
+          const lastResolvedTurnPayload = {
+            ...timeoutEvent,
+            ...secret.explanation ? { explanation: secret.explanation } : {},
+            ...aq.openedByName ? { openedByName: aq.openedByName } : {}
+          };
           let nextLog = appendEventLog(room.eventLog, timeoutEvent);
           if (outcomeData.finishEvent) {
             nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
@@ -20280,11 +20406,11 @@ async function handleTimeoutOrSkipQuestion(req, res) {
             ...room,
             usedTileKeys: nextUsedTileKeys,
             roundUsedQuestionIds: nextRoundUsedQuestionIds,
-            activeQuestion: resolvedQuestion,
+            activeQuestion: null,
             activeTurnRole: nextTurnRole,
             activeTeamIndex: nextTeamIndex,
             turnNumber: nextTurnNumber,
-            lastResolvedTurn: timeoutEvent,
+            lastResolvedTurn: lastResolvedTurnPayload,
             eventLog: nextLog,
             status: outcomeData.isGameFinished ? "finished" : "playing",
             winnerTeamId: outcomeData.winnerTeamId,

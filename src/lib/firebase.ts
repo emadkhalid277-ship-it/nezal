@@ -116,21 +116,73 @@ export function isUserAdminEmail(email?: string | null): boolean {
   return email.trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase();
 }
 
-// Automatically save/update user profile in Firestore upon sign in
-export async function syncUserProfile(user: User): Promise<UserProfileData> {
+const USER_PROFILE_SYNC_TTL_MS = 6 * 60 * 60 * 1000;
+const USER_PROFILE_SYNC_KEY_PREFIX = 'nizal_user_profile_sync_v1_';
+const ADMIN_CHECK_KEY_PREFIX = 'nizal_admin_check_v1_';
+
+function readUserProfileSyncCache(uid: string): { role: 'admin' | 'user'; sig: string; syncedAt: number } | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(`${USER_PROFILE_SYNC_KEY_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { role?: 'admin' | 'user'; sig?: string; syncedAt?: number };
+    if (
+      parsed &&
+      (parsed.role === 'admin' || parsed.role === 'user') &&
+      typeof parsed.syncedAt === 'number' &&
+      Date.now() - parsed.syncedAt < USER_PROFILE_SYNC_TTL_MS
+    ) {
+      return { role: parsed.role, sig: String(parsed.sig || ''), syncedAt: parsed.syncedAt };
+    }
+  } catch {
+    // ignore storage issues
+  }
+  return null;
+}
+
+function writeUserProfileSyncCache(uid: string, role: 'admin' | 'user', sig: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(
+      `${USER_PROFILE_SYNC_KEY_PREFIX}${uid}`,
+      JSON.stringify({ role, sig, syncedAt: Date.now() })
+    );
+  } catch {
+    // ignore storage issues
+  }
+}
+
+// Automatically save/update user profile in Firestore upon sign in (throttled across reloads)
+export async function syncUserProfile(user: User, forceSync = false): Promise<UserProfileData> {
   const userRef = doc(db, 'users', user.uid);
   const isAdminUser =
     isUserAdminEmail(user.email) ||
     (await checkUserIsAdminDirect(user.uid));
 
   const role: 'admin' | 'user' = isAdminUser ? 'admin' : 'user';
+  const resolvedDisplayName = user.displayName || user.email?.split('@')[0] || 'لاعب نِزال';
+  const profileSig = `${resolvedDisplayName}|${user.photoURL || ''}|${role}`;
+
+  if (!forceSync) {
+    const cachedSync = readUserProfileSyncCache(user.uid);
+    if (cachedSync && cachedSync.sig === profileSig) {
+      trackFirestoreOp('auth_profile', 'cache_hit', 1, 'users_profile_sync');
+      return {
+        uid: user.uid,
+        email: user.email,
+        displayName: resolvedDisplayName,
+        photoURL: user.photoURL,
+        role: cachedSync.role,
+      };
+    }
+  }
 
   if (isFirestoreQuotaPaused()) {
     trackFirestoreOp('auth_profile', 'dedup_skip', 1, 'quota_paused_syncUserProfile');
     return {
       uid: user.uid,
       email: user.email,
-      displayName: user.displayName || user.email?.split('@')[0] || 'لاعب نِزال',
+      displayName: resolvedDisplayName,
       photoURL: user.photoURL,
       role,
     };
@@ -143,7 +195,7 @@ export async function syncUserProfile(user: User): Promise<UserProfileData> {
       const newProfile: UserProfileData = {
         uid: user.uid,
         email: user.email || '',
-        displayName: user.displayName || user.email?.split('@')[0] || 'لاعب نِزال',
+        displayName: resolvedDisplayName,
         photoURL: user.photoURL || '',
         role,
         createdAt: serverTimestamp(),
@@ -151,6 +203,7 @@ export async function syncUserProfile(user: User): Promise<UserProfileData> {
       };
       trackFirestoreOp('auth_profile', 'write', 1, 'users_profile_create');
       await setDoc(userRef, newProfile);
+      writeUserProfileSyncCache(user.uid, role, profileSig);
       syncPublicPlayerProfile(user, {
         displayName: newProfile.displayName || undefined,
       }).catch(() => {});
@@ -158,6 +211,7 @@ export async function syncUserProfile(user: User): Promise<UserProfileData> {
     } else {
       const data = existingSnap.data() as UserProfileData;
       const mergedDisplayName = user.displayName || data.displayName || 'لاعب نِزال';
+      const resolvedRole: 'admin' | 'user' = data.role === 'admin' || isAdminUser ? 'admin' : 'user';
       trackFirestoreOp('auth_profile', 'write', 1, 'users_profile_update');
       await setDoc(
         userRef,
@@ -165,16 +219,17 @@ export async function syncUserProfile(user: User): Promise<UserProfileData> {
           displayName: mergedDisplayName,
           photoURL: user.photoURL || data.photoURL || '',
           lastLoginAt: serverTimestamp(),
-          role: data.role === 'admin' || isAdminUser ? 'admin' : 'user',
+          role: resolvedRole,
         },
         { merge: true }
       );
+      writeUserProfileSyncCache(user.uid, resolvedRole, `${mergedDisplayName}|${user.photoURL || ''}|${resolvedRole}`);
       syncPublicPlayerProfile(user, {
         displayName: mergedDisplayName,
       }).catch(() => {});
       return {
         ...data,
-        role: data.role === 'admin' || isAdminUser ? 'admin' : 'user',
+        role: resolvedRole,
       };
     }
   } catch (err) {
@@ -186,14 +241,14 @@ export async function syncUserProfile(user: User): Promise<UserProfileData> {
     return {
       uid: user.uid,
       email: user.email,
-      displayName: user.displayName || 'لاعب نِزال',
+      displayName: resolvedDisplayName,
       photoURL: user.photoURL,
       role,
     };
   }
 }
 
-const ADMIN_CHECK_CACHE_TTL_MS = 5 * 60 * 1000;
+const ADMIN_CHECK_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const adminCheckCache = new Map<string, { value: boolean; expiresAt: number }>();
 
 async function checkUserIsAdminDirect(uid: string): Promise<boolean> {
@@ -203,6 +258,21 @@ async function checkUserIsAdminDirect(uid: string): Promise<boolean> {
     trackFirestoreOp('auth_profile', 'cache_hit', 1, 'admins_check');
     return cached.value;
   }
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const raw = localStorage.getItem(`${ADMIN_CHECK_KEY_PREFIX}${uid}`);
+      if (raw) {
+        const parsed = JSON.parse(raw) as { value?: boolean; expiresAt?: number };
+        if (typeof parsed?.value === 'boolean' && typeof parsed?.expiresAt === 'number' && parsed.expiresAt > now) {
+          adminCheckCache.set(uid, { value: parsed.value, expiresAt: parsed.expiresAt });
+          trackFirestoreOp('auth_profile', 'cache_hit', 1, 'admins_check_persistent');
+          return parsed.value;
+        }
+      }
+    }
+  } catch {
+    // ignore storage issues
+  }
   if (isFirestoreQuotaPaused()) {
     trackFirestoreOp('auth_profile', 'dedup_skip', 1, 'quota_paused_checkAdmin');
     return false;
@@ -211,10 +281,18 @@ async function checkUserIsAdminDirect(uid: string): Promise<boolean> {
     trackFirestoreOp('auth_profile', 'read', 1, 'admins_check');
     const snap = await getDoc(doc(db, 'admins', uid));
     const isAdminDoc = snap.exists();
+    const expiresAt = now + ADMIN_CHECK_CACHE_TTL_MS;
     adminCheckCache.set(uid, {
       value: isAdminDoc,
-      expiresAt: now + ADMIN_CHECK_CACHE_TTL_MS,
+      expiresAt,
     });
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(`${ADMIN_CHECK_KEY_PREFIX}${uid}`, JSON.stringify({ value: isAdminDoc, expiresAt }));
+      }
+    } catch {
+      // ignore storage issues
+    }
     return isAdminDoc;
   } catch (err) {
     if (isFirestoreQuotaExceededError(err)) {
@@ -232,13 +310,13 @@ export async function checkUserIsAdmin(user: User | null): Promise<boolean> {
 
 export async function signInWithGooglePopup(): Promise<User> {
   const result = await signInWithPopup(auth, googleProvider);
-  await syncUserProfile(result.user);
+  await syncUserProfile(result.user, true);
   return result.user;
 }
 
 export async function signInWithEmail(email: string, pass: string): Promise<User> {
   const result = await signInWithEmailAndPassword(auth, email, pass);
-  await syncUserProfile(result.user);
+  await syncUserProfile(result.user, true);
   return result.user;
 }
 
@@ -255,7 +333,7 @@ export async function registerWithEmail(
       // ignore
     }
   }
-  await syncUserProfile(result.user);
+  await syncUserProfile(result.user, true);
   return result.user;
 }
 
@@ -267,6 +345,14 @@ export async function signOutUser(): Promise<void> {
   const uid = auth.currentUser?.uid;
   if (uid) {
     adminCheckCache.delete(uid);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(`${ADMIN_CHECK_KEY_PREFIX}${uid}`);
+        localStorage.removeItem(`${USER_PROFILE_SYNC_KEY_PREFIX}${uid}`);
+      }
+    } catch {
+      // ignore storage errors
+    }
     await markPresenceOfflineNow(uid).catch(() => {});
   }
   await signOut(auth);

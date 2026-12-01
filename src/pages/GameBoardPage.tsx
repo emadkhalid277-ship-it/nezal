@@ -45,6 +45,7 @@ import {
   inferQuestionMediaType,
   matchesSubcategoryQuestion,
 } from '../services/questionService';
+import { flushPendingSeenQuestions } from '../services/seenQuestionsService';
 import { soundFX } from '../services/soundEffects';
 import {
   DEFAULT_QUESTION_DEDUP_SETTINGS,
@@ -336,8 +337,11 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       if (judgmentTimeoutRef.current) {
         window.clearTimeout(judgmentTimeoutRef.current);
       }
+      if (userId) {
+        flushPendingSeenQuestions(userId).catch(() => {});
+      }
     };
-  }, []);
+  }, [userId]);
 
   // Clear pinned questions if board is reset (usedTileKeys becomes empty and no modal open)
   useEffect(() => {
@@ -835,9 +839,10 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
         activeSelection.question.subcategoryId ||
         '',
       mode: 'local',
-      displayKey: `local_${activeSelection.tileKey}_${activeSelection.question.id}`,
+      displayKey: `local_${matchId}_${activeSelection.tileKey}_${activeSelection.question.id}`,
     });
   }, [
+    matchId,
     activeSelection?.question?.id,
     activeSelection?.tileKey,
     activeSelection?.subcategoryName,

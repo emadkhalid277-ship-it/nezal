@@ -25,10 +25,14 @@ export const PLAYER_PROFILES_COLLECTION = 'playerProfiles';
 export const SOCIAL_FALLBACK_COLLECTION = 'gameSessions';
 
 // Fallback crash timeout ONLY when a browser crashes without firing pagehide/signOut
-export const PRESENCE_CRASH_STALE_MS = 160_000;
-export const PRESENCE_HEARTBEAT_INTERVAL_MS = 75_000;
-const EXPLICIT_PRESENCE_DEDUP_MS = 15_000;
-const PROFILE_SYNC_DEDUP_MS = 15_000;
+export const PRESENCE_CRASH_STALE_MS = 240_000;
+export const PRESENCE_HEARTBEAT_INTERVAL_MS = 150_000;
+const EXPLICIT_PRESENCE_DEDUP_MS = 45_000;
+const PROFILE_SYNC_DEDUP_MS = 6 * 60 * 60 * 1000;
+const SOCIAL_STORE_MODE_KEY = 'nizal_social_store_mode_v1';
+const SOCIAL_STORE_MODE_TTL_MS = 12 * 60 * 60 * 1000;
+const ACCEPTS_INVITES_KEY_PREFIX = 'nizal_accepts_invites_v1_';
+const PUB_PROFILE_SYNC_KEY_PREFIX = 'nizal_pub_profile_sync_v1_';
 
 const TAB_SESSION_ID = `sess_${Date.now().toString(36)}_${Math.random()
   .toString(36)
@@ -48,9 +52,40 @@ let lastExplicitPresenceWrite: {
   sentAt: number;
 } | null = null;
 
+function readPersistedSocialStoreMode(): 'unknown' | 'native' | 'fallback' {
+  try {
+    if (typeof localStorage === 'undefined') return 'unknown';
+    const raw = localStorage.getItem(SOCIAL_STORE_MODE_KEY);
+    if (!raw) return 'unknown';
+    const parsed = JSON.parse(raw) as { mode?: string; expiresAt?: number };
+    if (
+      (parsed?.mode === 'native' || parsed?.mode === 'fallback') &&
+      typeof parsed.expiresAt === 'number' &&
+      parsed.expiresAt > Date.now()
+    ) {
+      return parsed.mode;
+    }
+  } catch {
+    // ignore storage errors
+  }
+  return 'unknown';
+}
+
+function writePersistedSocialStoreMode(mode: 'native' | 'fallback'): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(
+      SOCIAL_STORE_MODE_KEY,
+      JSON.stringify({ mode, expiresAt: Date.now() + SOCIAL_STORE_MODE_TTL_MS })
+    );
+  } catch {
+    // ignore storage errors
+  }
+}
+
 // Mode detection: prefers native hardened collections when rules are deployed,
 // seamlessly falls back to gameSessions (soc_* docs) if console rules haven't been updated yet.
-let socialStoreMode: 'unknown' | 'native' | 'fallback' = 'unknown';
+let socialStoreMode: 'unknown' | 'native' | 'fallback' = readPersistedSocialStoreMode();
 let storeProbePromise: Promise<'native' | 'fallback'> | null = null;
 
 export function isPermissionDeniedError(err: unknown): boolean {
@@ -75,6 +110,7 @@ export function getCurrentSocialStoreMode(): 'unknown' | 'native' | 'fallback' {
 
 export function enableFallbackSocialStore(): void {
   socialStoreMode = 'fallback';
+  writePersistedSocialStoreMode('fallback');
 }
 
 export function resetSocialStoreModeForTest(): void {
@@ -85,11 +121,28 @@ export function resetSocialStoreModeForTest(): void {
   cachedIdToken = null;
   cachedAcceptsInvitesByUid.clear();
   lastProfileSyncByUid.clear();
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(SOCIAL_STORE_MODE_KEY);
+    }
+  } catch {
+    // ignore
+  }
 }
 
 export function setCachedAcceptsInvitesPreference(uid: string, acceptsInvites: boolean): void {
   if (uid) {
     cachedAcceptsInvitesByUid.set(uid, acceptsInvites);
+    try {
+      if (typeof localStorage !== 'undefined') {
+        localStorage.setItem(
+          `${ACCEPTS_INVITES_KEY_PREFIX}${uid}`,
+          JSON.stringify({ value: acceptsInvites, expiresAt: Date.now() + PROFILE_SYNC_DEDUP_MS })
+        );
+      }
+    } catch {
+      // ignore
+    }
   }
 }
 
@@ -119,6 +172,11 @@ export async function ensureSocialStoreMode(
   probeUid?: string
 ): Promise<'native' | 'fallback'> {
   if (socialStoreMode !== 'unknown') return socialStoreMode;
+  const persisted = readPersistedSocialStoreMode();
+  if (persisted !== 'unknown') {
+    socialStoreMode = persisted;
+    return persisted;
+  }
   if (!probeUid) return 'native';
   if (isFirestoreQuotaPaused()) return 'native';
   if (storeProbePromise) return storeProbePromise;
@@ -128,6 +186,7 @@ export async function ensureSocialStoreMode(
       trackFirestoreOp('presence', 'read', 1, 'ensureSocialStoreMode');
       await getDoc(doc(db, PLAYER_PROFILES_COLLECTION, probeUid));
       socialStoreMode = 'native';
+      writePersistedSocialStoreMode('native');
     } catch (err) {
       if (isFirestoreQuotaExceededError(err)) {
         triggerFirestoreQuotaCooldown('presence', err);
@@ -135,8 +194,10 @@ export async function ensureSocialStoreMode(
       }
       if (isPermissionDeniedError(err)) {
         socialStoreMode = 'fallback';
+        writePersistedSocialStoreMode('fallback');
       } else {
         socialStoreMode = 'native';
+        writePersistedSocialStoreMode('native');
       }
     } finally {
       storeProbePromise = null;
@@ -200,6 +261,56 @@ export function formatPresenceLabel(status: PresenceStatus): string {
   }
 }
 
+function readPersistentPubProfileSync(uid: string): { sig: string; syncedAt: number } | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(`${PUB_PROFILE_SYNC_KEY_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { sig?: string; syncedAt?: number };
+    if (parsed && typeof parsed.syncedAt === 'number') {
+      return { sig: String(parsed.sig || ''), syncedAt: parsed.syncedAt };
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
+function writePersistentPubProfileSync(uid: string, sig: string): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    localStorage.setItem(
+      `${PUB_PROFILE_SYNC_KEY_PREFIX}${uid}`,
+      JSON.stringify({ sig, syncedAt: Date.now() })
+    );
+  } catch {
+    // ignore
+  }
+}
+
+function readCachedAcceptsInvites(uid: string): boolean | null {
+  if (cachedAcceptsInvitesByUid.has(uid)) {
+    return cachedAcceptsInvitesByUid.get(uid)!;
+  }
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(`${ACCEPTS_INVITES_KEY_PREFIX}${uid}`);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { value?: boolean; expiresAt?: number };
+    if (
+      typeof parsed?.value === 'boolean' &&
+      typeof parsed?.expiresAt === 'number' &&
+      parsed.expiresAt > Date.now()
+    ) {
+      cachedAcceptsInvitesByUid.set(uid, parsed.value);
+      return parsed.value;
+    }
+  } catch {
+    // ignore
+  }
+  return null;
+}
+
 export async function syncPublicPlayerProfile(
   user: User,
   overrides?: {
@@ -220,21 +331,29 @@ export async function syncPublicPlayerProfile(
         overrides.isExplicitlyOnline !== undefined ||
         overrides.currentRoomCode !== undefined)
   );
-  if (!hasExplicitOverrides) {
-    const prevSyncAt = lastProfileSyncByUid.get(user.uid) || 0;
-    if (now - prevSyncAt < PROFILE_SYNC_DEDUP_MS) {
-      trackFirestoreOp('presence', 'dedup_skip', 1, 'recent_sync_profile');
-      return;
-    }
-  }
-
-  const mode = await ensureSocialStoreMode(user.uid);
   const resolvedName = (
     overrides?.displayName ||
     user.displayName ||
     user.email?.split('@')[0] ||
     'لاعب نِزال'
   ).trim();
+  const profileSig = `${resolvedName}|${user.photoURL || ''}`;
+
+  if (!hasExplicitOverrides) {
+    const prevSyncAt = lastProfileSyncByUid.get(user.uid) || 0;
+    const persistedSync = readPersistentPubProfileSync(user.uid);
+    if (
+      now - prevSyncAt < PROFILE_SYNC_DEDUP_MS ||
+      (persistedSync &&
+        persistedSync.sig === profileSig &&
+        now - persistedSync.syncedAt < PROFILE_SYNC_DEDUP_MS)
+    ) {
+      trackFirestoreOp('presence', 'dedup_skip', 1, 'recent_sync_profile');
+      return;
+    }
+  }
+
+  const mode = await ensureSocialStoreMode(user.uid);
 
   if (!cachedIdToken) {
     await refreshCachedAuthToken(user);
@@ -245,8 +364,9 @@ export async function syncPublicPlayerProfile(
       ? doc(db, SOCIAL_FALLBACK_COLLECTION, `soc_prof_${user.uid}`)
       : doc(db, PLAYER_PROFILES_COLLECTION, user.uid);
 
-  let acceptsInvites = cachedAcceptsInvitesByUid.get(user.uid) ?? true;
-  if (!cachedAcceptsInvitesByUid.has(user.uid)) {
+  const cachedAccepts = readCachedAcceptsInvites(user.uid);
+  let acceptsInvites = cachedAccepts ?? true;
+  if (cachedAccepts === null) {
     try {
       trackFirestoreOp('presence', 'read', 1, 'syncPublicPlayerProfile');
       const snap = await getDoc(readRef);
@@ -256,7 +376,7 @@ export async function syncPublicPlayerProfile(
           acceptsInvites = existing.acceptsInvites;
         }
       }
-      cachedAcceptsInvitesByUid.set(user.uid, acceptsInvites);
+      setCachedAcceptsInvitesPreference(user.uid, acceptsInvites);
     } catch (err) {
       if (isFirestoreQuotaExceededError(err)) {
         triggerFirestoreQuotaCooldown('presence', err);
@@ -264,6 +384,10 @@ export async function syncPublicPlayerProfile(
       }
       // proceed with default
     }
+  }
+
+  if (!hasExplicitOverrides) {
+    writePersistentPubProfileSync(user.uid, profileSig);
   }
 
   const nextStatus: PresenceStatus = overrides?.presenceStatus || 'online';
@@ -552,9 +676,11 @@ export function subscribeToPlayerProfiles(
         collection(db, colName),
         where(documentId(), 'in', docIds)
       );
+      trackFirestoreOp('presence', 'listener_attach', 1, `playerProfiles:${chunk.length}`);
       const unsub = onSnapshot(
         q,
         (snap) => {
+          trackFirestoreOp('presence', 'listener_snapshot', Math.max(1, snap.size), 'playerProfiles');
           snap.docs.forEach((d) => {
             const data = d.data() as PlayerProfile & { _deleted?: boolean };
             if (data._deleted) return;
@@ -621,9 +747,11 @@ export function subscribeToMyPlayerProfile(
         ? doc(db, SOCIAL_FALLBACK_COLLECTION, `soc_prof_${uid}`)
         : doc(db, PLAYER_PROFILES_COLLECTION, uid);
 
+    trackFirestoreOp('presence', 'listener_attach', 1, 'myPlayerProfile');
     unsub = onSnapshot(
       docRef,
       (snap) => {
+        trackFirestoreOp('presence', 'listener_snapshot', snap.exists() ? 1 : 0, 'myPlayerProfile');
         if (snap.exists()) {
           const data = snap.data() as PlayerProfile & { _deleted?: boolean };
           if (!data._deleted) {

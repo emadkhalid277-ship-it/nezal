@@ -150,6 +150,10 @@ export async function fetchAllMatchesForUser(
   userId: string
 ): Promise<UserGameMatch[]> {
   if (!userId) return [];
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('match_sync', 'dedup_skip', 1, 'quota_paused_fetch_all');
+    throw new Error('Firestore quota paused');
+  }
 
   try {
     const matchesMap = new Map<string, UserGameMatch>();
@@ -159,7 +163,9 @@ export async function fetchAllMatchesForUser(
       const colRef = collection(db, MATCHES_COLLECTION);
       const q = query(colRef, where('userId', '==', userId));
       const snap = await getDocs(q);
+      trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'fetchAllMatches_userGameMatches');
       snap.forEach((d) => {
+        knownCreatedMatchIds.add(d.id);
         const data = d.data();
         const mode = data.mode || (data.roomCode ? 'online' : 'local');
         matchesMap.set(d.id, {
@@ -169,7 +175,15 @@ export async function fetchAllMatchesForUser(
         } as UserGameMatch);
       });
     } catch (err) {
+      if (isFirestoreQuotaExceededError(err)) {
+        triggerFirestoreQuotaCooldown('match_sync', err);
+        throw err;
+      }
       console.warn('Error reading from userGameMatches:', err);
+    }
+
+    if (isFirestoreQuotaPaused()) {
+      throw new Error('Firestore quota paused');
     }
 
     // 2. Fetch from gameSessions (local match history)
@@ -177,6 +191,7 @@ export async function fetchAllMatchesForUser(
       const legacyCol = collection(db, 'gameSessions');
       const qLegacy = query(legacyCol, where('userId', '==', userId));
       const snapLegacy = await getDocs(qLegacy);
+      trackFirestoreOp('match_sync', 'read', Math.max(1, snapLegacy.size), 'fetchAllMatches_gameSessions');
       snapLegacy.forEach((d) => {
         // If this match is already in userGameMatches or is a social doc, skip
         if (matchesMap.has(d.id) || d.id.startsWith('soc_')) return;
@@ -208,6 +223,10 @@ export async function fetchAllMatchesForUser(
         } as UserGameMatch);
       });
     } catch (err) {
+      if (isFirestoreQuotaExceededError(err)) {
+        triggerFirestoreQuotaCooldown('match_sync', err);
+        throw err;
+      }
       console.warn('Error reading legacy gameSessions:', err);
     }
 

@@ -37,6 +37,7 @@ import {
 } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import {
+  ActiveQuestionState,
   OnlineGameRoom,
   RoomEventEntry,
   TurnRole,
@@ -47,6 +48,7 @@ import {
   PointValue,
   POINT_TO_DIFFICULTY,
   QuestionDedupSettings,
+  QuestionMediaType,
   SubcategoryItem,
   TriviaQuestion,
   VisualEffectsSettings,
@@ -58,7 +60,6 @@ import {
   confirmOnlineCategories,
   createOnlineRoom,
   DEFAULT_ONLINE_TEAMS,
-  dismissResolvedOnlineQuestion,
   fetchOnlineRoom,
   getActiveOnlineRoomSession,
   getOrCreatePlayerProfile,
@@ -84,6 +85,7 @@ import { InviteFriendsModal } from '../components/InviteFriendsModal';
 import { QuestionAudioPlayer } from '../components/QuestionAudioPlayer';
 import { inferQuestionMediaType } from '../services/questionService';
 import { saveMatchProgressToFirestore } from '../services/matchService';
+import { flushPendingSeenQuestions } from '../services/seenQuestionsService';
 import { soundFX } from '../services/soundEffects';
 import {
   DEFAULT_QUESTION_DEDUP_SETTINGS,
@@ -146,6 +148,55 @@ interface OnlineMultiplayerPageProps {
 }
 
 const POINT_TIERS: PointValue[] = [100, 200, 300, 400, 500];
+const DISMISSED_RESOLVED_TURNS_KEY = 'nizal_dismissed_resolved_turns_v1';
+
+function readDismissedTurnsMap(): Record<string, string[]> {
+  try {
+    if (typeof localStorage === 'undefined') return {};
+    const raw = localStorage.getItem(DISMISSED_RESOLVED_TURNS_KEY);
+    if (!raw) return {};
+    const parsed = JSON.parse(raw);
+    return parsed && typeof parsed === 'object' ? (parsed as Record<string, string[]>) : {};
+  } catch {
+    return {};
+  }
+}
+
+function isResolvedTurnDismissed(roomCode: string, turnId: string): boolean {
+  if (!roomCode || !turnId) return false;
+  const map = readDismissedTurnsMap();
+  const list = map[roomCode.trim().toUpperCase()];
+  return Array.isArray(list) && list.includes(turnId);
+}
+
+function markResolvedTurnDismissed(roomCode: string, turnId: string): void {
+  if (!roomCode || !turnId) return;
+  try {
+    if (typeof localStorage === 'undefined') return;
+    const cleanCode = roomCode.trim().toUpperCase();
+    const map = readDismissedTurnsMap();
+    const prevList = Array.isArray(map[cleanCode]) ? map[cleanCode] : [];
+    if (!prevList.includes(turnId)) {
+      const nextList = [...prevList, turnId].slice(-40);
+      map[cleanCode] = nextList;
+    }
+    const keys = Object.keys(map);
+    if (keys.length > 10) {
+      for (const oldKey of keys.slice(0, keys.length - 10)) {
+        if (oldKey !== cleanCode) delete map[oldKey];
+      }
+    }
+    localStorage.setItem(DISMISSED_RESOLVED_TURNS_KEY, JSON.stringify(map));
+  } catch {
+    // ignore storage errors
+  }
+}
+
+function isBlockingActiveQuestion(aq: ActiveQuestionState | null | undefined): boolean {
+  if (!aq) return false;
+  if (aq.isWalaKalima) return true;
+  return aq.submissionStatus !== 'resolved' && !aq.isAnswerRevealed;
+}
 
 function formatEventTime(ts: number): string {
   try {
@@ -227,7 +278,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   // Active question interaction & timer
   const [answerDraft, setAnswerDraft] = useState<string>('');
   const [isSubmittingAnswer, setIsSubmittingAnswer] = useState<boolean>(false);
-  const [isDismissingResult, setIsDismissingResult] = useState<boolean>(false);
+  const [activeResultModalTurn, setActiveResultModalTurn] = useState<RoomEventEntry | null>(null);
+  const [dismissedLegacyKeys, setDismissedLegacyKeys] = useState<string[]>([]);
   const [modalTimeLeft, setModalTimeLeft] = useState<number>(60);
   const [onlineImageLoadFailed, setOnlineImageLoadFailed] = useState<boolean>(false);
   const [onlineImageRetryNonce, setOnlineImageRetryNonce] = useState<number>(0);
@@ -243,8 +295,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   } | null>(null);
 
   const [quotaState, setQuotaState] = useState<FirestoreQuotaState>(() =>
-    getFirestoreQuotaState()
+    getFirestoreQuotaState('online')
   );
+  const [isRetryingQuota, setIsRetryingQuota] = useState<boolean>(false);
 
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const subscribedRoomCodeRef = useRef<string | null>(null);
@@ -269,11 +322,22 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   const categoryQueueGenerationRef = useRef<number>(0);
   const optimisticPicksRef = useRef<string[] | null>(null);
   const toastTimerRef = useRef<number | null>(null);
+  const lastOpenedQuestionMetaRef = useRef<
+    Map<
+      string,
+      {
+        mediaType?: QuestionMediaType;
+        imageUrl?: string;
+        imageDescription?: string;
+      }
+    >
+  >(new Map());
   const prevRoomSyncRef = useRef<{
     code: string;
     status: string;
     openedAt: number | null;
     submissionStatus: string | null;
+    lastResolvedTurnId: string | null;
     lastActionAt: number;
     totalScore: number;
     teamScores: number[];
@@ -305,7 +369,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           heartbeatRef.current = null;
         }
       }
-    });
+    }, 'online');
   }, []);
 
   useEffect(() => {
@@ -348,6 +412,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     pendingCategoryOpsRef.current = 0;
     setActiveOnlineWkTile(null);
     setOnlineZoomedImageUrl(null);
+    setActiveResultModalTurn(null);
+    setDismissedLegacyKeys([]);
   }, [currentRoom?.code]);
 
   const showTransientToast = useCallback((msg: string) => {
@@ -409,7 +475,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     const cleanCode = (roomCode || '').trim().toUpperCase();
     if (!cleanCode) return;
 
-    if (isFirestoreQuotaPaused()) {
+    if (isFirestoreQuotaPaused('online')) {
       trackFirestoreOp('online_room', 'dedup_skip', 1, `quota_paused_stream:${cleanCode}`);
       setErrorMsg(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
       return;
@@ -462,18 +528,34 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     unsubscribeRef.current = unsub;
   }, [disconnectRoomStream]);
 
-  const handleManualQuotaRetry = useCallback(() => {
+  const handleManualQuotaRetry = useCallback(async () => {
     const now = Date.now();
-    if (now - lastManualRetryAtRef.current < 1500) {
+    if (now - lastManualRetryAtRef.current < 1500 || isRetryingQuota) {
       return;
     }
     lastManualRetryAtRef.current = now;
+    setIsRetryingQuota(true);
     resetFirestoreQuotaCooldown();
     setErrorMsg(null);
-    if (currentRoom?.code) {
-      connectToRoomStream(currentRoom.code);
+    try {
+      const targetCode = currentRoom?.code || roomCodeInput.trim().toUpperCase();
+      if (targetCode) {
+        const refreshed = await fetchOnlineRoom(targetCode, { bypassQuotaCooldown: true });
+        if (refreshed && currentRoom?.code) {
+          applyRoomMutationSuccess(refreshed);
+          connectToRoomStream(refreshed.code);
+        } else if (!refreshed && currentRoom?.code) {
+          connectToRoomStream(currentRoom.code);
+        }
+      }
+    } catch (err) {
+      if (isFirestoreQuotaExceededError(err)) {
+        setErrorMsg(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
+      }
+    } finally {
+      setIsRetryingQuota(false);
     }
-  }, [currentRoom?.code, connectToRoomStream]);
+  }, [currentRoom?.code, roomCodeInput, isRetryingQuota, applyRoomMutationSuccess, connectToRoomStream]);
 
   // Sync online match record only on match start and match finish (never on every question/turn)
   useEffect(() => {
@@ -652,7 +734,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
     lastHandledAutoJoinNonceRef.current = autoJoinNonce;
 
-    if (isFirestoreQuotaPaused()) {
+    if (isFirestoreQuotaPaused('online')) {
       setErrorMsg(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
       setEntryMode('join');
       setRoomCodeInput(cleanCode);
@@ -837,7 +919,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       if (autoTimeoutFiredKeyRef.current !== timeoutKey) {
         const delayMs = isMyTurn ? 150 : 2000;
         const t = window.setTimeout(() => {
-          if (autoTimeoutFiredKeyRef.current === timeoutKey || isFirestoreQuotaPaused()) return;
+          if (autoTimeoutFiredKeyRef.current === timeoutKey || isFirestoreQuotaPaused('online')) return;
           autoTimeoutFiredKeyRef.current = timeoutKey;
           void timeoutOrSkipOnlineQuestion(currentRoom.code)
             .then((updated) => applyRoomMutationSuccess(updated))
@@ -856,21 +938,28 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   useEffect(() => {
     setAnswerDraft('');
     setIsSubmittingAnswer(false);
-    setIsDismissingResult(false);
     setOnlineImageLoadFailed(false);
     setOnlineImageRetryNonce(0);
     setOnlineZoomedImageUrl(null);
     const aq = currentRoom?.activeQuestion;
+    if (aq && currentRoom?.code && !aq.isWalaKalima) {
+      lastOpenedQuestionMetaRef.current.set(`${currentRoom.code}__${aq.tileKey}`, {
+        mediaType: inferQuestionMediaType(aq),
+        imageUrl: aq.imageUrl || undefined,
+        imageDescription: aq.imageDescription || undefined,
+      });
+    }
     const isAudioQ = inferQuestionMediaType(aq) === 'audio';
     setOnlineAudioReady(!isAudioQ);
     setOnlineAudioLoadWaitMs(0);
     audioLoadingStartedAtRef.current = isAudioQ ? Date.now() : null;
-  }, [currentRoom?.activeQuestion?.tileKey, currentRoom?.activeQuestion?.openedAt]);
+  }, [currentRoom?.code, currentRoom?.activeQuestion?.tileKey, currentRoom?.activeQuestion?.openedAt]);
 
-  // Real-time SFX & answer feedback overlays across both clients
+  // Real-time SFX, answer feedback overlays & client-local resolved-result modal across both clients
   useEffect(() => {
     if (!currentRoom) {
       prevRoomSyncRef.current = null;
+      setActiveResultModalTurn(null);
       return;
     }
 
@@ -881,6 +970,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       status: currentRoom.status,
       openedAt: currentRoom.activeQuestion?.openedAt || null,
       submissionStatus: currentRoom.activeQuestion?.submissionStatus || null,
+      lastResolvedTurnId: currentRoom.lastResolvedTurn?.id || null,
       lastActionAt: currentRoom.lastActionAt || 0,
       totalScore,
       teamScores,
@@ -889,7 +979,15 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     const prev = prevRoomSyncRef.current;
     prevRoomSyncRef.current = currentSnapshot;
 
-    if (!prev || prev.code !== currentSnapshot.code) return;
+    // On initial mount / browser refresh / room attach: mark any pre-existing resolved turn as seen
+    // so refreshing the browser never re-opens an already-resolved question modal.
+    if (!prev || prev.code !== currentSnapshot.code) {
+      if (currentRoom.lastResolvedTurn?.id) {
+        markResolvedTurnDismissed(currentRoom.code, currentRoom.lastResolvedTurn.id);
+      }
+      setActiveResultModalTurn(null);
+      return;
+    }
 
     const wasPlaying = prev.status === 'playing' || prev.status === 'in_game';
     const isNowPlaying =
@@ -909,21 +1007,51 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       soundFX.playTileOpen();
     }
 
-    if (
+    // If a new active question opened or match stopped playing, dismiss any lingering local result modal
+    if (isBlockingActiveQuestion(currentRoom.activeQuestion) || !isNowPlaying) {
+      setActiveResultModalTurn((curr) => {
+        if (curr?.id) {
+          markResolvedTurnDismissed(currentRoom.code, curr.id);
+        }
+        return null;
+      });
+    }
+
+    const nextResolvedTurn = currentRoom.lastResolvedTurn;
+    const hasNewResolvedTurn = Boolean(
+      nextResolvedTurn?.id &&
+        nextResolvedTurn.id !== prev.lastResolvedTurnId &&
+        !nextResolvedTurn.id.startsWith('evt_wk')
+    );
+    const hasLegacyResolvedAq =
       prev.submissionStatus !== 'resolved' &&
       currentSnapshot.submissionStatus === 'resolved' &&
-      currentRoom.activeQuestion
-    ) {
-      const aq = currentRoom.activeQuestion;
+      Boolean(currentRoom.activeQuestion);
+
+    if (hasNewResolvedTurn || hasLegacyResolvedAq) {
+      const legacyAq = currentRoom.activeQuestion;
+      const isCorrect = hasNewResolvedTurn
+        ? Boolean(nextResolvedTurn?.isCorrect)
+        : Boolean(legacyAq?.isCorrect);
+      const earnedPoints = hasNewResolvedTurn
+        ? Number(nextResolvedTurn?.earnedPoints || nextResolvedTurn?.points || 0)
+        : Number(legacyAq?.earnedPoints || legacyAq?.points || 0);
+      const submittedByName = hasNewResolvedTurn
+        ? nextResolvedTurn?.actorName || ''
+        : legacyAq?.submittedByName || '';
+      const correctAnswer = hasNewResolvedTurn
+        ? nextResolvedTurn?.correctAnswer || ''
+        : legacyAq?.correctAnswer || '';
+
       if (onlineFeedbackTimerRef.current !== null) {
         window.clearTimeout(onlineFeedbackTimerRef.current);
       }
-      if (aq.isCorrect) {
+      if (isCorrect) {
         soundFX.playCorrect();
         setOnlineAnswerFeedback({
           type: 'correct',
           headline: 'إجابة صحيحة!',
-          detail: `${aq.submittedByName || ''} +${aq.earnedPoints || aq.points} نقطة`,
+          detail: `${submittedByName} +${earnedPoints} نقطة`,
           eventKey: `${currentSnapshot.code}_${currentSnapshot.lastActionAt}_correct`,
         });
       } else {
@@ -931,7 +1059,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         setOnlineAnswerFeedback({
           type: 'wrong',
           headline: 'إجابة خاطئة',
-          detail: `الإجابة الصحيحة: ${aq.correctAnswer}`,
+          detail: `الإجابة الصحيحة: ${correctAnswer}`,
           eventKey: `${currentSnapshot.code}_${currentSnapshot.lastActionAt}_wrong`,
         });
       }
@@ -939,6 +1067,15 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         setOnlineAnswerFeedback(null);
         onlineFeedbackTimerRef.current = null;
       }, 2100);
+
+      if (
+        !currentRoom.activeQuestion &&
+        isNowPlaying &&
+        nextResolvedTurn &&
+        !isResolvedTurnDismissed(currentRoom.code, nextResolvedTurn.id)
+      ) {
+        setActiveResultModalTurn(nextResolvedTurn);
+      }
     }
   }, [currentRoom]);
 
@@ -958,7 +1095,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     if (!roomCode || !uid || quotaState.paused) return;
 
     const pingIfNeeded = () => {
-      if (isFirestoreQuotaPaused()) return;
+      if (isFirestoreQuotaPaused('online')) return;
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
         return;
       }
@@ -1009,15 +1146,18 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       onPresenceActivityChange('in_match', currentRoom.code);
     } else if (isEndedNow) {
       onPresenceActivityChange('online', null);
+      if (user?.uid) {
+        flushPendingSeenQuestions(user.uid).catch(() => {});
+      }
     } else {
       onPresenceActivityChange('in_lobby', currentRoom.code);
     }
-  }, [currentRoom?.code, currentRoom?.status, onPresenceActivityChange]);
+  }, [currentRoom?.code, currentRoom?.status, user?.uid, onPresenceActivityChange]);
 
   // Record seen questions when question opens
   useEffect(() => {
     const aq = currentRoom?.activeQuestion;
-    if (!aq?.questionId || !currentRoom?.code || !onRecordQuestionSeen) return;
+    if (!aq?.questionId || aq.isWalaKalima || !currentRoom?.code || !onRecordQuestionSeen) return;
     const canRecord = shouldRecordQuestionSeenForParticipant({
       userId: user?.uid || null,
       isSpectator,
@@ -1034,6 +1174,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   }, [
     currentRoom?.code,
     currentRoom?.activeQuestion?.questionId,
+    currentRoom?.activeQuestion?.isWalaKalima,
     currentRoom?.activeQuestion?.tileKey,
     currentRoom?.activeQuestion?.openedAt,
     currentRoom?.activeQuestion?.subcategoryName,
@@ -1386,6 +1527,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
   const handleLeaveRoom = async () => {
     if (!currentRoom) return;
+    if (user?.uid) {
+      flushPendingSeenQuestions(user.uid).catch(() => {});
+    }
     try {
       disconnectRoomStream();
       await leaveOnlineRoom(currentRoom.code, myUid);
@@ -1561,7 +1705,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     points: PointValue,
     tileKey: string
   ) => {
-    if (!currentRoom || !isMyTurn || currentRoom.activeQuestion) return;
+    if (!currentRoom || !isMyTurn || isBlockingActiveQuestion(currentRoom.activeQuestion)) return;
     if ((currentRoom.usedTileKeys || []).includes(tileKey)) return;
 
     if (isWalaKalimaCategory({ subcategoryId: subId, subcategoryName: subName })) {
@@ -1636,19 +1780,20 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     }
   };
 
-  const handleDismissResult = async () => {
-    if (!currentRoom || !myRole || !currentRoom.activeQuestion || isDismissingResult) {
-      return;
+  const handleDismissResult = () => {
+    if (!currentRoom) return;
+    if (activeResultModalTurn?.id) {
+      markResolvedTurnDismissed(currentRoom.code, activeResultModalTurn.id);
     }
-    setIsDismissingResult(true);
-    try {
-      const updated = await dismissResolvedOnlineQuestion(currentRoom.code);
-      applyRoomMutationSuccess(updated);
-    } catch (err: any) {
-      handleRoomActionError(err, 'تعذر إغلاق النتيجة.');
-    } finally {
-      setIsDismissingResult(false);
+    if (currentRoom.lastResolvedTurn?.id) {
+      markResolvedTurnDismissed(currentRoom.code, currentRoom.lastResolvedTurn.id);
     }
+    const aq = currentRoom.activeQuestion;
+    if (aq && !isBlockingActiveQuestion(aq)) {
+      const legacyKey = `${currentRoom.code}__${aq.tileKey}__${aq.openedAt}`;
+      setDismissedLegacyKeys((prev) => (prev.includes(legacyKey) ? prev : [...prev, legacyKey]));
+    }
+    setActiveResultModalTurn(null);
   };
 
   // Persist active online room code cleanly in an effect instead of render body
@@ -1667,21 +1812,41 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     return (
       <AlertBanner tone="error">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="space-y-0.5 text-right">
+          <div className="space-y-1 text-right">
             <div className="font-bold text-xs sm:text-sm">
               تم تجاوز حصة قاعدة البيانات مؤقتاً (Quota Exceeded)
             </div>
             <p className="text-[11px] sm:text-xs opacity-90 leading-relaxed">
-              {quotaState.lastErrorMessage || FIRESTORE_QUOTA_EXCEEDED_MESSAGE}
+              {quotaState.lastErrorMessage || FIRESTORE_QUOTA_EXCEEDED_MESSAGE}{' '}
+              تتجدد الحصة المجانية (Spark) تلقائياً في اليوم التالي، كما يمكنك اللعب المحلي بدون إنترنت أو ترقية الخطة في Firebase.
             </p>
+            <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px] font-bold">
+              <a
+                href="https://console.firebase.google.com/project/nezal-4ea44/firestore/databases/(default)/data?openUpgradeDialog=true"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:opacity-80"
+              >
+                ترقية قاعدة البيانات في Firebase Console
+              </a>
+              <a
+                href="https://firebase.google.com/pricing#cloud-firestore"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="underline hover:opacity-80"
+              >
+                تفاصيل حصص Spark / Blaze
+              </a>
+            </div>
           </div>
           <button
             type="button"
-            onClick={handleManualQuotaRetry}
-            className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 text-white text-xs font-bold shrink-0 cursor-pointer flex items-center justify-center gap-1.5"
+            onClick={() => void handleManualQuotaRetry()}
+            disabled={isRetryingQuota}
+            className="min-h-[40px] px-4 py-2 rounded-xl bg-rose-700 hover:bg-rose-800 disabled:opacity-60 text-white text-xs font-bold shrink-0 cursor-pointer flex items-center justify-center gap-1.5"
           >
-            <RefreshCw className="w-3.5 h-3.5" />
-            <span>إعادة المحاولة الآن</span>
+            <RefreshCw className={`w-3.5 h-3.5 ${isRetryingQuota ? 'animate-spin' : ''}`} />
+            <span>{isRetryingQuota ? 'جاري التحقق...' : 'إعادة المحاولة الآن'}</span>
           </button>
         </div>
       </AlertBanner>
@@ -3037,10 +3202,16 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       {POINT_TIERS.map((points) => {
                         const tileKey = `${col.subId}__${points}`;
                         const isUsed = (currentRoom.usedTileKeys || []).includes(tileKey);
-                        const isActiveSelected = currentRoom.activeQuestion?.tileKey === tileKey;
+                        const isActiveSelected =
+                          isBlockingActiveQuestion(currentRoom.activeQuestion) &&
+                          currentRoom.activeQuestion?.tileKey === tileKey;
                         const slot = !isUsed && !isWkCol && isMyTurn ? findSlotForTile(col.subId, col.subName, points, tileKey) : null;
                         const isExhausted = Boolean(!isWkCol && slot && !slot.question && slot.isExhausted);
-                        const canClick = isMyTurn && !isUsed && !currentRoom.activeQuestion && !isExhausted;
+                        const canClick =
+                          isMyTurn &&
+                          !isUsed &&
+                          !isBlockingActiveQuestion(currentRoom.activeQuestion) &&
+                          !isExhausted;
 
                         return (
                           <button
@@ -3122,7 +3293,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     {onlineBoardColumns.map((col) => {
                       const tileKey = `${col.subId}__${points}`;
                       const isUsed = (currentRoom.usedTileKeys || []).includes(tileKey);
-                      const isActiveSelected = currentRoom.activeQuestion?.tileKey === tileKey;
+                      const isActiveSelected =
+                        isBlockingActiveQuestion(currentRoom.activeQuestion) &&
+                        currentRoom.activeQuestion?.tileKey === tileKey;
                       const isWkCol = isWalaKalimaCategory({
                         subcategoryId: col.subId,
                         subcategoryName: col.subName,
@@ -3130,7 +3303,11 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       });
                       const slot = !isUsed && !isWkCol && isMyTurn ? findSlotForTile(col.subId, col.subName, points, tileKey) : null;
                       const isExhausted = Boolean(!isWkCol && slot && !slot.question && slot.isExhausted);
-                      const canClick = isMyTurn && !isUsed && !currentRoom.activeQuestion && !isExhausted;
+                      const canClick =
+                        isMyTurn &&
+                        !isUsed &&
+                        !isBlockingActiveQuestion(currentRoom.activeQuestion) &&
+                        !isExhausted;
 
                       return (
                         <button
@@ -3349,32 +3526,94 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             );
           })()}
 
-          {/* SYNCHRONIZED TURN-BASED QUESTION & ANSWER MODAL */}
-          {currentRoom.activeQuestion && !currentRoom.activeQuestion.isWalaKalima && (() => {
-            const aq = currentRoom.activeQuestion;
-            const isResolved = aq.submissionStatus === 'resolved' || aq.isAnswerRevealed;
-            const isAudioWaiting = !isResolved && inferQuestionMediaType(aq) === 'audio' && !onlineAudioReady;
-            const questionOwnerName = aq.openedByName || currentTurnPlayerName;
-            const amIOwnerWhoOpened =
-              Boolean(myRole && aq.openedByRole === myRole) ||
-              (isResolved ? false : isMyTurn);
+          {/* SYNCHRONIZED TURN-BASED QUESTION & CLIENT-LOCAL RESOLVED RESULT MODAL */}
+          {(() => {
+            const rawAq =
+              currentRoom.activeQuestion && !currentRoom.activeQuestion.isWalaKalima
+                ? currentRoom.activeQuestion
+                : null;
+            const rawAqLegacyKey = rawAq
+              ? `${currentRoom.code}__${rawAq.tileKey}__${rawAq.openedAt}`
+              : '';
+            const showActiveQuestionModal = Boolean(
+              rawAq &&
+                (isBlockingActiveQuestion(rawAq) || !dismissedLegacyKeys.includes(rawAqLegacyKey))
+            );
+            const showLocalResolvedModal = Boolean(!rawAq && activeResultModalTurn);
+            if (!showActiveQuestionModal && !showLocalResolvedModal) return null;
+
+            const cachedMeta =
+              !rawAq && activeResultModalTurn?.tileKey
+                ? lastOpenedQuestionMetaRef.current.get(
+                    `${currentRoom.code}__${activeResultModalTurn.tileKey}`
+                  )
+                : undefined;
+
+            const isResolved = showLocalResolvedModal
+              ? true
+              : Boolean(rawAq && (rawAq.submissionStatus === 'resolved' || rawAq.isAnswerRevealed));
+
+            const modalSubcategoryName = rawAq
+              ? rawAq.subcategoryName
+              : activeResultModalTurn?.subcategoryName || 'سؤال';
+            const modalPoints = rawAq ? rawAq.points : Number(activeResultModalTurn?.points || 0);
+            const modalQuestionText = rawAq
+              ? rawAq.questionText
+              : activeResultModalTurn?.questionText || '';
+            const modalMediaType = rawAq ? inferQuestionMediaType(rawAq) : cachedMeta?.mediaType;
+            const modalImageUrl = rawAq ? rawAq.imageUrl : cachedMeta?.imageUrl;
+            const modalImageDescription = rawAq
+              ? rawAq.imageDescription
+              : cachedMeta?.imageDescription;
+            const modalAudioUrl = rawAq ? rawAq.audioUrl : undefined;
+            const modalAudioMaxPlays = rawAq ? rawAq.audioMaxPlays ?? null : null;
+            const modalIsCorrect = rawAq
+              ? Boolean(rawAq.isCorrect)
+              : Boolean(activeResultModalTurn?.isCorrect);
+            const modalEarnedPoints = rawAq
+              ? rawAq.earnedPoints || rawAq.points
+              : activeResultModalTurn?.earnedPoints || activeResultModalTurn?.points || 0;
+            const modalSubmittedByName = rawAq
+              ? rawAq.submittedByName
+              : activeResultModalTurn?.actorName;
+            const modalSubmittedAnswer = rawAq
+              ? rawAq.submittedAnswer
+              : activeResultModalTurn?.submittedAnswer;
+            const modalCorrectAnswer = rawAq
+              ? rawAq.correctAnswer
+              : activeResultModalTurn?.correctAnswer || '';
+            const modalExplanation = rawAq
+              ? rawAq.explanation
+              : activeResultModalTurn?.explanation;
+            const modalTileKey = rawAq ? rawAq.tileKey : activeResultModalTurn?.tileKey || '';
+            const modalOpenedAt = rawAq ? rawAq.openedAt : activeResultModalTurn?.timestamp || 0;
+
+            const isAudioWaiting = !isResolved && modalMediaType === 'audio' && !onlineAudioReady;
+            const questionOwnerName = rawAq
+              ? rawAq.openedByName || currentTurnPlayerName
+              : activeResultModalTurn?.openedByName ||
+                activeResultModalTurn?.actorName ||
+                currentTurnPlayerName;
+            const amIOwnerWhoOpened = rawAq
+              ? Boolean(myRole && rawAq.openedByRole === myRole) || (isResolved ? false : isMyTurn)
+              : false;
 
             return (
               <div
                 className="fixed inset-0 z-50 bg-[#1B1F1C]/75 backdrop-blur-sm flex items-end sm:items-center justify-center p-0 sm:p-4"
                 role="dialog"
                 aria-modal="true"
-                aria-label={`سؤال ${aq.subcategoryName} بقيمة ${aq.points} نقطة`}
+                aria-label={`سؤال ${modalSubcategoryName} بقيمة ${modalPoints} نقطة`}
               >
                 <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-3xl overflow-hidden max-w-2xl w-full max-h-[94dvh] flex flex-col shadow-2xl">
                   {/* Modal Header */}
                   <div className="bg-[#1B1F1C] text-white px-3.5 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2 shrink-0">
                     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
                       <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-white/10 text-white border border-white/15 truncate max-w-[160px] sm:max-w-none">
-                        {aq.subcategoryName}
+                        {modalSubcategoryName}
                       </span>
                       <span className="font-mono tabular-nums text-xs sm:text-sm font-bold text-white bg-[#F07842] px-2.5 py-1 rounded-lg">
-                        {aq.points} نقطة
+                        {modalPoints} نقطة
                       </span>
                       <span className="text-[11px] font-bold text-white/80">
                         اختاره: {questionOwnerName}
@@ -3418,10 +3657,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     {/* Question Text & Media */}
                     <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-4 sm:p-6 space-y-4 text-center">
                       <h3 className="font-display text-base sm:text-xl md:text-2xl font-bold text-[#1B1F1C] leading-relaxed">
-                        {aq.questionText}
+                        {modalQuestionText}
                       </h3>
 
-                      {inferQuestionMediaType(aq) === 'image' && aq.imageUrl && (
+                      {modalMediaType === 'image' && modalImageUrl && (
                         onlineImageLoadFailed ? (
                           <div className="bg-[#FFFFFF] border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3">
                             <span className="text-xs font-bold text-rose-800">تعذر تحميل صورة السؤال</span>
@@ -3441,17 +3680,17 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                           <div className="max-w-lg mx-auto rounded-2xl overflow-hidden border border-[#E5E8DD] bg-[#FFFFFF] p-2 space-y-2">
                             <div className="relative flex items-center justify-center">
                               <img
-                                key={`${aq.imageUrl}_${onlineImageRetryNonce}`}
-                                src={aq.imageUrl}
+                                key={`${modalImageUrl}_${onlineImageRetryNonce}`}
+                                src={modalImageUrl}
                                 referrerPolicy="no-referrer"
-                                alt={aq.imageDescription || 'صورة السؤال'}
+                                alt={modalImageDescription || 'صورة السؤال'}
                                 onError={() => setOnlineImageLoadFailed(true)}
-                                onClick={() => setOnlineZoomedImageUrl(aq.imageUrl || null)}
+                                onClick={() => setOnlineZoomedImageUrl(modalImageUrl || null)}
                                 className="w-full max-h-[180px] sm:max-h-72 object-contain rounded-xl cursor-zoom-in"
                               />
                               <button
                                 type="button"
-                                onClick={() => setOnlineZoomedImageUrl(aq.imageUrl || null)}
+                                onClick={() => setOnlineZoomedImageUrl(modalImageUrl || null)}
                                 className="absolute bottom-2 left-2 min-h-[36px] px-2.5 py-1 rounded-lg bg-[#1B1F1C]/85 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                               >
                                 <ZoomIn className="w-3.5 h-3.5" />
@@ -3462,11 +3701,11 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         )
                       )}
 
-                      {inferQuestionMediaType(aq) === 'audio' && aq.audioUrl && (
+                      {modalMediaType === 'audio' && modalAudioUrl && (
                         <QuestionAudioPlayer
-                          audioUrl={aq.audioUrl}
-                          maxPlays={aq.audioMaxPlays ?? null}
-                          questionKey={`online_${currentRoom.code}_${aq.tileKey}_${aq.openedAt}`}
+                          audioUrl={modalAudioUrl}
+                          maxPlays={modalAudioMaxPlays}
+                          questionKey={`online_${currentRoom.code}_${modalTileKey}_${modalOpenedAt}`}
                           onReadyChange={(ready) => {
                             setOnlineAudioReady(ready);
                             if (ready && audioLoadingStartedAtRef.current) {
@@ -3485,24 +3724,24 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       <div className="space-y-4">
                         <div
                           className={`p-4 sm:p-5 rounded-2xl border-2 text-center space-y-2.5 ${
-                            aq.isCorrect
+                            modalIsCorrect
                               ? 'bg-[#EAF2EE] border-[#14543D]'
                               : 'bg-[#FEF2EC] border-[#F07842]'
                           }`}
                         >
                           <div className="flex items-center justify-center gap-2">
-                            {aq.isCorrect ? (
+                            {modalIsCorrect ? (
                               <CheckCircle2 className="w-6 h-6 text-[#14543D]" />
                             ) : (
                               <ShieldAlert className="w-6 h-6 text-[#D9632E]" />
                             )}
                             <span
                               className={`font-display text-lg sm:text-xl font-bold ${
-                                aq.isCorrect ? 'text-[#14543D]' : 'text-[#D9632E]'
+                                modalIsCorrect ? 'text-[#14543D]' : 'text-[#D9632E]'
                               }`}
                             >
-                              {aq.isCorrect
-                                ? `إجابة صحيحة! (+${aq.earnedPoints || aq.points} نقطة)`
+                              {modalIsCorrect
+                                ? `إجابة صحيحة! (+${modalEarnedPoints} نقطة)`
                                 : 'إجابة خاطئة (0 نقطة)'}
                             </span>
                           </div>
@@ -3510,10 +3749,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-right">
                             <div className="p-3 rounded-xl bg-white border border-[#E5E8DD]">
                               <div className="text-[11px] font-bold text-[#52574E]">
-                                إجابة {aq.submittedByName || questionOwnerName}:
+                                إجابة {modalSubmittedByName || questionOwnerName}:
                               </div>
                               <div className="font-display text-sm font-bold text-[#1B1F1C] mt-0.5">
-                                {aq.submittedAnswer || '—'}
+                                {modalSubmittedAnswer || '—'}
                               </div>
                             </div>
                             <div className="p-3 rounded-xl bg-white border border-[#14543D]/30">
@@ -3521,14 +3760,14 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                                 الإجابة الصحيحة المعتمدة:
                               </div>
                               <div className="font-display text-sm font-bold text-[#1B1F1C] mt-0.5">
-                                {aq.correctAnswer}
+                                {modalCorrectAnswer}
                               </div>
                             </div>
                           </div>
 
-                          {aq.explanation && (
+                          {modalExplanation && (
                             <p className="text-xs text-[#52574E] pt-1 leading-relaxed">
-                              {aq.explanation}
+                              {modalExplanation}
                             </p>
                           )}
                         </div>
@@ -3538,17 +3777,14 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                             الدور التالي عند: {currentTurnPlayerName} ({activeTurnRole === 'host' ? 'المضيف' : 'الضيف'})
                           </div>
 
-                          {myRole && (
-                            <button
-                              type="button"
-                              disabled={isDismissingResult}
-                              onClick={() => void handleDismissResult()}
-                              className="w-full sm:w-auto min-h-[48px] px-7 py-3 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] text-white text-sm font-bold cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2"
-                            >
-                              <Check className="w-4 h-4" />
-                              <span>متابعة إلى اللوحة</span>
-                            </button>
-                          )}
+                          <button
+                            type="button"
+                            onClick={handleDismissResult}
+                            className="w-full sm:w-auto min-h-[48px] px-7 py-3 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] text-white text-sm font-bold cursor-pointer flex items-center justify-center gap-2"
+                          >
+                            <Check className="w-4 h-4" />
+                            <span>متابعة إلى اللوحة</span>
+                          </button>
                         </div>
                       </div>
                     ) : amIOwnerWhoOpened ? (
@@ -3607,7 +3843,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             );
           })()}
 
-          {onlineZoomedImageUrl && currentRoom.activeQuestion && (
+          {onlineZoomedImageUrl && (currentRoom.activeQuestion || activeResultModalTurn) && (
             <div
               className="fixed inset-0 z-60 flex items-center justify-center p-3 sm:p-4 bg-[#1B1F1C]/92 backdrop-blur-xs"
               onClick={() => setOnlineZoomedImageUrl(null)}

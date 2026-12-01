@@ -67,14 +67,35 @@ function normalizeSettings(raw: Partial<VisualEffectsSettings>): VisualEffectsSe
   };
 }
 
-export function loadCachedVisualEffectsSettings(): VisualEffectsSettings {
-  if (typeof window === 'undefined') return DEFAULT_VISUAL_EFFECTS_SETTINGS;
+const VISUAL_EFFECTS_FRESH_MS = 6 * 60 * 60 * 1000;
+
+export function loadCachedVisualEffectsSettings(): VisualEffectsSettings;
+export function loadCachedVisualEffectsSettings(maxAgeMs: number): VisualEffectsSettings | null;
+export function loadCachedVisualEffectsSettings(maxAgeMs?: number): VisualEffectsSettings | null {
+  if (typeof window === 'undefined') {
+    return maxAgeMs !== undefined ? null : DEFAULT_VISUAL_EFFECTS_SETTINGS;
+  }
   try {
     const raw = window.localStorage.getItem(VISUAL_EFFECTS_STORAGE_KEY);
-    if (!raw) return DEFAULT_VISUAL_EFFECTS_SETTINGS;
-    return normalizeSettings(JSON.parse(raw) as Partial<VisualEffectsSettings>);
+    if (!raw) return maxAgeMs !== undefined ? null : DEFAULT_VISUAL_EFFECTS_SETTINGS;
+    const parsed = JSON.parse(raw) as
+      | { timestamp?: number; settings?: Partial<VisualEffectsSettings> }
+      | Partial<VisualEffectsSettings>;
+    if (parsed && typeof parsed === 'object' && 'settings' in parsed && parsed.settings) {
+      if (
+        maxAgeMs !== undefined &&
+        (typeof parsed.timestamp !== 'number' || Date.now() - parsed.timestamp >= maxAgeMs)
+      ) {
+        return null;
+      }
+      return normalizeSettings(parsed.settings);
+    }
+    if (maxAgeMs !== undefined) {
+      return null;
+    }
+    return normalizeSettings(parsed as Partial<VisualEffectsSettings>);
   } catch {
-    return DEFAULT_VISUAL_EFFECTS_SETTINGS;
+    return maxAgeMs !== undefined ? null : DEFAULT_VISUAL_EFFECTS_SETTINGS;
   }
 }
 
@@ -83,7 +104,7 @@ function persistLocalVisualEffectsSettings(settings: VisualEffectsSettings): voi
   try {
     window.localStorage.setItem(
       VISUAL_EFFECTS_STORAGE_KEY,
-      JSON.stringify(settings)
+      JSON.stringify({ timestamp: Date.now(), settings })
     );
   } catch {
     // ignore storage quota errors
@@ -94,7 +115,17 @@ export async function fetchVisualEffectsSettingsFromFirestore(
   forceRefresh = false
 ): Promise<VisualEffectsSettings> {
   if (!forceRefresh && memoryCachedSettings) {
+    trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'settings/visual_effects_mem');
     return memoryCachedSettings;
+  }
+
+  if (!forceRefresh) {
+    const freshLocal = loadCachedVisualEffectsSettings(VISUAL_EFFECTS_FRESH_MS);
+    if (freshLocal) {
+      memoryCachedSettings = freshLocal;
+      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'settings/visual_effects_local');
+      return freshLocal;
+    }
   }
 
   const localFallback = loadCachedVisualEffectsSettings();
@@ -109,6 +140,7 @@ export async function fetchVisualEffectsSettingsFromFirestore(
     const docRef = doc(db, SETTINGS_COLLECTION, VISUAL_EFFECTS_DOC_ID);
     const snap = await getDoc(docRef);
     if (!snap.exists()) {
+      persistLocalVisualEffectsSettings(localFallback);
       memoryCachedSettings = localFallback;
       return localFallback;
     }

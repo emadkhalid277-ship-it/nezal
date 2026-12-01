@@ -1,6 +1,6 @@
 import { loadFirebaseConfig } from './cloudinarySignCore.ts';
 
-export const SERVER_QUOTA_COOLDOWN_MS = 45_000;
+export const SERVER_QUOTA_COOLDOWN_MS = 20_000;
 export const SERVER_QUOTA_EXCEEDED_MESSAGE =
   'تم تجاوز حصة قاعدة البيانات (Firestore Quota Exceeded) مؤقتاً. تم إيقاف الطلبات المتكررة لحماية الحصة، يرجى الانتظار قليلاً والمحاولة مجدداً.';
 
@@ -126,6 +126,10 @@ export function getServerFirestoreDiagnostics() {
     cooldownRemainingMs: Math.max(0, serverQuotaCooldownUntil - now),
     byCollection,
   };
+}
+
+export function clearServerQuotaCooldown(): void {
+  serverQuotaCooldownUntil = 0;
 }
 
 export function resetServerFirestoreDiagnosticsForTest(): void {
@@ -476,7 +480,7 @@ export async function runRoomCasTransaction<T extends Record<string, unknown>>(p
 }): Promise<{ data: T; changed: boolean }> {
   const cleanCode = params.roomCode.trim().toUpperCase();
   const docId = `room_${cleanCode}`;
-  const attempts = Math.max(1, params.maxAttempts ?? 5);
+  const attempts = Math.max(1, params.maxAttempts ?? 3);
 
   for (let i = 0; i < attempts; i++) {
     const fetched = await firestoreGetDoc<T>('gameRooms', docId, params.idToken);

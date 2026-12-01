@@ -10,6 +10,7 @@ import {
   isFirestoreQuotaExceededError,
   isFirestoreQuotaPaused,
   subscribeFirestoreQuotaState,
+  trackFirestoreOp,
   triggerFirestoreQuotaCooldown,
 } from '../utils/firestoreDiagnostics';
 
@@ -342,38 +343,63 @@ export async function fetchRawMatchCollectionsForAdmin(): Promise<RawMatchCollec
     subcategories: [],
   };
 
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('match_sync', 'dedup_skip', 1, 'quota_paused_admin_matches');
+    return result;
+  }
+
   await Promise.all([
     getDocs(collection(db, 'userGameMatches'))
       .then((snap) => {
+        trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_userGameMatches');
         snap.forEach((d) => result.userGameMatches.push({ id: d.id, data: d.data() }));
       })
-      .catch((err) => console.warn('Admin analytics: could not read userGameMatches:', err)),
+      .catch((err) => {
+        if (isFirestoreQuotaExceededError(err)) {
+          triggerFirestoreQuotaCooldown('match_sync', err);
+        }
+        console.warn('Admin analytics: could not read userGameMatches:', err);
+      }),
 
     getDocs(collection(db, 'gameSessions'))
       .then((snap) => {
+        trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_gameSessions');
         snap.forEach((d) => {
           const data = d.data();
           if (d.id.startsWith('soc_') || data?.socialDocType) return;
           result.gameSessions.push({ id: d.id, data });
         });
       })
-      .catch((err) => console.warn('Admin analytics: could not read gameSessions:', err)),
+      .catch((err) => {
+        if (isFirestoreQuotaExceededError(err)) {
+          triggerFirestoreQuotaCooldown('match_sync', err);
+        }
+        console.warn('Admin analytics: could not read gameSessions:', err);
+      }),
 
     getDocs(collection(db, 'gameRooms'))
       .then((snap) => {
+        trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_gameRooms');
         snap.forEach((d) => result.gameRooms.push({ id: d.id, data: d.data() }));
       })
-      .catch(() => {
+      .catch((err) => {
+        if (isFirestoreQuotaExceededError(err)) {
+          triggerFirestoreQuotaCooldown('match_sync', err);
+        }
         // legacy optional collection
       }),
 
     getDocs(collection(db, 'subcategories'))
       .then((snap) => {
+        trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_subcategories_raw');
         snap.forEach((d) =>
           result.subcategories.push({ id: d.id, ...d.data() } as SubcategoryItem)
         );
       })
-      .catch(() => {
+      .catch((err) => {
+        if (isFirestoreQuotaExceededError(err)) {
+          triggerFirestoreQuotaCooldown('match_sync', err);
+        }
         // fallback to passed subcategories & defaults
       }),
   ]);
@@ -384,12 +410,20 @@ export async function fetchRawMatchCollectionsForAdmin(): Promise<RawMatchCollec
 // Fetch all registered user profiles (admin-protected in Firestore Rules)
 export async function fetchAllUsersMapForAdmin(): Promise<Map<string, AdminUserProfile>> {
   const usersMap = new Map<string, AdminUserProfile>();
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('auth_profile', 'dedup_skip', 1, 'quota_paused_admin_users');
+    return usersMap;
+  }
   try {
     const snap = await getDocs(collection(db, 'users'));
+    trackFirestoreOp('auth_profile', 'read', Math.max(1, snap.size), 'admin_users_map');
     snap.forEach((docSnap) => {
       usersMap.set(docSnap.id, docSnap.data() as AdminUserProfile);
     });
   } catch (e) {
+    if (isFirestoreQuotaExceededError(e)) {
+      triggerFirestoreQuotaCooldown('auth_profile', e);
+    }
     console.warn('Could not list users collection for admin:', e);
   }
   return usersMap;
@@ -1433,9 +1467,11 @@ export function subscribeToAdminMatchUpdates(onChange: () => void): () => void {
     }, 1200);
   };
 
+  trackFirestoreOp('match_sync', 'listener_attach', 2, 'admin_match_updates');
   unsubSessions = onSnapshot(
     collection(db, 'gameSessions'),
-    () => {
+    (snap) => {
+      trackFirestoreOp('match_sync', 'listener_snapshot', Math.max(1, snap.size), 'admin_gameSessions');
       if (initialSessions) {
         initialSessions = false;
         return;
@@ -1444,14 +1480,15 @@ export function subscribeToAdminMatchUpdates(onChange: () => void): () => void {
     },
     (err) => {
       if (isFirestoreQuotaExceededError(err)) {
-        triggerFirestoreQuotaCooldown('online_room', err);
+        triggerFirestoreQuotaCooldown('match_sync', err);
       }
     }
   );
 
   unsubUserMatches = onSnapshot(
     collection(db, 'userGameMatches'),
-    () => {
+    (snap) => {
+      trackFirestoreOp('match_sync', 'listener_snapshot', Math.max(1, snap.size), 'admin_userGameMatches');
       if (initialUserMatches) {
         initialUserMatches = false;
         return;

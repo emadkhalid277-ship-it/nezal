@@ -27,13 +27,20 @@ import {
   PointValue,
   DifficultyLevel,
 } from '../types/game';
-import { serviceCache } from './questionService';
+import { markQuestionsCacheInvalidatedByAdmin, serviceCache } from './questionService';
 import {
   isValidHttpUrl,
   resolveQuestionImageMeta,
   validateQuestionImageFile,
 } from '../utils/questionMedia';
 import { uploadQuestionImageToCloudinarySigned } from './cloudinaryService';
+import {
+  FIRESTORE_QUOTA_EXCEEDED_MESSAGE,
+  isFirestoreQuotaExceededError,
+  isFirestoreQuotaPaused,
+  trackFirestoreOp,
+  triggerFirestoreQuotaCooldown,
+} from '../utils/firestoreDiagnostics';
 
 const USER_LISTS_COLLECTION = 'userQuestionLists';
 const USER_QUESTIONS_COLLECTION = 'userCustomQuestions';
@@ -60,12 +67,17 @@ function formatTimestamp(val: unknown): string {
 // -------------------------------------------------------------
 
 export async function fetchUserLists(userId: string): Promise<UserQuestionList[]> {
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('questions_bootstrap', 'dedup_skip', 1, 'quota_paused_userLists');
+    throw new Error(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
+  }
   try {
     const q = query(
       collection(db, USER_LISTS_COLLECTION),
       where('userId', '==', userId)
     );
     const snap = await getDocs(q);
+    trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'userQuestionLists');
     const lists: UserQuestionList[] = [];
     snap.forEach((d) => {
       const data = d.data();
@@ -82,6 +94,9 @@ export async function fetchUserLists(userId: string): Promise<UserQuestionList[]
     // Sort newest first
     return lists.sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime());
   } catch (error) {
+    if (isFirestoreQuotaExceededError(error)) {
+      triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+    }
     handleFirestoreError(error, OperationType.LIST, USER_LISTS_COLLECTION);
   }
 }
@@ -165,6 +180,10 @@ export async function fetchUserQuestions(
   userId: string,
   listId?: string
 ): Promise<UserCustomQuestion[]> {
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('questions_bootstrap', 'dedup_skip', 1, 'quota_paused_userQuestions');
+    throw new Error(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
+  }
   try {
     const qConstraints = [where('userId', '==', userId)];
     if (listId) {
@@ -172,6 +191,7 @@ export async function fetchUserQuestions(
     }
     const q = query(collection(db, USER_QUESTIONS_COLLECTION), ...qConstraints);
     const snap = await getDocs(q);
+    trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'userCustomQuestions');
 
     const questions: UserCustomQuestion[] = [];
     snap.forEach((d) => {
@@ -205,6 +225,9 @@ export async function fetchUserQuestions(
       (a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()
     );
   } catch (error) {
+    if (isFirestoreQuotaExceededError(error)) {
+      triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+    }
     handleFirestoreError(error, OperationType.LIST, USER_QUESTIONS_COLLECTION);
   }
 }
@@ -541,9 +564,14 @@ export async function submitQuestionToAdmin(
 // -------------------------------------------------------------
 
 export async function fetchAllContributionsForAdmin(): Promise<UserContribution[]> {
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('questions_bootstrap', 'dedup_skip', 1, 'quota_paused_contributions');
+    return [];
+  }
   try {
     const q = collection(db, CONTRIBUTIONS_COLLECTION);
     const snap = await getDocs(q);
+    trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'contributions_admin');
 
     const list: UserContribution[] = [];
     snap.forEach((d) => {
@@ -584,6 +612,9 @@ export async function fetchAllContributionsForAdmin(): Promise<UserContribution[
       return new Date(b.submittedAt).getTime() - new Date(a.submittedAt).getTime();
     });
   } catch (error) {
+    if (isFirestoreQuotaExceededError(error)) {
+      triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+    }
     handleFirestoreError(error, OperationType.LIST, CONTRIBUTIONS_COLLECTION);
   }
 }
@@ -657,6 +688,7 @@ export async function approveAndPublishContribution(
 
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
+    markQuestionsCacheInvalidatedByAdmin();
 
     return publishedId;
   } catch (error) {

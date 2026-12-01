@@ -149,7 +149,12 @@ interface CacheEntry<T> {
   timestamp: number;
 }
 
-const CACHE_TTL_MS = 8 * 60 * 1000; // 8 minutes TTL
+const CACHE_TTL_MS = 8 * 60 * 1000; // 8 minutes in-memory / session TTL
+const PUBLIC_CATALOG_FRESH_MS = 6 * 60 * 60 * 1000; // 6 hours for public catalog snapshots
+const ADMIN_CATALOG_FRESH_MS = 30 * 60 * 1000; // 30 minutes for admin catalog snapshots
+const SETTINGS_FRESH_MS = 6 * 60 * 60 * 1000; // 6 hours for contact settings
+
+const SESSION_SKIP_KEYS = new Set(['approved_questions', 'admin_questions']);
 
 class ServiceCache {
   private memoryCache = new Map<string, CacheEntry<unknown>>();
@@ -159,6 +164,9 @@ class ServiceCache {
     const now = Date.now();
     if (memory && now - memory.timestamp < CACHE_TTL_MS) {
       return memory.data as T;
+    }
+    if (SESSION_SKIP_KEYS.has(key)) {
+      return null;
     }
     try {
       const raw = sessionStorage.getItem(`nizal_cache_${key}`);
@@ -178,6 +186,10 @@ class ServiceCache {
   set<T>(key: string, data: T): void {
     const entry: CacheEntry<T> = { data, timestamp: Date.now() };
     this.memoryCache.set(key, entry);
+    // Large question banks (3,000+ items) exceed sessionStorage 5MB limit and are persisted in IndexedDB
+    if (SESSION_SKIP_KEYS.has(key)) {
+      return;
+    }
     try {
       sessionStorage.setItem(`nizal_cache_${key}`, JSON.stringify(entry));
     } catch {
@@ -220,16 +232,80 @@ export const serviceCache = new ServiceCache();
 const PERSISTENT_MAIN_CATS_KEY = 'nizal_persistent_main_categories_v1';
 const PERSISTENT_ACTIVE_SUBS_KEY = 'nizal_persistent_active_subcategories_v1';
 const PERSISTENT_ADMIN_SUBS_KEY = 'nizal_persistent_admin_subcategories_v1';
+const PERSISTENT_CONTACT_SETTINGS_KEY = 'nizal_persistent_contact_settings_v1';
+const PERSISTENT_DELETED_BUILTIN_KEY = 'nizal_persistent_deleted_builtin_ids_v1';
+const QUESTIONS_MUTATED_AT_KEY = 'nizal_questions_mutated_at_v1';
 
-function readPersistentCatalogSnapshot<T>(key: string): T[] | null {
+export function markQuestionsCacheInvalidatedByAdmin(): void {
   try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(QUESTIONS_MUTATED_AT_KEY, String(Date.now()));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function isQuestionsCacheInvalidatedSince(syncedAt: number): boolean {
+  try {
+    if (typeof localStorage === 'undefined') return false;
+    const raw = localStorage.getItem(QUESTIONS_MUTATED_AT_KEY);
+    if (!raw) return false;
+    const mutatedAt = Number(raw);
+    return Number.isFinite(mutatedAt) && mutatedAt > syncedAt;
+  } catch {
+    return false;
+  }
+}
+
+function readPersistentEntry<T>(
+  key: string,
+  maxAgeMs?: number
+): { data: T; timestamp: number } | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem(key);
     if (!raw) return null;
-    const parsed = JSON.parse(raw) as { data?: T[] } | T[];
+    const parsed = JSON.parse(raw) as { timestamp?: number; data?: T };
+    if (!parsed || typeof parsed !== 'object' || !('data' in parsed) || parsed.data === undefined) {
+      return null;
+    }
+    const ts = Number(parsed.timestamp || 0);
+    if (maxAgeMs !== undefined && (!Number.isFinite(ts) || Date.now() - ts >= maxAgeMs)) {
+      return null;
+    }
+    return { data: parsed.data as T, timestamp: ts };
+  } catch {
+    return null;
+  }
+}
+
+function invalidatePersistentKeys(keys: string[]): void {
+  try {
+    if (typeof localStorage === 'undefined') return;
+    keys.forEach((k) => localStorage.removeItem(k));
+  } catch {
+    // ignore
+  }
+}
+
+function readPersistentCatalogSnapshot<T>(key: string, maxAgeMs?: number): T[] | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { timestamp?: number; data?: T[] } | T[];
     if (Array.isArray(parsed)) {
+      if (maxAgeMs !== undefined) return null;
       return parsed.length > 0 ? parsed : null;
     }
     if (parsed && Array.isArray(parsed.data) && parsed.data.length > 0) {
+      if (maxAgeMs !== undefined) {
+        const ts = Number(parsed.timestamp || 0);
+        if (!Number.isFinite(ts) || Date.now() - ts >= maxAgeMs) {
+          return null;
+        }
+      }
       return parsed.data;
     }
   } catch {
@@ -281,6 +357,10 @@ export function readPersistentActiveSubcategories(): SubcategoryItem[] | null {
 
 export function readPersistentAdminSubcategories(): SubcategoryItem[] | null {
   return readPersistentCatalogSnapshot<SubcategoryItem>(PERSISTENT_ADMIN_SUBS_KEY);
+}
+
+export function readPersistentContactSettings(): ContactSettings | null {
+  return readPersistentEntry<ContactSettings>(PERSISTENT_CONTACT_SETTINGS_KEY)?.data || null;
 }
 
 function sanitizeId(rawId: string): string {
@@ -676,6 +756,15 @@ export async function fetchMainCategoriesFromFirestore(
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'main_categories');
       return cached;
     }
+    const freshPersistent = readPersistentCatalogSnapshot<MainCategoryMeta>(
+      PERSISTENT_MAIN_CATS_KEY,
+      PUBLIC_CATALOG_FRESH_MS
+    );
+    if (freshPersistent && freshPersistent.length > 0) {
+      serviceCache.set('main_categories', freshPersistent);
+      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'main_categories_persistent');
+      return freshPersistent;
+    }
   }
   if (isFirestoreQuotaPaused()) {
     const stale = serviceCache.get<MainCategoryMeta[]>('main_categories');
@@ -948,6 +1037,11 @@ export async function saveMainCategoryToFirestore(
     serviceCache.invalidate('main_categories');
     serviceCache.invalidate('active_subcategories');
     serviceCache.invalidate('admin_subcategories');
+    invalidatePersistentKeys([
+      PERSISTENT_MAIN_CATS_KEY,
+      PERSISTENT_ACTIVE_SUBS_KEY,
+      PERSISTENT_ADMIN_SUBS_KEY,
+    ]);
 
     return docId;
   } catch (error) {
@@ -1114,6 +1208,14 @@ export async function deleteMainCategoryFromFirestore(
     serviceCache.invalidate('main_categories');
     serviceCache.invalidate('active_subcategories');
     serviceCache.invalidate('admin_subcategories');
+    invalidatePersistentKeys([
+      PERSISTENT_MAIN_CATS_KEY,
+      PERSISTENT_ACTIVE_SUBS_KEY,
+      PERSISTENT_ADMIN_SUBS_KEY,
+    ]);
+    if (options.mode === 'delete_subcategories' && options.deleteRelatedQuestionsConfirmed) {
+      markQuestionsCacheInvalidatedByAdmin();
+    }
   } catch (error) {
     handleFirestoreError(
       error,
@@ -1283,6 +1385,7 @@ export async function saveSubcategoryImageToFirestore(
 
     serviceCache.invalidate('active_subcategories');
     serviceCache.invalidate('admin_subcategories');
+    invalidatePersistentKeys([PERSISTENT_ACTIVE_SUBS_KEY, PERSISTENT_ADMIN_SUBS_KEY]);
   } catch (error) {
     handleFirestoreError(
       error,
@@ -1302,9 +1405,22 @@ export async function fetchContactSettingsFromFirestore(
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'contact_settings');
       return cached;
     }
+    const freshPersistent = readPersistentEntry<ContactSettings>(
+      PERSISTENT_CONTACT_SETTINGS_KEY,
+      SETTINGS_FRESH_MS
+    );
+    if (freshPersistent?.data) {
+      serviceCache.set('contact_settings', freshPersistent.data);
+      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'contact_settings_persistent');
+      return freshPersistent.data;
+    }
   }
   if (isFirestoreQuotaPaused()) {
-    return serviceCache.get<ContactSettings>('contact_settings') || DEFAULT_CONTACT_SETTINGS;
+    return (
+      serviceCache.get<ContactSettings>('contact_settings') ||
+      readPersistentContactSettings() ||
+      DEFAULT_CONTACT_SETTINGS
+    );
   }
 
   try {
@@ -1313,6 +1429,14 @@ export async function fetchContactSettingsFromFirestore(
     const snap = await getDoc(docRef);
     if (!snap.exists()) {
       serviceCache.set('contact_settings', DEFAULT_CONTACT_SETTINGS);
+      try {
+        localStorage.setItem(
+          PERSISTENT_CONTACT_SETTINGS_KEY,
+          JSON.stringify({ timestamp: Date.now(), data: DEFAULT_CONTACT_SETTINGS })
+        );
+      } catch {
+        // ignore
+      }
       return DEFAULT_CONTACT_SETTINGS;
     }
     const data = snap.data();
@@ -1331,11 +1455,23 @@ export async function fetchContactSettingsFromFirestore(
       updatedAt: formatTimestamp(data.updatedAt),
     };
     serviceCache.set('contact_settings', result);
+    try {
+      localStorage.setItem(
+        PERSISTENT_CONTACT_SETTINGS_KEY,
+        JSON.stringify({ timestamp: Date.now(), data: result })
+      );
+    } catch {
+      // ignore
+    }
     return result;
   } catch (error) {
     if (isFirestoreQuotaExceededError(error)) {
       triggerFirestoreQuotaCooldown('questions_bootstrap', error);
-      return DEFAULT_CONTACT_SETTINGS;
+      return (
+        serviceCache.get<ContactSettings>('contact_settings') ||
+        readPersistentContactSettings() ||
+        DEFAULT_CONTACT_SETTINGS
+      );
     }
     handleFirestoreError(
       error,
@@ -1376,6 +1512,7 @@ export async function saveContactSettingsToFirestore(
       await setDoc(docRef, docData);
     }
     serviceCache.invalidate('contact_settings');
+    invalidatePersistentKeys([PERSISTENT_CONTACT_SETTINGS_KEY]);
   } catch (error) {
     handleFirestoreError(
       error,
@@ -1394,6 +1531,15 @@ export async function fetchActiveSubcategories(
     if (cached && Array.isArray(cached) && cached.length > 0) {
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'active_subcategories');
       return cached;
+    }
+    const freshPersistent = readPersistentCatalogSnapshot<SubcategoryItem>(
+      PERSISTENT_ACTIVE_SUBS_KEY,
+      PUBLIC_CATALOG_FRESH_MS
+    );
+    if (freshPersistent && freshPersistent.length > 0) {
+      serviceCache.set('active_subcategories', freshPersistent);
+      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'active_subcategories_persistent');
+      return freshPersistent;
     }
   }
   if (isFirestoreQuotaPaused()) {
@@ -1432,6 +1578,15 @@ export async function fetchAllSubcategoriesForAdmin(
     if (cached && Array.isArray(cached) && cached.length > 0) {
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'admin_subcategories');
       return cached;
+    }
+    const freshPersistent = readPersistentCatalogSnapshot<SubcategoryItem>(
+      PERSISTENT_ADMIN_SUBS_KEY,
+      ADMIN_CATALOG_FRESH_MS
+    );
+    if (freshPersistent && freshPersistent.length > 0) {
+      serviceCache.set('admin_subcategories', freshPersistent);
+      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'admin_subcategories_persistent');
+      return freshPersistent;
     }
   }
   if (isFirestoreQuotaPaused()) {
@@ -1580,6 +1735,10 @@ export async function saveSubcategoryToFirestore(
 
     serviceCache.invalidate('active_subcategories');
     serviceCache.invalidate('admin_subcategories');
+    invalidatePersistentKeys([PERSISTENT_ACTIVE_SUBS_KEY, PERSISTENT_ADMIN_SUBS_KEY]);
+    if (oldSubcategoryName && oldSubcategoryName.trim() !== cleanName) {
+      markQuestionsCacheInvalidatedByAdmin();
+    }
 
     return docId;
   } catch (error) {
@@ -1669,6 +1828,10 @@ export async function deleteSubcategorySafeFromFirestore(
     removeIdsFromPersistentSnapshot(PERSISTENT_ADMIN_SUBS_KEY, removedSet);
     serviceCache.invalidate('active_subcategories');
     serviceCache.invalidate('admin_subcategories');
+    invalidatePersistentKeys([PERSISTENT_ACTIVE_SUBS_KEY, PERSISTENT_ADMIN_SUBS_KEY]);
+    if (options.mode !== 'keep_questions') {
+      markQuestionsCacheInvalidatedByAdmin();
+    }
   } catch (error) {
     handleFirestoreError(
       error,
@@ -1762,9 +1925,20 @@ export async function fetchDeletedBuiltinQuestionIds(
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'deleted_builtin_ids');
       return new Set(cached);
     }
+    const freshPersistent = readPersistentEntry<string[]>(
+      PERSISTENT_DELETED_BUILTIN_KEY,
+      PUBLIC_CATALOG_FRESH_MS
+    );
+    if (freshPersistent && Array.isArray(freshPersistent.data)) {
+      serviceCache.set('deleted_builtin_ids', freshPersistent.data);
+      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'deleted_builtin_ids_persistent');
+      return new Set(freshPersistent.data);
+    }
   }
   if (isFirestoreQuotaPaused()) {
-    const stale = serviceCache.get<string[]>('deleted_builtin_ids');
+    const stale =
+      serviceCache.get<string[]>('deleted_builtin_ids') ||
+      readPersistentEntry<string[]>(PERSISTENT_DELETED_BUILTIN_KEY)?.data;
     return new Set(Array.isArray(stale) ? stale : []);
   }
 
@@ -1775,6 +1949,14 @@ export async function fetchDeletedBuiltinQuestionIds(
     );
     if (!manifestSnap.exists()) {
       serviceCache.set('deleted_builtin_ids', []);
+      try {
+        localStorage.setItem(
+          PERSISTENT_DELETED_BUILTIN_KEY,
+          JSON.stringify({ timestamp: Date.now(), data: [] })
+        );
+      } catch {
+        // ignore
+      }
       return new Set();
     }
     const data = manifestSnap.data();
@@ -1782,10 +1964,20 @@ export async function fetchDeletedBuiltinQuestionIds(
       ? data.deletedIds.map((id: unknown) => String(id).trim()).filter(Boolean)
       : [];
     serviceCache.set('deleted_builtin_ids', ids);
+    try {
+      localStorage.setItem(
+        PERSISTENT_DELETED_BUILTIN_KEY,
+        JSON.stringify({ timestamp: Date.now(), data: ids })
+      );
+    } catch {
+      // ignore
+    }
     return new Set(ids);
   } catch (error) {
     if (isFirestoreQuotaExceededError(error)) {
       triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+      const stale = readPersistentEntry<string[]>(PERSISTENT_DELETED_BUILTIN_KEY)?.data;
+      if (Array.isArray(stale)) return new Set(stale);
     }
     console.warn('Could not read deleted built-in questions manifest:', error);
     return new Set();
@@ -1862,6 +2054,7 @@ async function removeQuestionIdFromDeletedManifestBestEffort(
         updatedAt: serverTimestamp(),
       });
       serviceCache.invalidate('deleted_builtin_ids');
+      invalidatePersistentKeys([PERSISTENT_DELETED_BUILTIN_KEY]);
     }
   } catch {
     // Non-fatal if caller does not manage manifest
@@ -1886,18 +2079,25 @@ export async function fetchQuestionsForSubcategories(
     );
   }
 
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('questions_bootstrap', 'dedup_skip', 1, 'quota_paused_targeted_questions');
+    return [];
+  }
+
   // Otherwise, query Firestore specifically for these subcategory IDs / names in batches of 10
   try {
     const results: TriviaQuestion[] = [];
     const names = Array.from(new Set(subcategories.map((s) => s.name)));
     const chunkSize = 10;
     for (let i = 0; i < names.length; i += chunkSize) {
+      if (isFirestoreQuotaPaused()) break;
       const chunk = names.slice(i, i + chunkSize);
       const q = query(
         collection(db, QUESTIONS_COLLECTION),
         where('category', 'in', chunk)
       );
       const snap = await getDocs(q);
+      trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'questions_targeted_chunk');
       snap.docs.forEach((d) => {
         if (isDeletedBuiltinManifestDoc(d.id, d.data())) return;
         const item = mapDocToQuestion(d.id, d.data());
@@ -1908,6 +2108,9 @@ export async function fetchQuestionsForSubcategories(
     }
     return results;
   } catch (err) {
+    if (isFirestoreQuotaExceededError(err)) {
+      triggerFirestoreQuotaCooldown('questions_bootstrap', err);
+    }
     console.warn('Targeted questions query error:', err);
     return [];
   }
@@ -2328,6 +2531,7 @@ export async function createQuestionInFirestore(
     await removeQuestionIdFromDeletedManifestBestEffort(docId);
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
+    markQuestionsCacheInvalidatedByAdmin();
     return docId;
   } catch (error) {
     handleFirestoreError(
@@ -2397,6 +2601,7 @@ export async function updateQuestionInFirestore(
     }
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
+    markQuestionsCacheInvalidatedByAdmin();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -2447,6 +2652,7 @@ export async function updateQuestionStatusInFirestore(
     }
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
+    markQuestionsCacheInvalidatedByAdmin();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -2492,6 +2698,8 @@ export async function deleteQuestionFromFirestore(
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
     serviceCache.invalidate('deleted_builtin_ids');
+    invalidatePersistentKeys([PERSISTENT_DELETED_BUILTIN_KEY]);
+    markQuestionsCacheInvalidatedByAdmin();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -2524,6 +2732,7 @@ export async function bulkUpdateStatusInFirestore(
     }
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
+    markQuestionsCacheInvalidatedByAdmin();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, QUESTIONS_COLLECTION);
   }
@@ -2592,6 +2801,8 @@ export async function bulkDeleteFromFirestore(
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
     serviceCache.invalidate('deleted_builtin_ids');
+    invalidatePersistentKeys([PERSISTENT_DELETED_BUILTIN_KEY]);
+    markQuestionsCacheInvalidatedByAdmin();
 
     return {
       deletedCount: uniqueIds.length,
@@ -2788,6 +2999,13 @@ export async function seedInitialQuestionsToFirestore(
   serviceCache.invalidate('approved_questions');
   serviceCache.invalidate('admin_questions');
   serviceCache.invalidate('deleted_builtin_ids');
+  invalidatePersistentKeys([
+    PERSISTENT_MAIN_CATS_KEY,
+    PERSISTENT_ACTIVE_SUBS_KEY,
+    PERSISTENT_ADMIN_SUBS_KEY,
+    PERSISTENT_DELETED_BUILTIN_KEY,
+  ]);
+  markQuestionsCacheInvalidatedByAdmin();
 
   return addedCount;
 }

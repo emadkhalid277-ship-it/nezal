@@ -53,10 +53,25 @@ export interface FirestoreQuotaState {
   hitCount: number;
 }
 
+export type QuotaScope = 'online' | 'auxiliary';
+
+const ONLINE_QUOTA_SOURCES = new Set<string>([
+  'online_room',
+  'online_room_stream',
+  'online_room_fetch',
+  'online_presence',
+  'online_api',
+]);
+
+export function resolveQuotaScope(source: FirestoreDiagnosticSource | string): QuotaScope {
+  return ONLINE_QUOTA_SOURCES.has(source) ? 'online' : 'auxiliary';
+}
+
 export const FIRESTORE_QUOTA_EXCEEDED_MESSAGE =
   'تم تجاوز حصة قاعدة البيانات (Firestore Quota Exceeded) مؤقتاً. تم إيقاف المزامنة والطلبات المتكررة تلقائياً لحماية الحصة. يرجى الانتظار قليلاً ثم المحاولة مجدداً.';
 
-const DEFAULT_QUOTA_COOLDOWN_MS = 120_000;
+const ONLINE_QUOTA_COOLDOWN_MS = 60_000;
+const AUX_QUOTA_COOLDOWN_MS = 120_000;
 const MAX_RECENT_EVENTS = 60;
 
 function createEmptyCounters(): FirestoreDiagnosticsCounters {
@@ -72,26 +87,55 @@ function createEmptyCounters(): FirestoreDiagnosticsCounters {
   };
 }
 
+function createEmptyQuotaState(): FirestoreQuotaState {
+  return {
+    paused: false,
+    cooldownUntil: 0,
+    lastSource: null,
+    lastErrorMessage: null,
+    hitCount: 0,
+  };
+}
+
 const totals: FirestoreDiagnosticsCounters = createEmptyCounters();
 const bySource = new Map<string, FirestoreDiagnosticsCounters>();
 const recentEvents: FirestoreDiagnosticsSnapshot['recentEvents'] = [];
 
-let quotaState: FirestoreQuotaState = {
-  paused: false,
-  cooldownUntil: 0,
-  lastSource: null,
-  lastErrorMessage: null,
-  hitCount: 0,
-};
+let onlineQuotaState: FirestoreQuotaState = createEmptyQuotaState();
+let auxQuotaState: FirestoreQuotaState = createEmptyQuotaState();
 
-const quotaListeners = new Set<(state: FirestoreQuotaState) => void>();
+const quotaListeners = new Set<{
+  scope: QuotaScope;
+  listener: (state: FirestoreQuotaState) => void;
+}>();
 let lastSummaryLogAt = 0;
 
-function notifyQuotaListeners(): void {
-  const snapshot = getFirestoreQuotaState();
-  quotaListeners.forEach((listener) => {
+function getRawQuotaStateForScope(scope: QuotaScope): FirestoreQuotaState {
+  if (scope === 'online') {
+    return { ...onlineQuotaState };
+  }
+  if (onlineQuotaState.paused && !auxQuotaState.paused) {
+    return { ...onlineQuotaState };
+  }
+  if (onlineQuotaState.paused && auxQuotaState.paused) {
+    return {
+      paused: true,
+      cooldownUntil: Math.max(onlineQuotaState.cooldownUntil, auxQuotaState.cooldownUntil),
+      lastSource: onlineQuotaState.lastSource || auxQuotaState.lastSource,
+      lastErrorMessage: onlineQuotaState.lastErrorMessage || auxQuotaState.lastErrorMessage,
+      hitCount: onlineQuotaState.hitCount + auxQuotaState.hitCount,
+    };
+  }
+  return { ...auxQuotaState };
+}
+
+function notifyQuotaListeners(changedScopes?: Set<QuotaScope>): void {
+  const onlineSnapshot = getFirestoreQuotaState('online');
+  const auxSnapshot = getFirestoreQuotaState('auxiliary');
+  quotaListeners.forEach(({ scope, listener }) => {
+    if (changedScopes && !changedScopes.has(scope)) return;
     try {
-      listener(snapshot);
+      listener(scope === 'online' ? onlineSnapshot : auxSnapshot);
     } catch {
       // ignore listener errors
     }
@@ -99,13 +143,29 @@ function notifyQuotaListeners(): void {
 }
 
 function maybeRefreshExpiredCooldown(): void {
-  if (quotaState.paused && quotaState.cooldownUntil > 0 && Date.now() >= quotaState.cooldownUntil) {
-    quotaState = {
-      ...quotaState,
+  const now = Date.now();
+  const changed = new Set<QuotaScope>();
+
+  if (onlineQuotaState.paused && onlineQuotaState.cooldownUntil > 0 && now >= onlineQuotaState.cooldownUntil) {
+    onlineQuotaState = {
+      ...onlineQuotaState,
       paused: false,
       cooldownUntil: 0,
     };
-    notifyQuotaListeners();
+    changed.add('online');
+    changed.add('auxiliary');
+  }
+  if (auxQuotaState.paused && auxQuotaState.cooldownUntil > 0 && now >= auxQuotaState.cooldownUntil) {
+    auxQuotaState = {
+      ...auxQuotaState,
+      paused: false,
+      cooldownUntil: 0,
+    };
+    changed.add('auxiliary');
+  }
+
+  if (changed.size > 0) {
+    notifyQuotaListeners(changed);
   }
 }
 
@@ -195,57 +255,93 @@ export function triggerFirestoreQuotaCooldown(
   err?: unknown,
   retryAfterMs?: number
 ): FirestoreQuotaState {
+  const scope = resolveQuotaScope(source);
+  const defaultDuration = scope === 'online' ? ONLINE_QUOTA_COOLDOWN_MS : AUX_QUOTA_COOLDOWN_MS;
   const durationMs =
-    typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) && retryAfterMs > 5_000
+    typeof retryAfterMs === 'number' && Number.isFinite(retryAfterMs) && retryAfterMs > 3_000
       ? Math.min(retryAfterMs, 10 * 60_000)
-      : DEFAULT_QUOTA_COOLDOWN_MS;
+      : defaultDuration;
   const now = Date.now();
-  const nextCooldownUntil = Math.max(quotaState.cooldownUntil, now + durationMs);
-  const msg =
-    err instanceof Error && err.message
+  const rawErrMsg =
+    typeof err === 'string'
+      ? err
+      : err instanceof Error && err.message
       ? err.message
-      : FIRESTORE_QUOTA_EXCEEDED_MESSAGE;
+      : '';
+  const hasArabicFriendlyMsg = Boolean(rawErrMsg && /[\u0600-\u06FF]/.test(rawErrMsg));
+  const friendlyMsg = hasArabicFriendlyMsg ? rawErrMsg : FIRESTORE_QUOTA_EXCEEDED_MESSAGE;
 
-  trackFirestoreOp(source, 'quota_429', 1, msg.slice(0, 160));
+  trackFirestoreOp(source, 'quota_429', 1, (rawErrMsg || friendlyMsg).slice(0, 160));
 
-  quotaState = {
-    paused: true,
-    cooldownUntil: nextCooldownUntil,
-    lastSource: source,
-    lastErrorMessage: FIRESTORE_QUOTA_EXCEEDED_MESSAGE,
-    hitCount: quotaState.hitCount + 1,
-  };
-  notifyQuotaListeners();
-  return getFirestoreQuotaState();
+  const changed = new Set<QuotaScope>(['auxiliary']);
+  if (scope === 'online') {
+    onlineQuotaState = {
+      paused: true,
+      cooldownUntil: Math.max(onlineQuotaState.cooldownUntil, now + durationMs),
+      lastSource: source,
+      lastErrorMessage: friendlyMsg,
+      hitCount: onlineQuotaState.hitCount + 1,
+    };
+    // Also back off background operations when online rooms hit quota limits
+    auxQuotaState = {
+      paused: true,
+      cooldownUntil: Math.max(auxQuotaState.cooldownUntil, now + Math.max(durationMs, AUX_QUOTA_COOLDOWN_MS)),
+      lastSource: source,
+      lastErrorMessage: friendlyMsg,
+      hitCount: auxQuotaState.hitCount + 1,
+    };
+    changed.add('online');
+  } else {
+    auxQuotaState = {
+      paused: true,
+      cooldownUntil: Math.max(auxQuotaState.cooldownUntil, now + durationMs),
+      lastSource: source,
+      lastErrorMessage: friendlyMsg,
+      hitCount: auxQuotaState.hitCount + 1,
+    };
+  }
+
+  notifyQuotaListeners(changed);
+  return getFirestoreQuotaState(scope);
 }
 
-export function isFirestoreQuotaPaused(): boolean {
+export function isFirestoreQuotaPaused(scope: QuotaScope = 'auxiliary'): boolean {
   maybeRefreshExpiredCooldown();
-  return quotaState.paused;
+  if (scope === 'online') {
+    return onlineQuotaState.paused;
+  }
+  return onlineQuotaState.paused || auxQuotaState.paused;
 }
 
-export function getFirestoreQuotaState(): FirestoreQuotaState {
+export function getFirestoreQuotaState(scope: QuotaScope = 'online'): FirestoreQuotaState {
   maybeRefreshExpiredCooldown();
-  return { ...quotaState };
+  return getRawQuotaStateForScope(scope);
 }
 
 export function resetFirestoreQuotaCooldown(): FirestoreQuotaState {
-  quotaState = {
-    ...quotaState,
+  onlineQuotaState = {
+    ...onlineQuotaState,
     paused: false,
     cooldownUntil: 0,
   };
-  notifyQuotaListeners();
-  return getFirestoreQuotaState();
+  auxQuotaState = {
+    ...auxQuotaState,
+    paused: false,
+    cooldownUntil: 0,
+  };
+  notifyQuotaListeners(new Set<QuotaScope>(['online', 'auxiliary']));
+  return getFirestoreQuotaState('online');
 }
 
 export function subscribeFirestoreQuotaState(
-  listener: (state: FirestoreQuotaState) => void
+  listener: (state: FirestoreQuotaState) => void,
+  scope: QuotaScope = 'auxiliary'
 ): () => void {
-  quotaListeners.add(listener);
-  listener(getFirestoreQuotaState());
+  const entry = { scope, listener };
+  quotaListeners.add(entry);
+  listener(getFirestoreQuotaState(scope));
   return () => {
-    quotaListeners.delete(listener);
+    quotaListeners.delete(entry);
   };
 }
 
@@ -258,7 +354,7 @@ export function getFirestoreDiagnosticsSnapshot(): FirestoreDiagnosticsSnapshot 
     totals: { ...totals },
     bySource: sourceObj,
     recentEvents: [...recentEvents],
-    quotaState: getFirestoreQuotaState(),
+    quotaState: getFirestoreQuotaState('online'),
   };
 }
 
@@ -269,14 +365,9 @@ export function resetFirestoreDiagnosticsForTest(): void {
   bySource.clear();
   recentEvents.length = 0;
   lastSummaryLogAt = 0;
-  quotaState = {
-    paused: false,
-    cooldownUntil: 0,
-    lastSource: null,
-    lastErrorMessage: null,
-    hitCount: 0,
-  };
-  notifyQuotaListeners();
+  onlineQuotaState = createEmptyQuotaState();
+  auxQuotaState = createEmptyQuotaState();
+  notifyQuotaListeners(new Set<QuotaScope>(['online', 'auxiliary']));
 }
 
 if (typeof window !== 'undefined') {

@@ -41,6 +41,7 @@ interface NotificationsCenterProps {
   user: User | null;
   onNavigate: (page: PageView) => void;
   onJoinRoomFromInvite: (roomCode: string, role: 'player' | 'spectator') => void;
+  disableCloudSync?: boolean;
 }
 
 function formatRelativeArabicTime(ts: number): string {
@@ -58,6 +59,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
   user,
   onNavigate,
   onJoinRoomFromInvite,
+  disableCloudSync = false,
 }) => {
   const [isOpen, setIsOpen] = useState(false);
   const [notifications, setNotifications] = useState<UserNotification[]>([]);
@@ -70,7 +72,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
 
   useEffect(() => {
     setResolvedNotifIds(new Set());
-    if (!user?.uid) {
+    if (!user?.uid || disableCloudSync) {
       setNotifications([]);
       setIncomingRequests([]);
       setIncomingInvites([]);
@@ -78,6 +80,21 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
     }
 
     const unsubNotifs = subscribeToNotifications(user.uid, setNotifications);
+    return () => {
+      unsubNotifs();
+    };
+  }, [user?.uid, disableCloudSync]);
+
+  // Attach incoming friend-request & invite streams only while the dropdown is actually open
+  useEffect(() => {
+    if (!user?.uid || disableCloudSync || !isOpen) {
+      if (!user?.uid || disableCloudSync) {
+        setIncomingRequests([]);
+        setIncomingInvites([]);
+      }
+      return;
+    }
+
     const unsubReqs = subscribeToFriendRequests(
       user.uid,
       ({ incoming }) => {
@@ -94,11 +111,10 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
     );
 
     return () => {
-      unsubNotifs();
       unsubReqs();
       unsubInvs();
     };
-  }, [user?.uid]);
+  }, [user?.uid, disableCloudSync, isOpen]);
 
   useEffect(() => {
     if (!isOpen) return;
