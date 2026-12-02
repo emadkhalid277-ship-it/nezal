@@ -16770,10 +16770,21 @@ async function firestoreCreateDoc(collectionPath, docId, data, idToken) {
     updateTime: docJson.updateTime
   };
 }
-async function firestorePatchDocWithUpdateTime(collectionPath, docId, data, updateTime, idToken) {
+async function firestorePatchDocWithUpdateTime(collectionPath, docId, data, updateTime, idToken, updateMaskPaths) {
   throwIfServerQuotaCoolingDown(collectionPath, "patch");
   const baseUrl = buildDocumentUrl(collectionPath, docId);
-  const url = `${baseUrl}?currentDocument.updateTime=${encodeURIComponent(updateTime)}`;
+  const maskParams = Array.isArray(updateMaskPaths) && updateMaskPaths.length > 0 ? updateMaskPaths.map((fieldPath) => `&updateMask.fieldPaths=${encodeURIComponent(fieldPath)}`).join("") : "";
+  const url = `${baseUrl}?currentDocument.updateTime=${encodeURIComponent(updateTime)}${maskParams}`;
+  let payloadObj = data;
+  if (Array.isArray(updateMaskPaths) && updateMaskPaths.length > 0) {
+    const masked = {};
+    for (const fieldPath of updateMaskPaths) {
+      if (Object.prototype.hasOwnProperty.call(data, fieldPath) && data[fieldPath] !== void 0) {
+        masked[fieldPath] = data[fieldPath];
+      }
+    }
+    payloadObj = masked;
+  }
   recordCollectionOp(collectionPath, "writes");
   const res = await fetch(url, {
     method: "PATCH",
@@ -16782,7 +16793,7 @@ async function firestorePatchDocWithUpdateTime(collectionPath, docId, data, upda
       "Content-Type": "application/json"
     },
     body: JSON.stringify({
-      fields: objectToDocFields(data)
+      fields: objectToDocFields(payloadObj)
     })
   });
   if (!res.ok) {
@@ -16794,6 +16805,28 @@ async function firestorePatchDocWithUpdateTime(collectionPath, docId, data, upda
     data: docFieldsToObject(docJson.fields),
     updateTime: docJson.updateTime
   };
+}
+function computeChangedTopLevelKeys(prevObj, nextObj) {
+  const hasDeletedKeys = Object.keys(prevObj).some(
+    (k) => prevObj[k] !== void 0 && (!Object.prototype.hasOwnProperty.call(nextObj, k) || nextObj[k] === void 0)
+  );
+  if (hasDeletedKeys) {
+    return { changedKeys: [], hasDeletedKeys: true };
+  }
+  const changedKeys = [];
+  for (const [key, nextVal] of Object.entries(nextObj)) {
+    if (nextVal === void 0) continue;
+    const prevVal = prevObj[key];
+    if (prevVal === nextVal) continue;
+    if (prevVal === void 0 || typeof prevVal !== typeof nextVal || prevVal === null || nextVal === null || typeof nextVal !== "object") {
+      changedKeys.push(key);
+      continue;
+    }
+    if (JSON.stringify(prevVal) !== JSON.stringify(nextVal)) {
+      changedKeys.push(key);
+    }
+  }
+  return { changedKeys, hasDeletedKeys: false };
 }
 async function runRoomCasTransaction(params) {
   const cleanCode = params.roomCode.trim().toUpperCase();
@@ -16812,13 +16845,18 @@ async function runRoomCasTransaction(params) {
     if (updated === null) {
       return { data: fetched.data, changed: false };
     }
+    const { changedKeys, hasDeletedKeys } = computeChangedTopLevelKeys(fetched.data, updated);
+    if (!hasDeletedKeys && changedKeys.length === 0) {
+      return { data: fetched.data, changed: false };
+    }
     try {
       const committed = await firestorePatchDocWithUpdateTime(
         "gameRooms",
         docId,
         updated,
         fetched.updateTime,
-        params.idToken
+        params.idToken,
+        hasDeletedKeys ? void 0 : changedKeys
       );
       return { data: committed.data, changed: true };
     } catch (err) {
@@ -19056,7 +19094,7 @@ function generateRoomCode() {
   return code;
 }
 function makeEventId(prefix) {
-  return `${prefix}_${Date.now()}_${crypto2.randomBytes(3).toString("hex")}`;
+  return `${prefix}_${Date.now().toString(36)}_${crypto2.randomBytes(2).toString("hex")}`;
 }
 function nextMonotonicTimestamp(room) {
   const now = Date.now();
@@ -19069,16 +19107,47 @@ function clampActionMessage(raw, maxLen = 450) {
   if (clean.length <= maxLen) return clean;
   return `${clean.slice(0, Math.max(0, maxLen - 1)).trimEnd()}\u2026`;
 }
-function appendEventLog(currentLog, entry) {
-  const safeEntry = {
-    ...entry,
+function compactEventForLog(entry) {
+  const compact = {
+    id: entry.id,
+    type: entry.type,
+    timestamp: entry.timestamp,
     message: clampActionMessage(entry.message, 450)
   };
-  const list = Array.isArray(currentLog) ? [...currentLog, safeEntry] : [safeEntry];
+  if (entry.type === "answer_submitted" && typeof entry.isCorrect === "boolean") {
+    compact.isCorrect = entry.isCorrect;
+  }
+  if ((entry.type === "answer_submitted" || entry.type === "question_timeout") && entry.questionText) {
+    if (entry.subcategoryName) compact.subcategoryName = entry.subcategoryName;
+    if (typeof entry.points === "number") compact.points = entry.points;
+    compact.questionText = entry.questionText;
+  }
+  return compact;
+}
+function appendEventLog(currentLog, entry) {
+  const safeEntry = compactEventForLog(entry);
+  const existing = Array.isArray(currentLog) ? currentLog.map(compactEventForLog) : [];
+  const list = [...existing, safeEntry];
   if (list.length > MAX_EVENT_LOG_ITEMS) {
     return list.slice(list.length - MAX_EVENT_LOG_ITEMS);
   }
   return list;
+}
+function resolveTurnInEventLog(currentLog, resolvedEntry) {
+  const existing = Array.isArray(currentLog) ? currentLog.map(compactEventForLog) : [];
+  let pendingIdx = -1;
+  for (let i = existing.length - 1; i >= 0; i--) {
+    const t = existing[i].type;
+    if (t === "question_selected") {
+      pendingIdx = i;
+      break;
+    }
+    if (t === "answer_submitted" || t === "question_timeout" || t === "match_started" || t === "match_restarted") {
+      break;
+    }
+  }
+  const filtered = pendingIdx >= 0 ? [...existing.slice(0, pendingIdx), ...existing.slice(pendingIdx + 1)] : existing;
+  return appendEventLog(filtered, resolvedEntry);
 }
 function resolveActorRole(room, uid) {
   const hostUid = room.hostUid || room.hostId;
@@ -19352,14 +19421,13 @@ async function handleCreateOnlineRoom(req, res) {
         roundUsedQuestionIds: [],
         activeQuestion: null,
         lastResolvedTurn: null,
-        eventLog: [initialEvent],
+        eventLog: appendEventLog([], initialEvent),
         winnerTeamId: null,
         winnerTeamName: null,
         winnerScore: 0,
         lastActionMessage: initialEvent.message,
         lastActionAt: now,
         hostLastSeen: now,
-        playerRequests: {},
         createdAt: now,
         updatedAt: now
       };
@@ -20097,12 +20165,11 @@ async function handleSelectQuestion(req, res) {
             difficulty: authQ.difficulty,
             questionText: authQ.questionText,
             correctAnswer: "",
-            explanation: "",
-            mediaType: authQ.mediaType,
-            imageUrl: authQ.imageUrl || "",
-            imageDescription: authQ.imageDescription || "",
-            audioUrl: authQ.audioUrl || "",
-            audioMaxPlays: authQ.audioMaxPlays ?? null,
+            ...authQ.mediaType ? { mediaType: authQ.mediaType } : {},
+            ...authQ.imageUrl ? { imageUrl: authQ.imageUrl } : {},
+            ...authQ.imageDescription ? { imageDescription: authQ.imageDescription } : {},
+            ...authQ.audioUrl ? { audioUrl: authQ.audioUrl } : {},
+            ...authQ.audioMaxPlays != null ? { audioMaxPlays: authQ.audioMaxPlays } : {},
             isAnswerRevealed: false,
             openedAt: now,
             openedByHostId: user.uid,
@@ -20110,13 +20177,7 @@ async function handleSelectQuestion(req, res) {
             openedByUid: user.uid,
             openedByName: actorName,
             submissionStatus: "awaiting_answer",
-            submittedByRole: null,
-            submittedByUid: null,
-            submittedByName: null,
-            submittedAnswer: null,
-            isCorrect: null,
-            earnedPoints: 0,
-            resolvedAt: null
+            earnedPoints: 0
           };
           secretAnswerCache.set(`${code}__${tileKey}__${now}`, {
             questionId: authQ.id,
@@ -20269,7 +20330,7 @@ async function handleSubmitAnswer(req, res) {
             ...secret.explanation ? { explanation: secret.explanation } : {},
             ...aq.openedByName ? { openedByName: aq.openedByName } : {}
           };
-          let nextLog = appendEventLog(room.eventLog, answerEvent);
+          let nextLog = resolveTurnInEventLog(room.eventLog, answerEvent);
           if (outcomeData.finishEvent) {
             nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
           }
@@ -20397,7 +20458,7 @@ async function handleTimeoutOrSkipQuestion(req, res) {
             ...secret.explanation ? { explanation: secret.explanation } : {},
             ...aq.openedByName ? { openedByName: aq.openedByName } : {}
           };
-          let nextLog = appendEventLog(room.eventLog, timeoutEvent);
+          let nextLog = resolveTurnInEventLog(room.eventLog, timeoutEvent);
           if (outcomeData.finishEvent) {
             nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
           }
@@ -20595,7 +20656,7 @@ async function handleWalaKalimaCommit(req, res) {
             nextTurnName,
             message: msg
           };
-          let nextLog = appendEventLog(room.eventLog, wkEvent);
+          let nextLog = resolveTurnInEventLog(room.eventLog, wkEvent);
           if (outcomeData.finishEvent) {
             nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
           }
@@ -20730,7 +20791,7 @@ async function handleRestartOnlineMatch(req, res) {
             winnerTeamId: null,
             winnerTeamName: null,
             winnerScore: 0,
-            eventLog: appendEventLog(room.eventLog, {
+            eventLog: appendEventLog([], {
               id: makeEventId("evt_restart"),
               type: "match_restarted",
               timestamp: now,
@@ -20853,6 +20914,7 @@ async function handleClaimHostRole(req, res) {
 }
 export {
   clearOnlineDuelCachesForTest,
+  compactEventForLog,
   handleClaimHostRole,
   handleConfirmCategories,
   handleCreateOnlineRoom,

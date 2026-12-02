@@ -379,16 +379,8 @@ export async function fetchOnlineRoom(
   const cleanCode = code.trim().toUpperCase();
   try {
     trackFirestoreOp('online_room_fetch', 'read', 1, `room_${cleanCode}`);
-    let snap = await getDoc(getRoomDoc(cleanCode));
+    const snap = await getDoc(getRoomDoc(cleanCode));
     if (!snap.exists()) {
-      trackFirestoreOp('online_room_fetch', 'read', 1, cleanCode);
-      snap = await getDoc(doc(db, ROOMS_COLLECTION, cleanCode));
-    }
-    if (!snap.exists()) {
-      const legacySnap = await getDoc(doc(db, 'gameSessions', `${ROOM_DOC_PREFIX}${cleanCode}`)).catch(() => null);
-      if (legacySnap && legacySnap.exists()) {
-        return legacySnap.data() as OnlineGameRoom;
-      }
       return null;
     }
     return snap.data() as OnlineGameRoom;

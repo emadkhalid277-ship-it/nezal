@@ -218,19 +218,20 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
     window.addEventListener('online', handleResumeOrOnline);
     document.addEventListener('visibilitychange', handleResumeOrOnline);
 
-    // Lightweight safety reconcile + faster recovery if SSE temporarily drops
-    const safetyInterval = window.setInterval(
-      () => {
-        void syncWithServer();
-      },
-      connectionWarning ? 1500 : 4500
-    );
+    // Lightweight fallback poll ONLY while SSE is reconnecting (zero redundant HTTP polls when SSE is healthy)
+    const safetyInterval = connectionWarning
+      ? window.setInterval(() => {
+          void syncWithServer();
+        }, 1500)
+      : null;
 
     return () => {
       unsubscribeStream();
       window.removeEventListener('online', handleResumeOrOnline);
       document.removeEventListener('visibilitychange', handleResumeOrOnline);
-      window.clearInterval(safetyInterval);
+      if (safetyInterval !== null) {
+        window.clearInterval(safetyInterval);
+      }
     };
   }, [
     sessionState?.status,

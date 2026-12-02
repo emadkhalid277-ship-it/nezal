@@ -58,6 +58,11 @@ export type RoomEventType =
   | 'match_finished'
   | 'match_restarted';
 
+/**
+ * Event entry used both for compact `eventLog` display history (`id`, `type`,
+ * `timestamp`, `message`, plus `isCorrect` / `questionText` / `subcategoryName` /
+ * `points` on resolved turns) and full `lastResolvedTurn` modal/summary snapshots.
+ */
 export interface RoomEventEntry {
   id: string;
   type: RoomEventType;

@@ -446,21 +446,55 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     subscribedRoomCodeRef.current = null;
   }, []);
 
-  const applyRoomMutationSuccess = useCallback((updatedRoom: OnlineGameRoom) => {
-    lastRoomMutationAtRef.current = Date.now();
-    setCurrentRoom((prev) => {
+  const reconcileIncomingRoomState = useCallback(
+    (prev: OnlineGameRoom | null, updatedRoom: OnlineGameRoom): OnlineGameRoom => {
       if (
         prev &&
         prev.code === updatedRoom.code &&
         typeof prev.updatedAt === 'number' &&
         typeof updatedRoom.updatedAt === 'number' &&
-        updatedRoom.updatedAt < prev.updatedAt
+        prev.updatedAt > 0 &&
+        updatedRoom.updatedAt <= prev.updatedAt
       ) {
         return prev;
       }
+
+      if (
+        prev &&
+        prev.code === updatedRoom.code &&
+        Array.isArray(prev.eventLog) &&
+        Array.isArray(updatedRoom.eventLog) &&
+        prev.eventLog.length === updatedRoom.eventLog.length
+      ) {
+        const len = prev.eventLog.length;
+        if (len === 0) {
+          return { ...updatedRoom, eventLog: prev.eventLog };
+        }
+        const prevFirst = prev.eventLog[0];
+        const nextFirst = updatedRoom.eventLog[0];
+        const prevLast = prev.eventLog[len - 1];
+        const nextLast = updatedRoom.eventLog[len - 1];
+        if (
+          prevFirst?.id === nextFirst?.id &&
+          prevLast?.id === nextLast?.id &&
+          prevLast?.timestamp === nextLast?.timestamp
+        ) {
+          return { ...updatedRoom, eventLog: prev.eventLog };
+        }
+      }
+
       return updatedRoom;
-    });
-  }, []);
+    },
+    []
+  );
+
+  const applyRoomMutationSuccess = useCallback(
+    (updatedRoom: OnlineGameRoom) => {
+      lastRoomMutationAtRef.current = Date.now();
+      setCurrentRoom((prev) => reconcileIncomingRoomState(prev, updatedRoom));
+    },
+    [reconcileIncomingRoomState]
+  );
 
   const handleRoomActionError = useCallback((err: any, fallback: string) => {
     if (isFirestoreQuotaExceededError(err)) {
@@ -502,18 +536,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           setCurrentRoom(null);
           return;
         }
-        setCurrentRoom((prev) => {
-          if (
-            prev &&
-            prev.code === updatedRoom.code &&
-            typeof prev.updatedAt === 'number' &&
-            typeof updatedRoom.updatedAt === 'number' &&
-            updatedRoom.updatedAt < prev.updatedAt
-          ) {
-            return prev;
-          }
-          return updatedRoom;
-        });
+        setCurrentRoom((prev) => reconcileIncomingRoomState(prev, updatedRoom));
       },
       (err) => {
         console.error('Room subscription error:', err);
@@ -526,7 +549,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       }
     );
     unsubscribeRef.current = unsub;
-  }, [disconnectRoomStream]);
+  }, [disconnectRoomStream, reconcileIncomingRoomState]);
 
   const handleManualQuotaRetry = useCallback(async () => {
     const now = Date.now();
@@ -977,6 +1000,22 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     };
 
     const prev = prevRoomSyncRef.current;
+
+    if (
+      prev &&
+      prev.code === currentSnapshot.code &&
+      prev.status === currentSnapshot.status &&
+      prev.openedAt === currentSnapshot.openedAt &&
+      prev.submissionStatus === currentSnapshot.submissionStatus &&
+      prev.lastResolvedTurnId === currentSnapshot.lastResolvedTurnId &&
+      prev.lastActionAt === currentSnapshot.lastActionAt &&
+      prev.totalScore === currentSnapshot.totalScore &&
+      prev.teamScores[0] === teamScores[0] &&
+      prev.teamScores[1] === teamScores[1]
+    ) {
+      return;
+    }
+
     prevRoomSyncRef.current = currentSnapshot;
 
     // On initial mount / browser refresh / room attach: mark any pre-existing resolved turn as seen
@@ -3364,9 +3403,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               <p className="text-xs text-[#52574E]">ستظهر جميع الاختيارات والإجابات والنتائج هنا مباشرة.</p>
             ) : (
               <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
-                {recentEvents.map((ev) => (
+                {recentEvents.map((ev, idx) => (
                   <div
-                    key={ev.id}
+                    key={ev.id || `${ev.type}_${ev.timestamp}_${idx}`}
                     className={`p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
                       ev.type === 'answer_submitted'
                         ? ev.isCorrect
@@ -3379,7 +3418,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       <div className="font-bold text-[#1B1F1C]">{ev.message}</div>
                       {ev.questionText && (
                         <div className="text-[11px] text-[#52574E]">
-                          السؤال ({ev.subcategoryName} • {ev.points} نقطة): {ev.questionText}
+                          السؤال ({ev.subcategoryName || 'سؤال'}
+                          {typeof ev.points === 'number' ? ` • ${ev.points} نقطة` : ''}): {ev.questionText}
                         </div>
                       )}
                     </div>
@@ -3974,8 +4014,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 <span>ملخص أحداث المباراة ({recentEvents.length})</span>
               </div>
               <div className="max-h-44 overflow-y-auto space-y-1.5">
-                {recentEvents.slice(0, 12).map((ev) => (
-                  <div key={ev.id} className="p-2.5 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-[11px] text-[#1B1F1C]">
+                {recentEvents.slice(0, 12).map((ev, idx) => (
+                  <div key={ev.id || `${ev.type}_${ev.timestamp}_${idx}`} className="p-2.5 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-[11px] text-[#1B1F1C]">
                     {ev.message}
                   </div>
                 ))}

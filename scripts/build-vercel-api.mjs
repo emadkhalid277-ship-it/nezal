@@ -19,6 +19,11 @@ async function buildVercelApiBundles() {
       outfile: path.join(ROOT_DIR, 'api', 'cloudinary', '_cloudinarySignCore.bundle.mjs'),
       label: 'api/cloudinary/_cloudinarySignCore.bundle.mjs',
     },
+    {
+      entry: path.join(ROOT_DIR, 'server', 'publicCatalogService.ts'),
+      outfile: path.join(ROOT_DIR, 'api', 'public-catalog', '_publicCatalogService.bundle.mjs'),
+      label: 'api/public-catalog/_publicCatalogService.bundle.mjs',
+    },
   ];
 
   for (const target of bundles) {

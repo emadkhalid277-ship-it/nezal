@@ -236,6 +236,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     }
     return timerDuration;
   });
+  const timeLeftRef = useRef<number>(timeLeft);
+  timeLeftRef.current = timeLeft;
 
   const [timerPaused, setTimerPaused] = useState<boolean>(() => {
     try {
@@ -367,12 +369,11 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     }
   }, [pinnedTileQuestions]);
 
-  // Persist active question modal state so refreshing mid-question restores cleanly
+  // Persist active question modal state locally every second so refreshing mid-question restores cleanly
   useEffect(() => {
     try {
       if (!activeSelection) {
         localStorage.removeItem(ACTIVE_MODAL_STORAGE_KEY);
-        onActiveQuestionChangeRef.current?.(null);
       } else {
         localStorage.setItem(
           ACTIVE_MODAL_STORAGE_KEY,
@@ -384,26 +385,6 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
             audioPlaysUsed,
           })
         );
-        onActiveQuestionChangeRef.current?.({
-          tileKey: activeSelection.tileKey,
-          subcategoryId: activeSelection.subcategoryId,
-          subcategoryName: activeSelection.subcategoryName,
-          mainCategoryName: activeSelection.mainCategoryName,
-          points: activeSelection.points,
-          questionId: activeSelection.question.id,
-          questionText: activeSelection.question.questionText,
-          correctAnswer: activeSelection.question.correctAnswer,
-          mediaType: inferQuestionMediaType(activeSelection.question),
-          imageUrl: activeSelection.question.imageUrl,
-          imageDescription: activeSelection.question.imageDescription,
-          audioUrl: activeSelection.question.audioUrl,
-          audioMaxPlays: activeSelection.question.audioMaxPlays ?? null,
-          audioPlaysUsed,
-          explanation: activeSelection.question.explanation,
-          answerRevealed,
-          timeLeft,
-          timerPaused,
-        });
       }
     } catch {
       // ignore
@@ -412,6 +393,39 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     activeSelection,
     answerRevealed,
     timeLeft,
+    timerPaused,
+    audioPlaysUsed,
+  ]);
+
+  // Notify parent App only on discrete question modal state transitions (not every 1s countdown tick)
+  useEffect(() => {
+    if (!activeSelection) {
+      onActiveQuestionChangeRef.current?.(null);
+      return;
+    }
+    onActiveQuestionChangeRef.current?.({
+      tileKey: activeSelection.tileKey,
+      subcategoryId: activeSelection.subcategoryId,
+      subcategoryName: activeSelection.subcategoryName,
+      mainCategoryName: activeSelection.mainCategoryName,
+      points: activeSelection.points,
+      questionId: activeSelection.question.id,
+      questionText: activeSelection.question.questionText,
+      correctAnswer: activeSelection.question.correctAnswer,
+      mediaType: inferQuestionMediaType(activeSelection.question),
+      imageUrl: activeSelection.question.imageUrl,
+      imageDescription: activeSelection.question.imageDescription,
+      audioUrl: activeSelection.question.audioUrl,
+      audioMaxPlays: activeSelection.question.audioMaxPlays ?? null,
+      audioPlaysUsed,
+      explanation: activeSelection.question.explanation,
+      answerRevealed,
+      timeLeft: timeLeftRef.current,
+      timerPaused,
+    });
+  }, [
+    activeSelection,
+    answerRevealed,
     timerPaused,
     audioPlaysUsed,
   ]);

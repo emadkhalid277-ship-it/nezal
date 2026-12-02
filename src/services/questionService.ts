@@ -76,6 +76,7 @@ import {
   trackFirestoreOp,
   triggerFirestoreQuotaCooldown,
 } from '../utils/firestoreDiagnostics';
+import { invalidateSharedPublicCatalogBestEffort } from '../utils/publicCatalogInvalidation';
 
 export {
   ALLOWED_QUESTION_AUDIO_TYPES,
@@ -150,9 +151,49 @@ interface CacheEntry<T> {
 }
 
 const CACHE_TTL_MS = 8 * 60 * 1000; // 8 minutes in-memory / session TTL
-const PUBLIC_CATALOG_FRESH_MS = 6 * 60 * 60 * 1000; // 6 hours for public catalog snapshots
+const PUBLIC_CATALOG_FRESH_MS = 6 * 60 * 60 * 1000; // 6 hours base fresh window for public catalog snapshots
+const PUBLIC_CATALOG_STALE_MS = 24 * 60 * 60 * 1000; // 24 hours stale-while-revalidate window
 const ADMIN_CATALOG_FRESH_MS = 30 * 60 * 1000; // 30 minutes for admin catalog snapshots
-const SETTINGS_FRESH_MS = 6 * 60 * 60 * 1000; // 6 hours for contact settings
+const SETTINGS_FRESH_MS = 6 * 60 * 60 * 1000; // 6 hours for settings
+
+const CLIENT_JITTER_KEY = 'nizal_catalog_jitter_ms_v1';
+let memoryClientJitterMs: number | null = null;
+
+function getClientCatalogJitterMs(): number {
+  if (memoryClientJitterMs !== null) return memoryClientJitterMs;
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const existing = Number(localStorage.getItem(CLIENT_JITTER_KEY));
+      if (Number.isFinite(existing) && existing >= 0 && existing <= 30 * 60 * 1000) {
+        memoryClientJitterMs = existing;
+        return existing;
+      }
+      const generated = Math.floor(Math.random() * 30 * 60 * 1000);
+      localStorage.setItem(CLIENT_JITTER_KEY, String(generated));
+      memoryClientJitterMs = generated;
+      return generated;
+    }
+  } catch {
+    // ignore storage issues
+  }
+  memoryClientJitterMs = 0;
+  return 0;
+}
+
+const inFlightCatalogRequests = new Map<string, Promise<unknown>>();
+
+function coalesceCatalogRequest<T>(key: string, loader: () => Promise<T>): Promise<T> {
+  const existing = inFlightCatalogRequests.get(key) as Promise<T> | undefined;
+  if (existing) {
+    trackFirestoreOp('questions_bootstrap', 'dedup_skip', 1, `inflight_${key}`);
+    return existing;
+  }
+  const run = loader().finally(() => {
+    inFlightCatalogRequests.delete(key);
+  });
+  inFlightCatalogRequests.set(key, run);
+  return run;
+}
 
 const SESSION_SKIP_KEYS = new Set(['approved_questions', 'admin_questions']);
 
@@ -258,6 +299,66 @@ export function isQuestionsCacheInvalidatedSince(syncedAt: number): boolean {
   }
 }
 
+function readPersistentEntryWithSwr<T>(
+  key: string,
+  freshWindowMs: number,
+  staleWindowMs: number
+): { data: T; timestamp: number; isFresh: boolean; isStaleValid: boolean } | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { timestamp?: number; data?: T };
+    if (!parsed || typeof parsed !== 'object' || !('data' in parsed) || parsed.data === undefined) {
+      return null;
+    }
+    const ts = Number(parsed.timestamp || 0);
+    if (!Number.isFinite(ts) || ts <= 0) return null;
+    if (isQuestionsCacheInvalidatedSince(ts)) {
+      return null;
+    }
+    const age = Date.now() - ts;
+    return {
+      data: parsed.data as T,
+      timestamp: ts,
+      isFresh: age < freshWindowMs,
+      isStaleValid: age >= freshWindowMs && age < staleWindowMs,
+    };
+  } catch {
+    return null;
+  }
+}
+
+function readPersistentCatalogSnapshotWithSwr<T>(
+  key: string,
+  freshWindowMs: number,
+  staleWindowMs: number
+): { data: T[]; timestamp: number; isFresh: boolean; isStaleValid: boolean } | null {
+  try {
+    if (typeof localStorage === 'undefined') return null;
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { timestamp?: number; data?: T[] } | T[];
+    if (Array.isArray(parsed) || !parsed || !Array.isArray(parsed.data) || parsed.data.length === 0) {
+      return null;
+    }
+    const ts = Number(parsed.timestamp || 0);
+    if (!Number.isFinite(ts) || ts <= 0) return null;
+    if (isQuestionsCacheInvalidatedSince(ts)) {
+      return null;
+    }
+    const age = Date.now() - ts;
+    return {
+      data: parsed.data,
+      timestamp: ts,
+      isFresh: age < freshWindowMs,
+      isStaleValid: age >= freshWindowMs && age < staleWindowMs,
+    };
+  } catch {
+    return null;
+  }
+}
+
 function readPersistentEntry<T>(
   key: string,
   maxAgeMs?: number
@@ -271,7 +372,7 @@ function readPersistentEntry<T>(
       return null;
     }
     const ts = Number(parsed.timestamp || 0);
-    if (maxAgeMs !== undefined && (!Number.isFinite(ts) || Date.now() - ts >= maxAgeMs)) {
+    if (maxAgeMs !== undefined && (!Number.isFinite(ts) || Date.now() - ts >= maxAgeMs || isQuestionsCacheInvalidatedSince(ts))) {
       return null;
     }
     return { data: parsed.data as T, timestamp: ts };
@@ -302,7 +403,7 @@ function readPersistentCatalogSnapshot<T>(key: string, maxAgeMs?: number): T[] |
     if (parsed && Array.isArray(parsed.data) && parsed.data.length > 0) {
       if (maxAgeMs !== undefined) {
         const ts = Number(parsed.timestamp || 0);
-        if (!Number.isFinite(ts) || Date.now() - ts >= maxAgeMs) {
+        if (!Number.isFinite(ts) || Date.now() - ts >= maxAgeMs || isQuestionsCacheInvalidatedSince(ts)) {
           return null;
         }
       }
@@ -361,6 +462,107 @@ export function readPersistentAdminSubcategories(): SubcategoryItem[] | null {
 
 export function readPersistentContactSettings(): ContactSettings | null {
   return readPersistentEntry<ContactSettings>(PERSISTENT_CONTACT_SETTINGS_KEY)?.data || null;
+}
+
+export function hydrateMainCategoriesCache(items: MainCategoryMeta[]): MainCategoryMeta[] {
+  serviceCache.set('main_categories', items);
+  writePersistentCatalogSnapshot(PERSISTENT_MAIN_CATS_KEY, items);
+  return items;
+}
+
+export function hydrateActiveSubcategoriesCache(items: SubcategoryItem[]): SubcategoryItem[] {
+  serviceCache.set('active_subcategories', items);
+  writePersistentCatalogSnapshot(PERSISTENT_ACTIVE_SUBS_KEY, items);
+  return items;
+}
+
+export function hydrateContactSettingsCache(settings: ContactSettings): ContactSettings {
+  serviceCache.set('contact_settings', settings);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(
+        PERSISTENT_CONTACT_SETTINGS_KEY,
+        JSON.stringify({ timestamp: Date.now(), data: settings })
+      );
+    }
+  } catch {
+    // ignore
+  }
+  return settings;
+}
+
+export function hydrateDeletedBuiltinIdsCache(ids: string[]): string[] {
+  serviceCache.set('deleted_builtin_ids', ids);
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(
+        PERSISTENT_DELETED_BUILTIN_KEY,
+        JSON.stringify({ timestamp: Date.now(), data: ids })
+      );
+    }
+  } catch {
+    // ignore
+  }
+  return ids;
+}
+
+export function hydrateApprovedQuestionsCache(items: TriviaQuestion[]): TriviaQuestion[] {
+  serviceCache.set('approved_questions', items);
+  return items;
+}
+
+export function readPublicLiteClientCacheState(): {
+  fresh: boolean;
+  staleValid: boolean;
+  mainCategories: MainCategoryMeta[] | null;
+  subcategories: SubcategoryItem[] | null;
+  contactSettings: ContactSettings | null;
+  deletedBuiltinIds: string[] | null;
+} {
+  const jitter = getClientCatalogJitterMs();
+  const freshMs = PUBLIC_CATALOG_FRESH_MS + jitter;
+  const mains = readPersistentCatalogSnapshotWithSwr<MainCategoryMeta>(
+    PERSISTENT_MAIN_CATS_KEY,
+    freshMs,
+    PUBLIC_CATALOG_STALE_MS
+  );
+  const subs = readPersistentCatalogSnapshotWithSwr<SubcategoryItem>(
+    PERSISTENT_ACTIVE_SUBS_KEY,
+    freshMs,
+    PUBLIC_CATALOG_STALE_MS
+  );
+  const contact = readPersistentEntryWithSwr<ContactSettings>(
+    PERSISTENT_CONTACT_SETTINGS_KEY,
+    SETTINGS_FRESH_MS + jitter,
+    PUBLIC_CATALOG_STALE_MS
+  );
+  const deleted = readPersistentEntryWithSwr<string[]>(
+    PERSISTENT_DELETED_BUILTIN_KEY,
+    freshMs,
+    PUBLIC_CATALOG_STALE_MS
+  );
+
+  const allPresent = Boolean(mains && subs && contact && deleted);
+  const fresh = Boolean(
+    allPresent && mains?.isFresh && subs?.isFresh && contact?.isFresh && deleted?.isFresh
+  );
+  const staleValid = Boolean(
+    allPresent &&
+      !fresh &&
+      (mains?.isFresh || mains?.isStaleValid) &&
+      (subs?.isFresh || subs?.isStaleValid) &&
+      (contact?.isFresh || contact?.isStaleValid) &&
+      (deleted?.isFresh || deleted?.isStaleValid)
+  );
+
+  return {
+    fresh,
+    staleValid,
+    mainCategories: mains?.data || null,
+    subcategories: subs?.data || null,
+    contactSettings: contact?.data || null,
+    deletedBuiltinIds: deleted?.data || null,
+  };
 }
 
 function sanitizeId(rawId: string): string {
@@ -746,7 +948,7 @@ export function mergeSubcategories(
   return Array.from(byId.values()).sort((a, b) => a.sortOrder - b.sortOrder);
 }
 
-// Fetch all Main Categories dynamically from Firestore merged with built-in defaults (cached)
+// Fetch all Main Categories dynamically from Firestore merged with built-in defaults (cached + SWR + single-flight)
 export async function fetchMainCategoriesFromFirestore(
   forceRefresh = false
 ): Promise<MainCategoryMeta[]> {
@@ -756,14 +958,24 @@ export async function fetchMainCategoriesFromFirestore(
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'main_categories');
       return cached;
     }
-    const freshPersistent = readPersistentCatalogSnapshot<MainCategoryMeta>(
+    const swrPersistent = readPersistentCatalogSnapshotWithSwr<MainCategoryMeta>(
       PERSISTENT_MAIN_CATS_KEY,
-      PUBLIC_CATALOG_FRESH_MS
+      PUBLIC_CATALOG_FRESH_MS + getClientCatalogJitterMs(),
+      PUBLIC_CATALOG_STALE_MS
     );
-    if (freshPersistent && freshPersistent.length > 0) {
-      serviceCache.set('main_categories', freshPersistent);
-      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'main_categories_persistent');
-      return freshPersistent;
+    if (swrPersistent && swrPersistent.data.length > 0) {
+      serviceCache.set('main_categories', swrPersistent.data);
+      if (swrPersistent.isFresh) {
+        trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'main_categories_persistent');
+        return swrPersistent.data;
+      }
+      if (swrPersistent.isStaleValid) {
+        trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'main_categories_swr');
+        if (!isFirestoreQuotaPaused()) {
+          void fetchMainCategoriesFromFirestore(true).catch(() => {});
+        }
+        return swrPersistent.data;
+      }
     }
   }
   if (isFirestoreQuotaPaused()) {
@@ -772,143 +984,148 @@ export async function fetchMainCategoriesFromFirestore(
     return readPersistentMainCategories() || MAIN_CATEGORIES;
   }
 
-  try {
-    const snap = await getDocs(collection(db, MAIN_CATEGORIES_COLLECTION));
-    trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'mainCategories');
-    const byId = new Map<string, MainCategoryMeta>();
+  return coalesceCatalogRequest(
+    forceRefresh ? 'main_categories:force' : 'main_categories',
+    async () => {
+      try {
+        const snap = await getDocs(collection(db, MAIN_CATEGORIES_COLLECTION));
+        trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'mainCategories');
+        const byId = new Map<string, MainCategoryMeta>();
 
-    // Seed map with built-in defaults (excluding Movies & TV Shows)
-    for (const def of MAIN_CATEGORIES) {
-      if (
-        REMOVED_MAIN_CATEGORY_IDS.has(def.id) ||
-        REMOVED_MAIN_CATEGORY_NAMES.has(def.name)
-      ) {
-        continue;
+        // Seed map with built-in defaults (excluding Movies & TV Shows)
+        for (const def of MAIN_CATEGORIES) {
+          if (
+            REMOVED_MAIN_CATEGORY_IDS.has(def.id) ||
+            REMOVED_MAIN_CATEGORY_NAMES.has(def.name)
+          ) {
+            continue;
+          }
+          byId.set(def.id, { ...def, isDeleted: false });
+        }
+
+        const canonicalLoadedIds = new Set<string>();
+        const firestoreDocIds = new Set(snap.docs.map((d) => d.id));
+        const deletedMainIds = new Set<string>(REMOVED_MAIN_CATEGORY_IDS);
+
+        snap.docs.forEach((d) => {
+          const data = d.data();
+          const docId = d.id;
+          const docName = typeof data.name === 'string' ? data.name.trim() : '';
+
+          // Never include removed Movies & TV Shows category
+          if (
+            REMOVED_MAIN_CATEGORY_IDS.has(docId) ||
+            REMOVED_MAIN_CATEGORY_NAMES.has(docName)
+          ) {
+            deletedMainIds.add(docId);
+            byId.delete(docId);
+            return;
+          }
+
+          if (data.isDeleted === true) {
+            deletedMainIds.add(docId);
+            byId.delete(docId);
+            return;
+          }
+
+          const existingDef =
+            byId.get(docId) ||
+            Array.from(byId.values()).find((m) => m.name === docName && !deletedMainIds.has(m.id));
+
+          const targetId = existingDef ? existingDef.id : docId;
+          if (docId === targetId) {
+            canonicalLoadedIds.add(targetId);
+          } else if (canonicalLoadedIds.has(targetId) || firestoreDocIds.has(targetId)) {
+            // Do not let a legacy duplicate document overwrite the canonical Firestore document
+            return;
+          }
+
+          const resolvedName =
+            docName || (existingDef ? existingDef.name : 'فئة رئيسية');
+          const resolvedDescription =
+            typeof data.description === 'string' && data.description.trim()
+              ? data.description.trim()
+              : existingDef?.description || '';
+          const resolvedTagline =
+            typeof data.tagline === 'string' && data.tagline.trim()
+              ? data.tagline.trim()
+              : resolvedDescription || existingDef?.tagline || '';
+          const resolvedImageUrl =
+            typeof data.imageUrl === 'string'
+              ? data.imageUrl
+              : existingDef?.imageUrl || '';
+          const resolvedSortOrder =
+            typeof data.sortOrder === 'number' && Number.isFinite(data.sortOrder)
+              ? data.sortOrder
+              : existingDef?.sortOrder ?? byId.size + 1;
+          const resolvedIsActive =
+            typeof data.isActive === 'boolean'
+              ? data.isActive
+              : existingDef?.isActive ?? true;
+          const resolvedIsComingSoon =
+            typeof data.isComingSoon === 'boolean'
+              ? data.isComingSoon
+              : Boolean(existingDef?.isComingSoon);
+
+          const validIcons: MainCategoryIconName[] = [
+            'compass',
+            'football',
+            'trophy',
+            'moon',
+            'globe',
+            'sparkles',
+            'gamepad',
+          ];
+          const rawIcon = String(data.iconName || existingDef?.iconName || 'compass');
+          const resolvedIcon: MainCategoryIconName = validIcons.includes(
+            rawIcon as MainCategoryIconName
+          )
+            ? (rawIcon as MainCategoryIconName)
+            : 'compass';
+
+          byId.set(targetId, {
+            id: targetId,
+            name: resolvedName,
+            description: resolvedDescription,
+            tagline: resolvedTagline,
+            imageUrl: resolvedImageUrl,
+            sortOrder: resolvedSortOrder,
+            isActive: resolvedIsActive,
+            isComingSoon: resolvedIsComingSoon,
+            isDeleted: false,
+            accentColor:
+              typeof data.accentColor === 'string' && data.accentColor.trim()
+                ? data.accentColor.trim()
+                : existingDef?.accentColor || '#14543D',
+            bgTint:
+              typeof data.bgTint === 'string' && data.bgTint.trim()
+                ? data.bgTint.trim()
+                : existingDef?.bgTint || '#EAF2EE',
+            borderTint:
+              typeof data.borderTint === 'string' && data.borderTint.trim()
+                ? data.borderTint.trim()
+                : existingDef?.borderTint || '#C5DDD1',
+            iconName: resolvedIcon,
+            updatedBy: String(data.updatedBy || ''),
+            updatedAt: formatTimestamp(data.updatedAt),
+          });
+        });
+
+        const result = Array.from(byId.values()).sort((a, b) => a.sortOrder - b.sortOrder);
+        serviceCache.set('main_categories', result);
+        writePersistentCatalogSnapshot(PERSISTENT_MAIN_CATS_KEY, result);
+        return result;
+      } catch (error) {
+        if (isFirestoreQuotaExceededError(error)) {
+          triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+          const stale = serviceCache.get<MainCategoryMeta[]>('main_categories');
+          if (stale && Array.isArray(stale) && stale.length > 0) return stale;
+          return readPersistentMainCategories() || MAIN_CATEGORIES;
+        }
+        handleFirestoreError(error, OperationType.LIST, MAIN_CATEGORIES_COLLECTION);
       }
-      byId.set(def.id, { ...def, isDeleted: false });
     }
-
-    const canonicalLoadedIds = new Set<string>();
-    const firestoreDocIds = new Set(snap.docs.map((d) => d.id));
-    const deletedMainIds = new Set<string>(REMOVED_MAIN_CATEGORY_IDS);
-
-    snap.docs.forEach((d) => {
-      const data = d.data();
-      const docId = d.id;
-      const docName = typeof data.name === 'string' ? data.name.trim() : '';
-
-      // Never include removed Movies & TV Shows category
-      if (
-        REMOVED_MAIN_CATEGORY_IDS.has(docId) ||
-        REMOVED_MAIN_CATEGORY_NAMES.has(docName)
-      ) {
-        deletedMainIds.add(docId);
-        byId.delete(docId);
-        return;
-      }
-
-      if (data.isDeleted === true) {
-        deletedMainIds.add(docId);
-        byId.delete(docId);
-        return;
-      }
-
-      const existingDef =
-        byId.get(docId) ||
-        Array.from(byId.values()).find((m) => m.name === docName && !deletedMainIds.has(m.id));
-
-      const targetId = existingDef ? existingDef.id : docId;
-      if (docId === targetId) {
-        canonicalLoadedIds.add(targetId);
-      } else if (canonicalLoadedIds.has(targetId) || firestoreDocIds.has(targetId)) {
-        // Do not let a legacy duplicate document overwrite the canonical Firestore document
-        return;
-      }
-
-      const resolvedName =
-        docName || (existingDef ? existingDef.name : 'فئة رئيسية');
-      const resolvedDescription =
-        typeof data.description === 'string' && data.description.trim()
-          ? data.description.trim()
-          : existingDef?.description || '';
-      const resolvedTagline =
-        typeof data.tagline === 'string' && data.tagline.trim()
-          ? data.tagline.trim()
-          : resolvedDescription || existingDef?.tagline || '';
-      const resolvedImageUrl =
-        typeof data.imageUrl === 'string'
-          ? data.imageUrl
-          : existingDef?.imageUrl || '';
-      const resolvedSortOrder =
-        typeof data.sortOrder === 'number' && Number.isFinite(data.sortOrder)
-          ? data.sortOrder
-          : existingDef?.sortOrder ?? byId.size + 1;
-      const resolvedIsActive =
-        typeof data.isActive === 'boolean'
-          ? data.isActive
-          : existingDef?.isActive ?? true;
-      const resolvedIsComingSoon =
-        typeof data.isComingSoon === 'boolean'
-          ? data.isComingSoon
-          : Boolean(existingDef?.isComingSoon);
-
-      const validIcons: MainCategoryIconName[] = [
-        'compass',
-        'football',
-        'trophy',
-        'moon',
-        'globe',
-        'sparkles',
-        'gamepad',
-      ];
-      const rawIcon = String(data.iconName || existingDef?.iconName || 'compass');
-      const resolvedIcon: MainCategoryIconName = validIcons.includes(
-        rawIcon as MainCategoryIconName
-      )
-        ? (rawIcon as MainCategoryIconName)
-        : 'compass';
-
-      byId.set(targetId, {
-        id: targetId,
-        name: resolvedName,
-        description: resolvedDescription,
-        tagline: resolvedTagline,
-        imageUrl: resolvedImageUrl,
-        sortOrder: resolvedSortOrder,
-        isActive: resolvedIsActive,
-        isComingSoon: resolvedIsComingSoon,
-        isDeleted: false,
-        accentColor:
-          typeof data.accentColor === 'string' && data.accentColor.trim()
-            ? data.accentColor.trim()
-            : existingDef?.accentColor || '#14543D',
-        bgTint:
-          typeof data.bgTint === 'string' && data.bgTint.trim()
-            ? data.bgTint.trim()
-            : existingDef?.bgTint || '#EAF2EE',
-        borderTint:
-          typeof data.borderTint === 'string' && data.borderTint.trim()
-            ? data.borderTint.trim()
-            : existingDef?.borderTint || '#C5DDD1',
-        iconName: resolvedIcon,
-        updatedBy: String(data.updatedBy || ''),
-        updatedAt: formatTimestamp(data.updatedAt),
-      });
-    });
-
-    const result = Array.from(byId.values()).sort((a, b) => a.sortOrder - b.sortOrder);
-    serviceCache.set('main_categories', result);
-    writePersistentCatalogSnapshot(PERSISTENT_MAIN_CATS_KEY, result);
-    return result;
-  } catch (error) {
-    if (isFirestoreQuotaExceededError(error)) {
-      triggerFirestoreQuotaCooldown('questions_bootstrap', error);
-      const stale = serviceCache.get<MainCategoryMeta[]>('main_categories');
-      if (stale && Array.isArray(stale) && stale.length > 0) return stale;
-      return readPersistentMainCategories() || MAIN_CATEGORIES;
-    }
-    handleFirestoreError(error, OperationType.LIST, MAIN_CATEGORIES_COLLECTION);
-  }
+  );
 }
 
 export interface UpsertMainCategoryPayload {
@@ -1042,6 +1259,8 @@ export async function saveMainCategoryToFirestore(
       PERSISTENT_ACTIVE_SUBS_KEY,
       PERSISTENT_ADMIN_SUBS_KEY,
     ]);
+    markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
 
     return docId;
   } catch (error) {
@@ -1213,9 +1432,8 @@ export async function deleteMainCategoryFromFirestore(
       PERSISTENT_ACTIVE_SUBS_KEY,
       PERSISTENT_ADMIN_SUBS_KEY,
     ]);
-    if (options.mode === 'delete_subcategories' && options.deleteRelatedQuestionsConfirmed) {
-      markQuestionsCacheInvalidatedByAdmin();
-    }
+    markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -1386,6 +1604,8 @@ export async function saveSubcategoryImageToFirestore(
     serviceCache.invalidate('active_subcategories');
     serviceCache.invalidate('admin_subcategories');
     invalidatePersistentKeys([PERSISTENT_ACTIVE_SUBS_KEY, PERSISTENT_ADMIN_SUBS_KEY]);
+    markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -1395,7 +1615,7 @@ export async function saveSubcategoryImageToFirestore(
   }
 }
 
-// Fetch Contact Us settings from Firestore (cached)
+// Fetch Contact Us settings from Firestore (cached + SWR + single-flight)
 export async function fetchContactSettingsFromFirestore(
   forceRefresh = false
 ): Promise<ContactSettings> {
@@ -1405,14 +1625,24 @@ export async function fetchContactSettingsFromFirestore(
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'contact_settings');
       return cached;
     }
-    const freshPersistent = readPersistentEntry<ContactSettings>(
+    const swrPersistent = readPersistentEntryWithSwr<ContactSettings>(
       PERSISTENT_CONTACT_SETTINGS_KEY,
-      SETTINGS_FRESH_MS
+      SETTINGS_FRESH_MS + getClientCatalogJitterMs(),
+      PUBLIC_CATALOG_STALE_MS
     );
-    if (freshPersistent?.data) {
-      serviceCache.set('contact_settings', freshPersistent.data);
-      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'contact_settings_persistent');
-      return freshPersistent.data;
+    if (swrPersistent?.data) {
+      serviceCache.set('contact_settings', swrPersistent.data);
+      if (swrPersistent.isFresh) {
+        trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'contact_settings_persistent');
+        return swrPersistent.data;
+      }
+      if (swrPersistent.isStaleValid) {
+        trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'contact_settings_swr');
+        if (!isFirestoreQuotaPaused()) {
+          void fetchContactSettingsFromFirestore(true).catch(() => {});
+        }
+        return swrPersistent.data;
+      }
     }
   }
   if (isFirestoreQuotaPaused()) {
@@ -1423,62 +1653,51 @@ export async function fetchContactSettingsFromFirestore(
     );
   }
 
-  try {
-    trackFirestoreOp('questions_bootstrap', 'read', 1, 'settings/contact');
-    const docRef = doc(db, SETTINGS_COLLECTION, CONTACT_DOC_ID);
-    const snap = await getDoc(docRef);
-    if (!snap.exists()) {
-      serviceCache.set('contact_settings', DEFAULT_CONTACT_SETTINGS);
+  return coalesceCatalogRequest(
+    forceRefresh ? 'contact_settings:force' : 'contact_settings',
+    async () => {
       try {
-        localStorage.setItem(
-          PERSISTENT_CONTACT_SETTINGS_KEY,
-          JSON.stringify({ timestamp: Date.now(), data: DEFAULT_CONTACT_SETTINGS })
+        trackFirestoreOp('questions_bootstrap', 'read', 1, 'settings/contact');
+        const docRef = doc(db, SETTINGS_COLLECTION, CONTACT_DOC_ID);
+        const snap = await getDoc(docRef);
+        if (!snap.exists()) {
+          hydrateContactSettingsCache(DEFAULT_CONTACT_SETTINGS);
+          return DEFAULT_CONTACT_SETTINGS;
+        }
+        const data = snap.data();
+        const result: ContactSettings = {
+          id: CONTACT_DOC_ID,
+          heading: String(data.heading || DEFAULT_CONTACT_SETTINGS.heading),
+          message: String(data.message ?? DEFAULT_CONTACT_SETTINGS.message),
+          whatsappUrl: String(data.whatsappUrl || ''),
+          whatsappDisplay: String(data.whatsappDisplay || ''),
+          emailAddress: String(data.emailAddress || ''),
+          twitterUrl: String(data.twitterUrl || ''),
+          instagramUrl: String(data.instagramUrl || ''),
+          tiktokUrl: String(data.tiktokUrl || ''),
+          snapchatUrl: String(data.snapchatUrl || ''),
+          updatedBy: String(data.updatedBy || ''),
+          updatedAt: formatTimestamp(data.updatedAt),
+        };
+        hydrateContactSettingsCache(result);
+        return result;
+      } catch (error) {
+        if (isFirestoreQuotaExceededError(error)) {
+          triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+          return (
+            serviceCache.get<ContactSettings>('contact_settings') ||
+            readPersistentContactSettings() ||
+            DEFAULT_CONTACT_SETTINGS
+          );
+        }
+        handleFirestoreError(
+          error,
+          OperationType.GET,
+          `${SETTINGS_COLLECTION}/${CONTACT_DOC_ID}`
         );
-      } catch {
-        // ignore
       }
-      return DEFAULT_CONTACT_SETTINGS;
     }
-    const data = snap.data();
-    const result: ContactSettings = {
-      id: CONTACT_DOC_ID,
-      heading: String(data.heading || DEFAULT_CONTACT_SETTINGS.heading),
-      message: String(data.message ?? DEFAULT_CONTACT_SETTINGS.message),
-      whatsappUrl: String(data.whatsappUrl || ''),
-      whatsappDisplay: String(data.whatsappDisplay || ''),
-      emailAddress: String(data.emailAddress || ''),
-      twitterUrl: String(data.twitterUrl || ''),
-      instagramUrl: String(data.instagramUrl || ''),
-      tiktokUrl: String(data.tiktokUrl || ''),
-      snapchatUrl: String(data.snapchatUrl || ''),
-      updatedBy: String(data.updatedBy || ''),
-      updatedAt: formatTimestamp(data.updatedAt),
-    };
-    serviceCache.set('contact_settings', result);
-    try {
-      localStorage.setItem(
-        PERSISTENT_CONTACT_SETTINGS_KEY,
-        JSON.stringify({ timestamp: Date.now(), data: result })
-      );
-    } catch {
-      // ignore
-    }
-    return result;
-  } catch (error) {
-    if (isFirestoreQuotaExceededError(error)) {
-      triggerFirestoreQuotaCooldown('questions_bootstrap', error);
-      return (
-        serviceCache.get<ContactSettings>('contact_settings') ||
-        readPersistentContactSettings() ||
-        DEFAULT_CONTACT_SETTINGS
-      );
-    }
-    handleFirestoreError(
-      error,
-      OperationType.GET,
-      `${SETTINGS_COLLECTION}/${CONTACT_DOC_ID}`
-    );
-  }
+  );
 }
 
 // Save Contact Us settings to Firestore
@@ -1513,6 +1732,8 @@ export async function saveContactSettingsToFirestore(
     }
     serviceCache.invalidate('contact_settings');
     invalidatePersistentKeys([PERSISTENT_CONTACT_SETTINGS_KEY]);
+    markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -1532,14 +1753,24 @@ export async function fetchActiveSubcategories(
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'active_subcategories');
       return cached;
     }
-    const freshPersistent = readPersistentCatalogSnapshot<SubcategoryItem>(
+    const swrPersistent = readPersistentCatalogSnapshotWithSwr<SubcategoryItem>(
       PERSISTENT_ACTIVE_SUBS_KEY,
-      PUBLIC_CATALOG_FRESH_MS
+      PUBLIC_CATALOG_FRESH_MS + getClientCatalogJitterMs(),
+      PUBLIC_CATALOG_STALE_MS
     );
-    if (freshPersistent && freshPersistent.length > 0) {
-      serviceCache.set('active_subcategories', freshPersistent);
-      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'active_subcategories_persistent');
-      return freshPersistent;
+    if (swrPersistent && swrPersistent.data.length > 0) {
+      serviceCache.set('active_subcategories', swrPersistent.data);
+      if (swrPersistent.isFresh) {
+        trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'active_subcategories_persistent');
+        return swrPersistent.data;
+      }
+      if (swrPersistent.isStaleValid) {
+        trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'active_subcategories_swr');
+        if (!isFirestoreQuotaPaused()) {
+          void fetchActiveSubcategories(mainCategories, true).catch(() => {});
+        }
+        return swrPersistent.data;
+      }
     }
   }
   if (isFirestoreQuotaPaused()) {
@@ -1548,25 +1779,30 @@ export async function fetchActiveSubcategories(
     return readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
   }
 
-  try {
-    const snap = await getDocs(collection(db, SUBCATEGORIES_COLLECTION));
-    trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'subcategories_active');
-    const fromDb = snap.docs.map((d) => mapDocToSubcategory(d.id, d.data()));
-    const result = mergeSubcategories(fromDb, mainCategories).filter(
-      (s) => s.isActive && !s.isDeleted
-    );
-    serviceCache.set('active_subcategories', result);
-    writePersistentCatalogSnapshot(PERSISTENT_ACTIVE_SUBS_KEY, result);
-    return result;
-  } catch (error) {
-    if (isFirestoreQuotaExceededError(error)) {
-      triggerFirestoreQuotaCooldown('questions_bootstrap', error);
-      const stale = serviceCache.get<SubcategoryItem[]>('active_subcategories');
-      if (stale && Array.isArray(stale) && stale.length > 0) return stale;
-      return readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
+  return coalesceCatalogRequest(
+    forceRefresh ? 'active_subcategories:force' : 'active_subcategories',
+    async () => {
+      try {
+        const snap = await getDocs(collection(db, SUBCATEGORIES_COLLECTION));
+        trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'subcategories_active');
+        const fromDb = snap.docs.map((d) => mapDocToSubcategory(d.id, d.data()));
+        const result = mergeSubcategories(fromDb, mainCategories).filter(
+          (s) => s.isActive && !s.isDeleted
+        );
+        serviceCache.set('active_subcategories', result);
+        writePersistentCatalogSnapshot(PERSISTENT_ACTIVE_SUBS_KEY, result);
+        return result;
+      } catch (error) {
+        if (isFirestoreQuotaExceededError(error)) {
+          triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+          const stale = serviceCache.get<SubcategoryItem[]>('active_subcategories');
+          if (stale && Array.isArray(stale) && stale.length > 0) return stale;
+          return readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
+        }
+        handleFirestoreError(error, OperationType.LIST, SUBCATEGORIES_COLLECTION);
+      }
     }
-    handleFirestoreError(error, OperationType.LIST, SUBCATEGORIES_COLLECTION);
-  }
+  );
 }
 
 export async function fetchAllSubcategoriesForAdmin(
@@ -1595,27 +1831,32 @@ export async function fetchAllSubcategoriesForAdmin(
     return readPersistentAdminSubcategories() || readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
   }
 
-  try {
-    const snap = await getDocs(collection(db, SUBCATEGORIES_COLLECTION));
-    trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'subcategories_admin');
-    const fromDb = snap.docs.map((d) => mapDocToSubcategory(d.id, d.data()));
-    const result = mergeSubcategories(fromDb, mainCategories);
-    serviceCache.set('admin_subcategories', result);
-    writePersistentCatalogSnapshot(PERSISTENT_ADMIN_SUBS_KEY, result);
-    writePersistentCatalogSnapshot(
-      PERSISTENT_ACTIVE_SUBS_KEY,
-      result.filter((s) => s.isActive && !s.isDeleted)
-    );
-    return result;
-  } catch (error) {
-    if (isFirestoreQuotaExceededError(error)) {
-      triggerFirestoreQuotaCooldown('questions_bootstrap', error);
-      const stale = serviceCache.get<SubcategoryItem[]>('admin_subcategories');
-      if (stale && Array.isArray(stale) && stale.length > 0) return stale;
-      return readPersistentAdminSubcategories() || readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
+  return coalesceCatalogRequest(
+    forceRefresh ? 'admin_subcategories:force' : 'admin_subcategories',
+    async () => {
+      try {
+        const snap = await getDocs(collection(db, SUBCATEGORIES_COLLECTION));
+        trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'subcategories_admin');
+        const fromDb = snap.docs.map((d) => mapDocToSubcategory(d.id, d.data()));
+        const result = mergeSubcategories(fromDb, mainCategories);
+        serviceCache.set('admin_subcategories', result);
+        writePersistentCatalogSnapshot(PERSISTENT_ADMIN_SUBS_KEY, result);
+        writePersistentCatalogSnapshot(
+          PERSISTENT_ACTIVE_SUBS_KEY,
+          result.filter((s) => s.isActive && !s.isDeleted)
+        );
+        return result;
+      } catch (error) {
+        if (isFirestoreQuotaExceededError(error)) {
+          triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+          const stale = serviceCache.get<SubcategoryItem[]>('admin_subcategories');
+          if (stale && Array.isArray(stale) && stale.length > 0) return stale;
+          return readPersistentAdminSubcategories() || readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
+        }
+        handleFirestoreError(error, OperationType.LIST, SUBCATEGORIES_COLLECTION);
+      }
     }
-    handleFirestoreError(error, OperationType.LIST, SUBCATEGORIES_COLLECTION);
-  }
+  );
 }
 
 export interface UpsertSubcategoryPayload {
@@ -1736,9 +1977,8 @@ export async function saveSubcategoryToFirestore(
     serviceCache.invalidate('active_subcategories');
     serviceCache.invalidate('admin_subcategories');
     invalidatePersistentKeys([PERSISTENT_ACTIVE_SUBS_KEY, PERSISTENT_ADMIN_SUBS_KEY]);
-    if (oldSubcategoryName && oldSubcategoryName.trim() !== cleanName) {
-      markQuestionsCacheInvalidatedByAdmin();
-    }
+    markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
 
     return docId;
   } catch (error) {
@@ -1829,9 +2069,8 @@ export async function deleteSubcategorySafeFromFirestore(
     serviceCache.invalidate('active_subcategories');
     serviceCache.invalidate('admin_subcategories');
     invalidatePersistentKeys([PERSISTENT_ACTIVE_SUBS_KEY, PERSISTENT_ADMIN_SUBS_KEY]);
-    if (options.mode !== 'keep_questions') {
-      markQuestionsCacheInvalidatedByAdmin();
-    }
+    markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -1857,30 +2096,35 @@ export async function fetchApprovedQuestions(
     throw new Error('Firestore quota paused');
   }
 
-  try {
-    const q = query(
-      collection(db, QUESTIONS_COLLECTION),
-      where('status', 'in', ['approved', 'pending'])
-    );
-    const snap = await getDocs(q);
-    trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'questions_approved');
-    const result = snap.docs
-      .filter((d) => !isDeletedBuiltinManifestDoc(d.id, d.data()))
-      .map((d) => mapDocToQuestion(d.id, d.data()))
-      .filter(
-        (item) =>
-          !isDeletedBuiltinManifestDoc(item.id) &&
-          item.status !== 'rejected' &&
-          !REMOVED_SUBCATEGORY_NAMES.has(item.category)
-      );
-    serviceCache.set('approved_questions', result);
-    return result;
-  } catch (error) {
-    if (isFirestoreQuotaExceededError(error)) {
-      triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+  return coalesceCatalogRequest(
+    forceRefresh ? 'approved_questions:force' : 'approved_questions',
+    async () => {
+      try {
+        const q = query(
+          collection(db, QUESTIONS_COLLECTION),
+          where('status', 'in', ['approved', 'pending'])
+        );
+        const snap = await getDocs(q);
+        trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'questions_approved');
+        const result = snap.docs
+          .filter((d) => !isDeletedBuiltinManifestDoc(d.id, d.data()))
+          .map((d) => mapDocToQuestion(d.id, d.data()))
+          .filter(
+            (item) =>
+              !isDeletedBuiltinManifestDoc(item.id) &&
+              item.status !== 'rejected' &&
+              !REMOVED_SUBCATEGORY_NAMES.has(item.category)
+          );
+        serviceCache.set('approved_questions', result);
+        return result;
+      } catch (error) {
+        if (isFirestoreQuotaExceededError(error)) {
+          triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+        }
+        handleFirestoreError(error, OperationType.LIST, QUESTIONS_COLLECTION);
+      }
     }
-    handleFirestoreError(error, OperationType.LIST, QUESTIONS_COLLECTION);
-  }
+  );
 }
 
 export async function fetchAllQuestionsForAdmin(
@@ -1899,21 +2143,26 @@ export async function fetchAllQuestionsForAdmin(
     throw new Error('Firestore quota paused');
   }
 
-  try {
-    const snap = await getDocs(collection(db, QUESTIONS_COLLECTION));
-    trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'questions_admin');
-    const result = snap.docs
-      .filter((d) => !isDeletedBuiltinManifestDoc(d.id, d.data()))
-      .map((d) => mapDocToQuestion(d.id, d.data()))
-      .filter((item) => !REMOVED_SUBCATEGORY_NAMES.has(item.category));
-    serviceCache.set('admin_questions', result);
-    return result;
-  } catch (error) {
-    if (isFirestoreQuotaExceededError(error)) {
-      triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+  return coalesceCatalogRequest(
+    forceRefresh ? 'admin_questions:force' : 'admin_questions',
+    async () => {
+      try {
+        const snap = await getDocs(collection(db, QUESTIONS_COLLECTION));
+        trackFirestoreOp('questions_bootstrap', 'read', Math.max(1, snap.size), 'questions_admin');
+        const result = snap.docs
+          .filter((d) => !isDeletedBuiltinManifestDoc(d.id, d.data()))
+          .map((d) => mapDocToQuestion(d.id, d.data()))
+          .filter((item) => !REMOVED_SUBCATEGORY_NAMES.has(item.category));
+        serviceCache.set('admin_questions', result);
+        return result;
+      } catch (error) {
+        if (isFirestoreQuotaExceededError(error)) {
+          triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+        }
+        handleFirestoreError(error, OperationType.LIST, QUESTIONS_COLLECTION);
+      }
     }
-    handleFirestoreError(error, OperationType.LIST, QUESTIONS_COLLECTION);
-  }
+  );
 }
 
 export async function fetchDeletedBuiltinQuestionIds(
@@ -1925,14 +2174,24 @@ export async function fetchDeletedBuiltinQuestionIds(
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'deleted_builtin_ids');
       return new Set(cached);
     }
-    const freshPersistent = readPersistentEntry<string[]>(
+    const swrPersistent = readPersistentEntryWithSwr<string[]>(
       PERSISTENT_DELETED_BUILTIN_KEY,
-      PUBLIC_CATALOG_FRESH_MS
+      PUBLIC_CATALOG_FRESH_MS + getClientCatalogJitterMs(),
+      PUBLIC_CATALOG_STALE_MS
     );
-    if (freshPersistent && Array.isArray(freshPersistent.data)) {
-      serviceCache.set('deleted_builtin_ids', freshPersistent.data);
-      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'deleted_builtin_ids_persistent');
-      return new Set(freshPersistent.data);
+    if (swrPersistent && Array.isArray(swrPersistent.data)) {
+      serviceCache.set('deleted_builtin_ids', swrPersistent.data);
+      if (swrPersistent.isFresh) {
+        trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'deleted_builtin_ids_persistent');
+        return new Set(swrPersistent.data);
+      }
+      if (swrPersistent.isStaleValid) {
+        trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'deleted_builtin_ids_swr');
+        if (!isFirestoreQuotaPaused()) {
+          void fetchDeletedBuiltinQuestionIds(true).catch(() => {});
+        }
+        return new Set(swrPersistent.data);
+      }
     }
   }
   if (isFirestoreQuotaPaused()) {
@@ -1942,46 +2201,35 @@ export async function fetchDeletedBuiltinQuestionIds(
     return new Set(Array.isArray(stale) ? stale : []);
   }
 
-  try {
-    trackFirestoreOp('questions_bootstrap', 'read', 1, 'deleted_builtin_manifest');
-    const manifestSnap = await getDoc(
-      doc(db, QUESTIONS_COLLECTION, DELETED_BUILTIN_MANIFEST_DOC_ID)
-    );
-    if (!manifestSnap.exists()) {
-      serviceCache.set('deleted_builtin_ids', []);
+  return coalesceCatalogRequest(
+    forceRefresh ? 'deleted_builtin_ids:force' : 'deleted_builtin_ids',
+    async () => {
       try {
-        localStorage.setItem(
-          PERSISTENT_DELETED_BUILTIN_KEY,
-          JSON.stringify({ timestamp: Date.now(), data: [] })
+        trackFirestoreOp('questions_bootstrap', 'read', 1, 'deleted_builtin_manifest');
+        const manifestSnap = await getDoc(
+          doc(db, QUESTIONS_COLLECTION, DELETED_BUILTIN_MANIFEST_DOC_ID)
         );
-      } catch {
-        // ignore
+        if (!manifestSnap.exists()) {
+          hydrateDeletedBuiltinIdsCache([]);
+          return new Set();
+        }
+        const data = manifestSnap.data();
+        const ids = Array.isArray(data?.deletedIds)
+          ? data.deletedIds.map((id: unknown) => String(id).trim()).filter(Boolean)
+          : [];
+        hydrateDeletedBuiltinIdsCache(ids);
+        return new Set(ids);
+      } catch (error) {
+        if (isFirestoreQuotaExceededError(error)) {
+          triggerFirestoreQuotaCooldown('questions_bootstrap', error);
+          const stale = readPersistentEntry<string[]>(PERSISTENT_DELETED_BUILTIN_KEY)?.data;
+          if (Array.isArray(stale)) return new Set(stale);
+        }
+        console.warn('Could not read deleted built-in questions manifest:', error);
+        return new Set();
       }
-      return new Set();
     }
-    const data = manifestSnap.data();
-    const ids = Array.isArray(data?.deletedIds)
-      ? data.deletedIds.map((id: unknown) => String(id).trim()).filter(Boolean)
-      : [];
-    serviceCache.set('deleted_builtin_ids', ids);
-    try {
-      localStorage.setItem(
-        PERSISTENT_DELETED_BUILTIN_KEY,
-        JSON.stringify({ timestamp: Date.now(), data: ids })
-      );
-    } catch {
-      // ignore
-    }
-    return new Set(ids);
-  } catch (error) {
-    if (isFirestoreQuotaExceededError(error)) {
-      triggerFirestoreQuotaCooldown('questions_bootstrap', error);
-      const stale = readPersistentEntry<string[]>(PERSISTENT_DELETED_BUILTIN_KEY)?.data;
-      if (Array.isArray(stale)) return new Set(stale);
-    }
-    console.warn('Could not read deleted built-in questions manifest:', error);
-    return new Set();
-  }
+  );
 }
 
 export function mergeActiveQuestionsWithManifest(params: {
@@ -2532,6 +2780,7 @@ export async function createQuestionInFirestore(
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
     markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
     return docId;
   } catch (error) {
     handleFirestoreError(
@@ -2602,6 +2851,7 @@ export async function updateQuestionInFirestore(
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
     markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -2653,6 +2903,7 @@ export async function updateQuestionStatusInFirestore(
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
     markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -2700,6 +2951,7 @@ export async function deleteQuestionFromFirestore(
     serviceCache.invalidate('deleted_builtin_ids');
     invalidatePersistentKeys([PERSISTENT_DELETED_BUILTIN_KEY]);
     markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
   } catch (error) {
     handleFirestoreError(
       error,
@@ -2733,6 +2985,7 @@ export async function bulkUpdateStatusInFirestore(
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
     markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
   } catch (error) {
     handleFirestoreError(error, OperationType.WRITE, QUESTIONS_COLLECTION);
   }
@@ -2803,6 +3056,7 @@ export async function bulkDeleteFromFirestore(
     serviceCache.invalidate('deleted_builtin_ids');
     invalidatePersistentKeys([PERSISTENT_DELETED_BUILTIN_KEY]);
     markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
 
     return {
       deletedCount: uniqueIds.length,
@@ -3006,6 +3260,7 @@ export async function seedInitialQuestionsToFirestore(
     PERSISTENT_DELETED_BUILTIN_KEY,
   ]);
   markQuestionsCacheInvalidatedByAdmin();
+  void invalidateSharedPublicCatalogBestEffort();
 
   return addedCount;
 }

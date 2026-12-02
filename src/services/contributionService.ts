@@ -28,6 +28,7 @@ import {
   DifficultyLevel,
 } from '../types/game';
 import { markQuestionsCacheInvalidatedByAdmin, serviceCache } from './questionService';
+import { invalidateSharedPublicCatalogBestEffort } from '../utils/publicCatalogInvalidation';
 import {
   isValidHttpUrl,
   resolveQuestionImageMeta,
@@ -689,6 +690,7 @@ export async function approveAndPublishContribution(
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
     markQuestionsCacheInvalidatedByAdmin();
+    void invalidateSharedPublicCatalogBestEffort();
 
     return publishedId;
   } catch (error) {

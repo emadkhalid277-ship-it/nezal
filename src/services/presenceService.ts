@@ -51,6 +51,8 @@ let lastExplicitPresenceWrite: {
   key: string;
   sentAt: number;
 } | null = null;
+const lastOfflineBeaconAtByUid = new Map<string, number>();
+const OFFLINE_BEACON_DEDUP_MS = 2_500;
 
 function readPersistedSocialStoreMode(): 'unknown' | 'native' | 'fallback' {
   try {
@@ -121,6 +123,7 @@ export function resetSocialStoreModeForTest(): void {
   cachedIdToken = null;
   cachedAcceptsInvitesByUid.clear();
   lastProfileSyncByUid.clear();
+  lastOfflineBeaconAtByUid.clear();
   try {
     if (typeof localStorage !== 'undefined') {
       localStorage.removeItem(SOCIAL_STORE_MODE_KEY);
@@ -353,6 +356,19 @@ export async function syncPublicPlayerProfile(
     }
   }
 
+  const nextStatusPreview: PresenceStatus = overrides?.presenceStatus || 'online';
+  const nextExplicitPreview =
+    typeof overrides?.isExplicitlyOnline === 'boolean'
+      ? overrides.isExplicitlyOnline
+      : nextStatusPreview !== 'offline';
+  const resolvedRoomPreview =
+    overrides?.currentRoomCode !== undefined ? overrides.currentRoomCode : null;
+  const optimisticExplicitKey = `${user.uid}|${nextStatusPreview}|${
+    nextExplicitPreview ? resolvedRoomPreview || '' : ''
+  }`;
+  const prevExplicit = lastExplicitPresenceWrite;
+  lastExplicitPresenceWrite = { key: optimisticExplicitKey, sentAt: now };
+
   const mode = await ensureSocialStoreMode(user.uid);
 
   if (!cachedIdToken) {
@@ -379,6 +395,9 @@ export async function syncPublicPlayerProfile(
       setCachedAcceptsInvitesPreference(user.uid, acceptsInvites);
     } catch (err) {
       if (isFirestoreQuotaExceededError(err)) {
+        if (lastExplicitPresenceWrite?.key === optimisticExplicitKey && lastExplicitPresenceWrite.sentAt === now) {
+          lastExplicitPresenceWrite = prevExplicit;
+        }
         triggerFirestoreQuotaCooldown('presence', err);
         return;
       }
@@ -484,6 +503,8 @@ export async function setExplicitPresence(
     trackFirestoreOp('presence', 'dedup_skip', 1, `explicit:${status}`);
     return;
   }
+  const previousExplicitWrite = lastExplicitPresenceWrite;
+  lastExplicitPresenceWrite = { key: dedupKey, sentAt: now };
 
   const mode = await ensureSocialStoreMode(user.uid);
   if (isOnline) {
@@ -513,6 +534,9 @@ export async function setExplicitPresence(
     });
     lastExplicitPresenceWrite = { key: dedupKey, sentAt: now };
   } catch (err) {
+    if (lastExplicitPresenceWrite?.key === dedupKey && lastExplicitPresenceWrite.sentAt === now) {
+      lastExplicitPresenceWrite = previousExplicitWrite;
+    }
     if (isFirestoreQuotaExceededError(err)) {
       triggerFirestoreQuotaCooldown('presence', err);
       return;
@@ -598,6 +622,15 @@ export async function markPresenceOfflineNow(uid: string): Promise<void> {
 // Synchronous keepalive REST patch so tab/window close immediately transitions user offline
 export function sendOfflineKeepaliveBeacon(uid: string): void {
   if (!uid || !cachedIdToken || !firebaseConfig.projectId || isFirestoreQuotaPaused()) return;
+  const now = Date.now();
+  const prevSentAt = lastOfflineBeaconAtByUid.get(uid) || 0;
+  if (now - prevSentAt < OFFLINE_BEACON_DEDUP_MS) {
+    trackFirestoreOp('presence', 'dedup_skip', 1, 'offline_beacon_dedup');
+    return;
+  }
+  lastOfflineBeaconAtByUid.set(uid, now);
+  activePresenceState = null;
+
   const dbId =
     firebaseConfig.firestoreDatabaseId &&
     firebaseConfig.firestoreDatabaseId.trim() !== ''
@@ -621,11 +654,12 @@ export function sendOfflineKeepaliveBeacon(uid: string): void {
       presenceStatus: { stringValue: 'offline' },
       isExplicitlyOnline: { booleanValue: false },
       currentRoomCode: { nullValue: null },
-      updatedAt: { integerValue: String(Date.now()) },
+      updatedAt: { integerValue: String(now) },
     },
   });
 
   try {
+    trackFirestoreOp('presence', 'write', 1, 'offline_beacon');
     void fetch(endpoint, {
       method: 'PATCH',
       keepalive: true,

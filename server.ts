@@ -44,6 +44,11 @@ import {
   handleWalaKalimaCommit,
   handleWalaKalimaSyncState,
 } from './server/onlineDuelEngine.ts';
+import {
+  handlePublicCatalogInvalidateRequest,
+  handlePublicCatalogRequest,
+  invalidatePublicCatalogCache,
+} from './server/publicCatalogService.ts';
 import type { WalaKalimaContentTypeId } from './src/types/walaKalima.ts';
 import type { DifficultyLevel } from './src/types/game.ts';
 
@@ -107,8 +112,18 @@ async function startServer() {
     return verifiedUser;
   }
 
+  // Shared public catalog & settings endpoint (single-flight + SWR + ETag)
+  app.get('/api/public-catalog', async (req: Request, res: Response) => {
+    await handlePublicCatalogRequest(req, res);
+  });
+
+  app.post('/api/public-catalog/invalidate', async (req: Request, res: Response) => {
+    await handlePublicCatalogInvalidateRequest(req, res);
+  });
+
   // Public safe settings (no words ever returned)
   app.get('/api/wala-kalima/config', (_req: Request, res: Response) => {
+    res.setHeader('Cache-Control', 'public, max-age=120, s-maxage=600, stale-while-revalidate=3600');
     res.json(getPublicWalaKalimaConfig());
   });
 
@@ -200,6 +215,7 @@ async function startServer() {
         ? (body.enabledContentTypes.map(String) as WalaKalimaContentTypeId[])
         : undefined,
     });
+    invalidatePublicCatalogCache();
     res.json(updated);
   });
 

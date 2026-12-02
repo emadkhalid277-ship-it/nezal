@@ -68,6 +68,34 @@ function normalizeSettings(raw: Partial<VisualEffectsSettings>): VisualEffectsSe
 }
 
 const VISUAL_EFFECTS_FRESH_MS = 6 * 60 * 60 * 1000;
+const VISUAL_EFFECTS_STALE_MS = 24 * 60 * 60 * 1000;
+let inFlightVisualEffectsPromise: Promise<VisualEffectsSettings> | null = null;
+
+function readStoredVisualEffectsEntry(): {
+  settings: VisualEffectsSettings;
+  timestamp: number;
+} | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(VISUAL_EFFECTS_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as
+      | { timestamp?: number; settings?: Partial<VisualEffectsSettings> }
+      | Partial<VisualEffectsSettings>;
+    if (parsed && typeof parsed === 'object' && 'settings' in parsed && parsed.settings) {
+      return {
+        settings: normalizeSettings(parsed.settings),
+        timestamp: typeof parsed.timestamp === 'number' ? parsed.timestamp : 0,
+      };
+    }
+    return {
+      settings: normalizeSettings(parsed as Partial<VisualEffectsSettings>),
+      timestamp: 0,
+    };
+  } catch {
+    return null;
+  }
+}
 
 export function loadCachedVisualEffectsSettings(): VisualEffectsSettings;
 export function loadCachedVisualEffectsSettings(maxAgeMs: number): VisualEffectsSettings | null;
@@ -75,28 +103,17 @@ export function loadCachedVisualEffectsSettings(maxAgeMs?: number): VisualEffect
   if (typeof window === 'undefined') {
     return maxAgeMs !== undefined ? null : DEFAULT_VISUAL_EFFECTS_SETTINGS;
   }
-  try {
-    const raw = window.localStorage.getItem(VISUAL_EFFECTS_STORAGE_KEY);
-    if (!raw) return maxAgeMs !== undefined ? null : DEFAULT_VISUAL_EFFECTS_SETTINGS;
-    const parsed = JSON.parse(raw) as
-      | { timestamp?: number; settings?: Partial<VisualEffectsSettings> }
-      | Partial<VisualEffectsSettings>;
-    if (parsed && typeof parsed === 'object' && 'settings' in parsed && parsed.settings) {
-      if (
-        maxAgeMs !== undefined &&
-        (typeof parsed.timestamp !== 'number' || Date.now() - parsed.timestamp >= maxAgeMs)
-      ) {
-        return null;
-      }
-      return normalizeSettings(parsed.settings);
-    }
-    if (maxAgeMs !== undefined) {
-      return null;
-    }
-    return normalizeSettings(parsed as Partial<VisualEffectsSettings>);
-  } catch {
+  const entry = readStoredVisualEffectsEntry();
+  if (!entry) {
     return maxAgeMs !== undefined ? null : DEFAULT_VISUAL_EFFECTS_SETTINGS;
   }
+  if (
+    maxAgeMs !== undefined &&
+    (!entry.timestamp || Date.now() - entry.timestamp >= maxAgeMs)
+  ) {
+    return null;
+  }
+  return entry.settings;
 }
 
 function persistLocalVisualEffectsSettings(settings: VisualEffectsSettings): void {
@@ -111,6 +128,71 @@ function persistLocalVisualEffectsSettings(settings: VisualEffectsSettings): voi
   }
 }
 
+export function hydrateVisualEffectsSettingsCache(
+  settings: VisualEffectsSettings
+): VisualEffectsSettings {
+  const normalized = normalizeSettings(settings);
+  persistLocalVisualEffectsSettings(normalized);
+  memoryCachedSettings = normalized;
+  return normalized;
+}
+
+async function fetchVisualEffectsSettingsDirect(
+  fallback: VisualEffectsSettings
+): Promise<VisualEffectsSettings> {
+  if (inFlightVisualEffectsPromise) {
+    trackFirestoreOp('questions_bootstrap', 'dedup_skip', 1, 'settings/visual_effects_inflight');
+    return inFlightVisualEffectsPromise;
+  }
+
+  const run = (async () => {
+    try {
+      trackFirestoreOp('questions_bootstrap', 'read', 1, 'settings/visual_effects');
+      const docRef = doc(db, SETTINGS_COLLECTION, VISUAL_EFFECTS_DOC_ID);
+      const snap = await getDoc(docRef);
+      if (!snap.exists()) {
+        persistLocalVisualEffectsSettings(fallback);
+        memoryCachedSettings = fallback;
+        return fallback;
+      }
+      const data = snap.data() as Record<string, unknown>;
+      const normalized = normalizeSettings({
+        motionEffectsEnabled:
+          typeof data.motionEffectsEnabled === 'boolean'
+            ? data.motionEffectsEnabled
+            : true,
+        correctAnswerEffect:
+          typeof data.correctAnswerEffect === 'boolean'
+            ? data.correctAnswerEffect
+            : true,
+        wrongAnswerEffect:
+          typeof data.wrongAnswerEffect === 'boolean'
+            ? data.wrongAnswerEffect
+            : true,
+        winnerCelebrationEffect:
+          typeof data.winnerCelebrationEffect === 'boolean'
+            ? data.winnerCelebrationEffect
+            : true,
+        updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : '',
+      });
+      persistLocalVisualEffectsSettings(normalized);
+      memoryCachedSettings = normalized;
+      return normalized;
+    } catch (err) {
+      if (isFirestoreQuotaExceededError(err)) {
+        triggerFirestoreQuotaCooldown('questions_bootstrap', err);
+      }
+      memoryCachedSettings = fallback;
+      return fallback;
+    } finally {
+      inFlightVisualEffectsPromise = null;
+    }
+  })();
+
+  inFlightVisualEffectsPromise = run;
+  return run;
+}
+
 export async function fetchVisualEffectsSettingsFromFirestore(
   forceRefresh = false
 ): Promise<VisualEffectsSettings> {
@@ -119,12 +201,21 @@ export async function fetchVisualEffectsSettingsFromFirestore(
     return memoryCachedSettings;
   }
 
-  if (!forceRefresh) {
-    const freshLocal = loadCachedVisualEffectsSettings(VISUAL_EFFECTS_FRESH_MS);
-    if (freshLocal) {
-      memoryCachedSettings = freshLocal;
+  const stored = !forceRefresh ? readStoredVisualEffectsEntry() : null;
+  if (stored) {
+    const age = stored.timestamp > 0 ? Date.now() - stored.timestamp : Infinity;
+    if (age < VISUAL_EFFECTS_FRESH_MS) {
+      memoryCachedSettings = stored.settings;
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'settings/visual_effects_local');
-      return freshLocal;
+      return stored.settings;
+    }
+    if (age < VISUAL_EFFECTS_STALE_MS) {
+      memoryCachedSettings = stored.settings;
+      trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'settings/visual_effects_swr');
+      if (!isFirestoreQuotaPaused() && !inFlightVisualEffectsPromise) {
+        void fetchVisualEffectsSettingsDirect(stored.settings);
+      }
+      return stored.settings;
     }
   }
 
@@ -135,45 +226,7 @@ export async function fetchVisualEffectsSettingsFromFirestore(
     return localFallback;
   }
 
-  try {
-    trackFirestoreOp('questions_bootstrap', 'read', 1, 'settings/visual_effects');
-    const docRef = doc(db, SETTINGS_COLLECTION, VISUAL_EFFECTS_DOC_ID);
-    const snap = await getDoc(docRef);
-    if (!snap.exists()) {
-      persistLocalVisualEffectsSettings(localFallback);
-      memoryCachedSettings = localFallback;
-      return localFallback;
-    }
-    const data = snap.data() as Record<string, unknown>;
-    const normalized = normalizeSettings({
-      motionEffectsEnabled:
-        typeof data.motionEffectsEnabled === 'boolean'
-          ? data.motionEffectsEnabled
-          : true,
-      correctAnswerEffect:
-        typeof data.correctAnswerEffect === 'boolean'
-          ? data.correctAnswerEffect
-          : true,
-      wrongAnswerEffect:
-        typeof data.wrongAnswerEffect === 'boolean'
-          ? data.wrongAnswerEffect
-          : true,
-      winnerCelebrationEffect:
-        typeof data.winnerCelebrationEffect === 'boolean'
-          ? data.winnerCelebrationEffect
-          : true,
-      updatedBy: typeof data.updatedBy === 'string' ? data.updatedBy : '',
-    });
-    persistLocalVisualEffectsSettings(normalized);
-    memoryCachedSettings = normalized;
-    return normalized;
-  } catch (err) {
-    if (isFirestoreQuotaExceededError(err)) {
-      triggerFirestoreQuotaCooldown('questions_bootstrap', err);
-    }
-    memoryCachedSettings = localFallback;
-    return localFallback;
-  }
+  return fetchVisualEffectsSettingsDirect(localFallback);
 }
 
 export async function saveVisualEffectsSettingsToFirestore(
@@ -210,6 +263,11 @@ export async function saveVisualEffectsSettingsToFirestore(
   } else {
     await setDoc(docRef, docData);
   }
+
+  const { invalidateSharedPublicCatalogBestEffort } = await import(
+    '../utils/publicCatalogInvalidation'
+  );
+  void invalidateSharedPublicCatalogBestEffort();
 
   return localNormalized;
 }

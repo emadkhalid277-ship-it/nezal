@@ -248,6 +248,12 @@ export async function fetchAllMatchesForUser(
 
     return matches;
   } catch (error) {
+    if (
+      isFirestoreQuotaExceededError(error) ||
+      (error instanceof Error && error.message === 'Firestore quota paused')
+    ) {
+      throw error;
+    }
     console.warn('Error fetching user matches:', error);
     return [];
   }

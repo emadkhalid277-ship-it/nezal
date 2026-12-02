@@ -1,7 +1,6 @@
 import {
   collection,
   getDocs,
-  onSnapshot,
 } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { DEFAULT_SUBCATEGORIES } from '../data/categoriesAndSeed';
@@ -9,7 +8,6 @@ import { SubcategoryItem } from '../types/game';
 import {
   isFirestoreQuotaExceededError,
   isFirestoreQuotaPaused,
-  subscribeFirestoreQuotaState,
   trackFirestoreOp,
   triggerFirestoreQuotaCooldown,
 } from '../utils/firestoreDiagnostics';

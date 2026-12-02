@@ -11,6 +11,7 @@ import {
   Users,
 } from 'lucide-react';
 import { AlertBanner, ConfirmDialog, StatusBadge } from './ui';
+import { invalidateSharedPublicCatalogBestEffort } from '../utils/publicCatalogInvalidation';
 import {
   QuestionDedupSettings,
   SeenQuestionRecord,
@@ -379,6 +380,7 @@ export const AdminSeenQuestionsSection: React.FC<
         },
         adminUid
       );
+      void invalidateSharedPublicCatalogBestEffort();
       await onRefreshQuestionDedupSettings();
       setStatusMessage(
         'تم حفظ إعدادات منع تكرار الأسئلة بنجاح وتطبيقها على المنصة.'

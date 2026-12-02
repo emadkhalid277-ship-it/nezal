@@ -304,18 +304,19 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
     window.addEventListener('online', handleResumeOrOnline);
     document.addEventListener('visibilitychange', handleResumeOrOnline);
 
-    const pollInterval = window.setInterval(
-      () => {
-        void syncHostNow();
-      },
-      streamWarning ? 1500 : 4000
-    );
+    const pollInterval = streamWarning
+      ? window.setInterval(() => {
+          void syncHostNow();
+        }, 1500)
+      : null;
 
     return () => {
       unsubscribeStream();
       window.removeEventListener('online', handleResumeOrOnline);
       document.removeEventListener('visibilitychange', handleResumeOrOnline);
-      window.clearInterval(pollInterval);
+      if (pollInterval !== null) {
+        window.clearInterval(pollInterval);
+      }
     };
   }, [
     hostSession?.sessionId,

@@ -250,6 +250,7 @@ export async function syncUserProfile(user: User, forceSync = false): Promise<Us
 
 const ADMIN_CHECK_CACHE_TTL_MS = 12 * 60 * 60 * 1000;
 const adminCheckCache = new Map<string, { value: boolean; expiresAt: number }>();
+const inFlightAdminChecks = new Map<string, Promise<boolean>>();
 
 async function checkUserIsAdminDirect(uid: string): Promise<boolean> {
   const cached = adminCheckCache.get(uid);
@@ -277,29 +278,43 @@ async function checkUserIsAdminDirect(uid: string): Promise<boolean> {
     trackFirestoreOp('auth_profile', 'dedup_skip', 1, 'quota_paused_checkAdmin');
     return false;
   }
-  try {
-    trackFirestoreOp('auth_profile', 'read', 1, 'admins_check');
-    const snap = await getDoc(doc(db, 'admins', uid));
-    const isAdminDoc = snap.exists();
-    const expiresAt = now + ADMIN_CHECK_CACHE_TTL_MS;
-    adminCheckCache.set(uid, {
-      value: isAdminDoc,
-      expiresAt,
-    });
-    try {
-      if (typeof localStorage !== 'undefined') {
-        localStorage.setItem(`${ADMIN_CHECK_KEY_PREFIX}${uid}`, JSON.stringify({ value: isAdminDoc, expiresAt }));
-      }
-    } catch {
-      // ignore storage issues
-    }
-    return isAdminDoc;
-  } catch (err) {
-    if (isFirestoreQuotaExceededError(err)) {
-      triggerFirestoreQuotaCooldown('auth_profile', err);
-    }
-    return false;
+
+  const existingInFlight = inFlightAdminChecks.get(uid);
+  if (existingInFlight) {
+    trackFirestoreOp('auth_profile', 'dedup_skip', 1, 'admins_check_inflight');
+    return existingInFlight;
   }
+
+  const run = (async () => {
+    try {
+      trackFirestoreOp('auth_profile', 'read', 1, 'admins_check');
+      const snap = await getDoc(doc(db, 'admins', uid));
+      const isAdminDoc = snap.exists();
+      const expiresAt = Date.now() + ADMIN_CHECK_CACHE_TTL_MS;
+      adminCheckCache.set(uid, {
+        value: isAdminDoc,
+        expiresAt,
+      });
+      try {
+        if (typeof localStorage !== 'undefined') {
+          localStorage.setItem(`${ADMIN_CHECK_KEY_PREFIX}${uid}`, JSON.stringify({ value: isAdminDoc, expiresAt }));
+        }
+      } catch {
+        // ignore storage issues
+      }
+      return isAdminDoc;
+    } catch (err) {
+      if (isFirestoreQuotaExceededError(err)) {
+        triggerFirestoreQuotaCooldown('auth_profile', err);
+      }
+      return false;
+    } finally {
+      inFlightAdminChecks.delete(uid);
+    }
+  })();
+
+  inFlightAdminChecks.set(uid, run);
+  return run;
 }
 
 export async function checkUserIsAdmin(user: User | null): Promise<boolean> {

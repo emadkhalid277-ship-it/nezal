@@ -12,6 +12,11 @@ import {
   FirestoreHttpError,
   runRoomCasTransaction,
 } from './firestoreRestClient.ts';
+import {
+  getPublicCatalogEpoch,
+  peekWarmPublicCategoryMeta,
+  peekWarmPublicQuestionById,
+} from './publicCatalogService.ts';
 import { verifySubmittedAnswer } from '../src/utils/answerVerification.ts';
 import { evaluateMatchOutcome } from '../src/utils/matchOutcome.ts';
 import {
@@ -78,17 +83,32 @@ interface TtlCacheEntry<T> {
 }
 
 const firestoreQuestionCache = new Map<string, TtlCacheEntry<AuthoritativeQuestionRecord | null>>();
+const inFlightQuestionRequests = new Map<string, Promise<AuthoritativeQuestionRecord | null>>();
 const firestoreSubcategoryCache = new Map<string, TtlCacheEntry<SubcategoryItem | null>>();
 const firestoreMainCategoryCache = new Map<
   string,
   TtlCacheEntry<{ isComingSoon?: boolean; isActive?: boolean; isDeleted?: boolean } | null>
 >();
+let observedCatalogEpoch = getPublicCatalogEpoch();
+
+function syncMetadataCachesWithCatalogEpoch(): void {
+  const currentEpoch = getPublicCatalogEpoch();
+  if (currentEpoch !== observedCatalogEpoch) {
+    observedCatalogEpoch = currentEpoch;
+    firestoreQuestionCache.clear();
+    inFlightQuestionRequests.clear();
+    firestoreSubcategoryCache.clear();
+    firestoreMainCategoryCache.clear();
+  }
+}
 
 export function clearOnlineDuelCachesForTest(): void {
   firestoreQuestionCache.clear();
+  inFlightQuestionRequests.clear();
   firestoreSubcategoryCache.clear();
   firestoreMainCategoryCache.clear();
   secretAnswerCache.clear();
+  observedCatalogEpoch = getPublicCatalogEpoch();
 }
 
 let builtinSubcategoriesCache: Map<string, SubcategoryItem> | null = null;
@@ -199,6 +219,7 @@ async function resolveAuthoritativeQuestion(
   if (!rawId) return null;
   const cleanId = sanitizeDocId(rawId);
 
+  syncMetadataCachesWithCatalogEpoch();
   const now = Date.now();
   const cachedFs = firestoreQuestionCache.get(cleanId);
   if (cachedFs && cachedFs.expiresAt > now) {
@@ -209,60 +230,105 @@ async function resolveAuthoritativeQuestion(
     return questionsById.get(rawId) || questionsById.get(cleanId) || null;
   }
 
-  // 1. Check Firestore first so admin edits/custom approved questions always take precedence (cached 5m)
-  try {
-    const fsDoc = await firestoreGetDoc<TriviaQuestion & { acceptedAnswers?: string[] }>(
-      'questions',
-      cleanId,
-      idToken
-    );
-    if (fsDoc.exists && fsDoc.data) {
-      const q = fsDoc.data;
-      const mapped: AuthoritativeQuestionRecord = {
-        id: q.id || cleanId,
-        subcategoryId: q.subcategoryId,
-        category: q.category || 'عام',
-        questionText: q.questionText || '',
-        points: Number(q.points) || 100,
-        difficulty: q.difficulty || 'سهل',
-        correctAnswer: q.correctAnswer || '',
-        acceptedAnswers: Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers : undefined,
-        explanation: q.explanation || '',
-        mediaType: q.mediaType,
-        imageUrl: q.imageUrl,
-        imageDescription: q.imageDescription,
-        audioUrl: q.audioUrl,
-        audioMaxPlays: q.audioMaxPlays ?? null,
-        status: q.status,
-      };
-      firestoreQuestionCache.set(cleanId, {
-        value: mapped,
-        expiresAt: now + METADATA_CACHE_TTL_MS,
-      });
-      return q.status === 'rejected' ? null : mapped;
-    }
+  // Zero-read fast path: reuse shared server publicCatalog full cache if already warm
+  const warmPublicQ = peekWarmPublicQuestionById(rawId) || peekWarmPublicQuestionById(cleanId);
+  if (warmPublicQ) {
+    const mappedWarm: AuthoritativeQuestionRecord = {
+      id: warmPublicQ.id || cleanId,
+      subcategoryId: warmPublicQ.subcategoryId,
+      category: warmPublicQ.category || 'عام',
+      questionText: warmPublicQ.questionText || '',
+      points: Number(warmPublicQ.points) || 100,
+      difficulty: warmPublicQ.difficulty || 'سهل',
+      correctAnswer: warmPublicQ.correctAnswer || '',
+      acceptedAnswers: Array.isArray((warmPublicQ as TriviaQuestion & { acceptedAnswers?: string[] }).acceptedAnswers)
+        ? (warmPublicQ as TriviaQuestion & { acceptedAnswers?: string[] }).acceptedAnswers
+        : undefined,
+      explanation: warmPublicQ.explanation || '',
+      mediaType: warmPublicQ.mediaType,
+      imageUrl: warmPublicQ.imageUrl,
+      imageDescription: warmPublicQ.imageDescription,
+      audioUrl: warmPublicQ.audioUrl,
+      audioMaxPlays: warmPublicQ.audioMaxPlays ?? null,
+      status: warmPublicQ.status,
+    };
     firestoreQuestionCache.set(cleanId, {
-      value: null,
+      value: mappedWarm,
       expiresAt: now + METADATA_CACHE_TTL_MS,
     });
-  } catch (err) {
-    if (err instanceof FirestoreHttpError && err.status === 429) {
-      if (cachedFs?.value) {
-        return cachedFs.value.status === 'rejected' ? null : cachedFs.value;
-      }
-      const { questionsById } = await loadBuiltinCatalog();
-      const builtinFallback = questionsById.get(rawId) || questionsById.get(cleanId) || null;
-      if (builtinFallback) {
-        return builtinFallback;
-      }
-      throw err;
-    }
-    // Fallback to built-in catalog on non-quota transient error
+    return mappedWarm.status === 'rejected' ? null : mappedWarm;
   }
 
-  // 2. Built-in expanded question bank
-  const { questionsById } = await loadBuiltinCatalog();
-  return questionsById.get(rawId) || questionsById.get(cleanId) || null;
+  const existingInFlight = inFlightQuestionRequests.get(cleanId);
+  if (existingInFlight) {
+    return existingInFlight;
+  }
+
+  const lookupPromise = (async (): Promise<AuthoritativeQuestionRecord | null> => {
+    // 1. Check Firestore first so admin edits/custom approved questions always take precedence (cached 60m)
+    try {
+      const fsDoc = await firestoreGetDoc<TriviaQuestion & { acceptedAnswers?: string[] }>(
+        'questions',
+        cleanId,
+        idToken
+      );
+      if (fsDoc.exists && fsDoc.data) {
+        const q = fsDoc.data;
+        const mapped: AuthoritativeQuestionRecord = {
+          id: q.id || cleanId,
+          subcategoryId: q.subcategoryId,
+          category: q.category || 'عام',
+          questionText: q.questionText || '',
+          points: Number(q.points) || 100,
+          difficulty: q.difficulty || 'سهل',
+          correctAnswer: q.correctAnswer || '',
+          acceptedAnswers: Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers : undefined,
+          explanation: q.explanation || '',
+          mediaType: q.mediaType,
+          imageUrl: q.imageUrl,
+          imageDescription: q.imageDescription,
+          audioUrl: q.audioUrl,
+          audioMaxPlays: q.audioMaxPlays ?? null,
+          status: q.status,
+        };
+        firestoreQuestionCache.set(cleanId, {
+          value: mapped,
+          expiresAt: Date.now() + METADATA_CACHE_TTL_MS,
+        });
+        return q.status === 'rejected' ? null : mapped;
+      }
+      firestoreQuestionCache.set(cleanId, {
+        value: null,
+        expiresAt: Date.now() + METADATA_CACHE_TTL_MS,
+      });
+    } catch (err) {
+      if (err instanceof FirestoreHttpError && err.status === 429) {
+        if (cachedFs?.value) {
+          return cachedFs.value.status === 'rejected' ? null : cachedFs.value;
+        }
+        const { questionsById } = await loadBuiltinCatalog();
+        const builtinFallback = questionsById.get(rawId) || questionsById.get(cleanId) || null;
+        if (builtinFallback) {
+          return builtinFallback;
+        }
+        throw err;
+      }
+      // Fallback to built-in catalog on non-quota transient error
+    }
+
+    // 2. Built-in expanded question bank
+    const { questionsById } = await loadBuiltinCatalog();
+    return questionsById.get(rawId) || questionsById.get(cleanId) || null;
+  })();
+
+  inFlightQuestionRequests.set(cleanId, lookupPromise);
+  try {
+    return await lookupPromise;
+  } finally {
+    if (inFlightQuestionRequests.get(cleanId) === lookupPromise) {
+      inFlightQuestionRequests.delete(cleanId);
+    }
+  }
 }
 
 interface MainCatFlags {
@@ -279,8 +345,36 @@ async function checkSubcategoriesComingSoonBatch(
   const out = new Map<string, { exists: boolean; isComingSoon: boolean; name: string }>();
   if (uniqueRawIds.length === 0) return out;
 
+  syncMetadataCachesWithCatalogEpoch();
   const subcategoriesById = await loadBuiltinSubcategories();
   const now = Date.now();
+  const warmMeta = peekWarmPublicCategoryMeta();
+  if (warmMeta) {
+    for (const rawId of uniqueRawIds) {
+      const cleanId = sanitizeDocId(rawId);
+      const warmSub = warmMeta.subcategoriesById.get(rawId) || warmMeta.subcategoriesById.get(cleanId);
+      if (warmSub) {
+        firestoreSubcategoryCache.set(cleanId, {
+          value: warmSub,
+          expiresAt: now + METADATA_CACHE_TTL_MS,
+        });
+        if (warmSub.mainCategoryId) {
+          const cleanMainId = sanitizeDocId(warmSub.mainCategoryId);
+          const warmMain = warmMeta.mainCategoriesById.get(warmSub.mainCategoryId) || warmMeta.mainCategoriesById.get(cleanMainId);
+          if (warmMain) {
+            firestoreMainCategoryCache.set(cleanMainId, {
+              value: {
+                isComingSoon: warmMain.isComingSoon,
+                isActive: warmMain.isActive,
+                isDeleted: warmMain.isDeleted,
+              },
+              expiresAt: now + METADATA_CACHE_TTL_MS,
+            });
+          }
+        }
+      }
+    }
+  }
 
   const resolvedState = new Map<
     string,
@@ -472,7 +566,7 @@ function generateRoomCode(): string {
 }
 
 function makeEventId(prefix: string): string {
-  return `${prefix}_${Date.now()}_${crypto.randomBytes(3).toString('hex')}`;
+  return `${prefix}_${Date.now().toString(36)}_${crypto.randomBytes(2).toString('hex')}`;
 }
 
 function nextMonotonicTimestamp(room?: Partial<OnlineGameRoom> | null): number {
@@ -488,19 +582,81 @@ function clampActionMessage(raw: string, maxLen = 450): string {
   return `${clean.slice(0, Math.max(0, maxLen - 1)).trimEnd()}…`;
 }
 
+/**
+ * Strips fields not rendered by the frontend event feed or match summary
+ * (`actorRole`, `actorName`, `tileKey`, `submittedAnswer`, `correctAnswer`,
+ * `earnedPoints`, `nextTurnRole`, `nextTurnName`) and avoids duplicating
+ * `questionText` on `question_selected` (shown live in `activeQuestion` and
+ * logged once on resolution). Full details remain on `lastResolvedTurn`.
+ */
+export function compactEventForLog(entry: RoomEventEntry): RoomEventEntry {
+  const compact: RoomEventEntry = {
+    id: entry.id,
+    type: entry.type,
+    timestamp: entry.timestamp,
+    message: clampActionMessage(entry.message, 450),
+  };
+
+  if (entry.type === 'answer_submitted' && typeof entry.isCorrect === 'boolean') {
+    compact.isCorrect = entry.isCorrect;
+  }
+
+  if (
+    (entry.type === 'answer_submitted' || entry.type === 'question_timeout') &&
+    entry.questionText
+  ) {
+    if (entry.subcategoryName) compact.subcategoryName = entry.subcategoryName;
+    if (typeof entry.points === 'number') compact.points = entry.points;
+    compact.questionText = entry.questionText;
+  }
+
+  return compact;
+}
+
 function appendEventLog(
   currentLog: RoomEventEntry[] | undefined,
   entry: RoomEventEntry
 ): RoomEventEntry[] {
-  const safeEntry: RoomEventEntry = {
-    ...entry,
-    message: clampActionMessage(entry.message, 450),
-  };
-  const list = Array.isArray(currentLog) ? [...currentLog, safeEntry] : [safeEntry];
+  const safeEntry = compactEventForLog(entry);
+  const existing = Array.isArray(currentLog) ? currentLog.map(compactEventForLog) : [];
+  const list = [...existing, safeEntry];
   if (list.length > MAX_EVENT_LOG_ITEMS) {
     return list.slice(list.length - MAX_EVENT_LOG_ITEMS);
   }
   return list;
+}
+
+/**
+ * Transitions the pending `question_selected` entry for the current open turn
+ * into its final resolved event (`answer_submitted` / `question_timeout`),
+ * keeping live feedback while open and 1 clean result row per turn afterward.
+ */
+function resolveTurnInEventLog(
+  currentLog: RoomEventEntry[] | undefined,
+  resolvedEntry: RoomEventEntry
+): RoomEventEntry[] {
+  const existing = Array.isArray(currentLog) ? currentLog.map(compactEventForLog) : [];
+  let pendingIdx = -1;
+  for (let i = existing.length - 1; i >= 0; i--) {
+    const t = existing[i].type;
+    if (t === 'question_selected') {
+      pendingIdx = i;
+      break;
+    }
+    if (
+      t === 'answer_submitted' ||
+      t === 'question_timeout' ||
+      t === 'match_started' ||
+      t === 'match_restarted'
+    ) {
+      break;
+    }
+  }
+  const filtered =
+    pendingIdx >= 0
+      ? [...existing.slice(0, pendingIdx), ...existing.slice(pendingIdx + 1)]
+      : existing;
+  return appendEventLog(filtered, resolvedEntry);
 }
 
 function resolveActorRole(room: OnlineGameRoom, uid: string): TurnRole | null {
@@ -880,14 +1036,13 @@ export async function handleCreateOnlineRoom(req: Request, res: Response): Promi
         roundUsedQuestionIds: [],
         activeQuestion: null,
         lastResolvedTurn: null,
-        eventLog: [initialEvent],
+        eventLog: appendEventLog([], initialEvent),
         winnerTeamId: null,
         winnerTeamName: null,
         winnerScore: 0,
         lastActionMessage: initialEvent.message,
         lastActionAt: now,
         hostLastSeen: now,
-        playerRequests: {},
         createdAt: now,
         updatedAt: now,
       };
@@ -1761,12 +1916,11 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             difficulty: authQ.difficulty,
             questionText: authQ.questionText,
             correctAnswer: '',
-            explanation: '',
-            mediaType: authQ.mediaType,
-            imageUrl: authQ.imageUrl || '',
-            imageDescription: authQ.imageDescription || '',
-            audioUrl: authQ.audioUrl || '',
-            audioMaxPlays: authQ.audioMaxPlays ?? null,
+            ...(authQ.mediaType ? { mediaType: authQ.mediaType } : {}),
+            ...(authQ.imageUrl ? { imageUrl: authQ.imageUrl } : {}),
+            ...(authQ.imageDescription ? { imageDescription: authQ.imageDescription } : {}),
+            ...(authQ.audioUrl ? { audioUrl: authQ.audioUrl } : {}),
+            ...(authQ.audioMaxPlays != null ? { audioMaxPlays: authQ.audioMaxPlays } : {}),
             isAnswerRevealed: false,
             openedAt: now,
             openedByHostId: user.uid,
@@ -1774,13 +1928,7 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             openedByUid: user.uid,
             openedByName: actorName,
             submissionStatus: 'awaiting_answer',
-            submittedByRole: null,
-            submittedByUid: null,
-            submittedByName: null,
-            submittedAnswer: null,
-            isCorrect: null,
             earnedPoints: 0,
-            resolvedAt: null,
           };
 
           secretAnswerCache.set(`${code}__${tileKey}__${now}`, {
@@ -1956,7 +2104,7 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
             ...(aq.openedByName ? { openedByName: aq.openedByName } : {}),
           };
 
-          let nextLog = appendEventLog(room.eventLog, answerEvent);
+          let nextLog = resolveTurnInEventLog(room.eventLog, answerEvent);
           if (outcomeData.finishEvent) {
             nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
           }
@@ -2108,7 +2256,7 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
             ...(aq.openedByName ? { openedByName: aq.openedByName } : {}),
           };
 
-          let nextLog = appendEventLog(room.eventLog, timeoutEvent);
+          let nextLog = resolveTurnInEventLog(room.eventLog, timeoutEvent);
           if (outcomeData.finishEvent) {
             nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
           }
@@ -2331,7 +2479,7 @@ export async function handleWalaKalimaCommit(req: Request, res: Response): Promi
             message: msg,
           };
 
-          let nextLog = appendEventLog(room.eventLog, wkEvent);
+          let nextLog = resolveTurnInEventLog(room.eventLog, wkEvent);
           if (outcomeData.finishEvent) {
             nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
           }
@@ -2481,7 +2629,7 @@ export async function handleRestartOnlineMatch(req: Request, res: Response): Pro
             winnerTeamId: null,
             winnerTeamName: null,
             winnerScore: 0,
-            eventLog: appendEventLog(room.eventLog, {
+            eventLog: appendEventLog([], {
               id: makeEventId('evt_restart'),
               type: 'match_restarted',
               timestamp: now,

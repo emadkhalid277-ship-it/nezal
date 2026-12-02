@@ -1,4 +1,9 @@
 import { loadFirebaseConfig } from './cloudinarySignCore.ts';
+import {
+  computeJitteredBackoffMs,
+  isRetryableTransientStatus,
+  withJitteredRetry,
+} from '../src/utils/retryBackoff.ts';
 
 export const SERVER_QUOTA_COOLDOWN_MS = 20_000;
 export const SERVER_QUOTA_EXCEEDED_MESSAGE =
@@ -287,32 +292,47 @@ export async function firestoreGetDoc<T>(
   docId: string,
   idToken?: string
 ): Promise<FirestoreDocResponse<T>> {
-  throwIfServerQuotaCoolingDown(collectionPath, 'get');
   const url = buildDocumentUrl(collectionPath, docId);
   const headers: Record<string, string> = {};
   if (idToken) {
     headers.Authorization = `Bearer ${idToken}`;
   }
 
-  recordCollectionOp(collectionPath, 'reads');
-  const res = await fetch(url, { method: 'GET', headers });
-  if (res.status === 404) {
-    return { exists: false, data: null };
-  }
-  if (!res.ok) {
-    const err = await parseFirestoreError(res);
-    throwMappedFirestoreError(res.status, err.code, err.message, collectionPath);
-  }
+  return withJitteredRetry(
+    async () => {
+      throwIfServerQuotaCoolingDown(collectionPath, 'get');
+      recordCollectionOp(collectionPath, 'reads');
+      const res = await fetch(url, { method: 'GET', headers });
+      if (res.status === 404) {
+        return { exists: false, data: null };
+      }
+      if (!res.ok) {
+        const err = await parseFirestoreError(res);
+        throwMappedFirestoreError(res.status, err.code, err.message, collectionPath);
+      }
 
-  const docJson = (await res.json()) as {
-    fields?: Record<string, FirestoreRawValue>;
-    updateTime?: string;
-  };
-  return {
-    exists: true,
-    data: docFieldsToObject<T>(docJson.fields),
-    updateTime: docJson.updateTime,
-  };
+      const docJson = (await res.json()) as {
+        fields?: Record<string, FirestoreRawValue>;
+        updateTime?: string;
+      };
+      return {
+        exists: true,
+        data: docFieldsToObject<T>(docJson.fields),
+        updateTime: docJson.updateTime,
+      };
+    },
+    {
+      maxAttempts: 2,
+      baseMs: 60,
+      maxMs: 400,
+      shouldRetry: (err) => {
+        if (err instanceof FirestoreHttpError) {
+          return isRetryableTransientStatus(err.status);
+        }
+        return true;
+      },
+    }
+  );
 }
 
 export async function firestoreBatchGetDocs<T>(
@@ -340,8 +360,6 @@ export async function firestoreBatchGetDocs<T>(
     }
   }
 
-  throwIfServerQuotaCoolingDown('batchGet', 'batchGet');
-
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     cfg.projectId
   )}/databases/${encodeURIComponent(dbId)}/documents:batchGet`;
@@ -353,30 +371,46 @@ export async function firestoreBatchGetDocs<T>(
     headers.Authorization = `Bearer ${idToken}`;
   }
 
-  // Record 1 read per requested unique document path
-  for (const fullPath of uniquePaths) {
-    recordCollectionOp(pathToCollection.get(fullPath) || 'unknown', 'reads');
-  }
+  const items = await withJitteredRetry(
+    async () => {
+      throwIfServerQuotaCoolingDown('batchGet', 'batchGet');
+      // Record 1 read per requested unique document path
+      for (const fullPath of uniquePaths) {
+        recordCollectionOp(pathToCollection.get(fullPath) || 'unknown', 'reads');
+      }
 
-  const res = await fetch(url, {
-    method: 'POST',
-    headers,
-    body: JSON.stringify({ documents: uniquePaths }),
-  });
+      const res = await fetch(url, {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ documents: uniquePaths }),
+      });
 
-  if (!res.ok) {
-    const err = await parseFirestoreError(res);
-    throwMappedFirestoreError(res.status, err.code, err.message, 'batchGet');
-  }
+      if (!res.ok) {
+        const err = await parseFirestoreError(res);
+        throwMappedFirestoreError(res.status, err.code, err.message, 'batchGet');
+      }
 
-  const items = (await res.json()) as Array<{
-    found?: {
-      name?: string;
-      fields?: Record<string, FirestoreRawValue>;
-      updateTime?: string;
-    };
-    missing?: string;
-  }>;
+      return (await res.json()) as Array<{
+        found?: {
+          name?: string;
+          fields?: Record<string, FirestoreRawValue>;
+          updateTime?: string;
+        };
+        missing?: string;
+      }>;
+    },
+    {
+      maxAttempts: 2,
+      baseMs: 60,
+      maxMs: 400,
+      shouldRetry: (err) => {
+        if (err instanceof FirestoreHttpError) {
+          return isRetryableTransientStatus(err.status);
+        }
+        return true;
+      },
+    }
+  );
 
   if (Array.isArray(items)) {
     for (const item of items) {
@@ -439,11 +473,29 @@ export async function firestorePatchDocWithUpdateTime<T extends Record<string, u
   docId: string,
   data: T,
   updateTime: string,
-  idToken: string
+  idToken: string,
+  updateMaskPaths?: string[]
 ): Promise<{ data: T; updateTime?: string }> {
   throwIfServerQuotaCoolingDown(collectionPath, 'patch');
   const baseUrl = buildDocumentUrl(collectionPath, docId);
-  const url = `${baseUrl}?currentDocument.updateTime=${encodeURIComponent(updateTime)}`;
+  const maskParams =
+    Array.isArray(updateMaskPaths) && updateMaskPaths.length > 0
+      ? updateMaskPaths
+          .map((fieldPath) => `&updateMask.fieldPaths=${encodeURIComponent(fieldPath)}`)
+          .join('')
+      : '';
+  const url = `${baseUrl}?currentDocument.updateTime=${encodeURIComponent(updateTime)}${maskParams}`;
+
+  let payloadObj: Record<string, unknown> = data;
+  if (Array.isArray(updateMaskPaths) && updateMaskPaths.length > 0) {
+    const masked: Record<string, unknown> = {};
+    for (const fieldPath of updateMaskPaths) {
+      if (Object.prototype.hasOwnProperty.call(data, fieldPath) && data[fieldPath] !== undefined) {
+        masked[fieldPath] = data[fieldPath];
+      }
+    }
+    payloadObj = masked;
+  }
 
   recordCollectionOp(collectionPath, 'writes');
   const res = await fetch(url, {
@@ -453,7 +505,7 @@ export async function firestorePatchDocWithUpdateTime<T extends Record<string, u
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
-      fields: objectToDocFields(data),
+      fields: objectToDocFields(payloadObj),
     }),
   });
 
@@ -470,6 +522,41 @@ export async function firestorePatchDocWithUpdateTime<T extends Record<string, u
     data: docFieldsToObject<T>(docJson.fields),
     updateTime: docJson.updateTime,
   };
+}
+
+function computeChangedTopLevelKeys(
+  prevObj: Record<string, unknown>,
+  nextObj: Record<string, unknown>
+): { changedKeys: string[]; hasDeletedKeys: boolean } {
+  const hasDeletedKeys = Object.keys(prevObj).some(
+    (k) =>
+      prevObj[k] !== undefined &&
+      (!Object.prototype.hasOwnProperty.call(nextObj, k) || nextObj[k] === undefined)
+  );
+  if (hasDeletedKeys) {
+    return { changedKeys: [], hasDeletedKeys: true };
+  }
+
+  const changedKeys: string[] = [];
+  for (const [key, nextVal] of Object.entries(nextObj)) {
+    if (nextVal === undefined) continue;
+    const prevVal = prevObj[key];
+    if (prevVal === nextVal) continue;
+    if (
+      prevVal === undefined ||
+      typeof prevVal !== typeof nextVal ||
+      prevVal === null ||
+      nextVal === null ||
+      typeof nextVal !== 'object'
+    ) {
+      changedKeys.push(key);
+      continue;
+    }
+    if (JSON.stringify(prevVal) !== JSON.stringify(nextVal)) {
+      changedKeys.push(key);
+    }
+  }
+  return { changedKeys, hasDeletedKeys: false };
 }
 
 export async function runRoomCasTransaction<T extends Record<string, unknown>>(params: {
@@ -497,13 +584,19 @@ export async function runRoomCasTransaction<T extends Record<string, unknown>>(p
       return { data: fetched.data, changed: false };
     }
 
+    const { changedKeys, hasDeletedKeys } = computeChangedTopLevelKeys(fetched.data, updated);
+    if (!hasDeletedKeys && changedKeys.length === 0) {
+      return { data: fetched.data, changed: false };
+    }
+
     try {
       const committed = await firestorePatchDocWithUpdateTime<T>(
         'gameRooms',
         docId,
         updated,
         fetched.updateTime,
-        params.idToken
+        params.idToken,
+        hasDeletedKeys ? undefined : changedKeys
       );
       return { data: committed.data, changed: true };
     } catch (err) {
@@ -520,7 +613,8 @@ export async function runRoomCasTransaction<T extends Record<string, unknown>>(p
         i < attempts - 1
       ) {
         serverFirestoreStats.conflicts409 += 1;
-        await new Promise((r) => setTimeout(r, 35 * (i + 1)));
+        const casDelayMs = computeJitteredBackoffMs(i, { baseMs: 45, maxMs: 220, jitterRatio: 0.45 });
+        await new Promise((r) => setTimeout(r, casDelayMs));
         continue;
       }
       throw err;
@@ -533,3 +627,147 @@ export async function runRoomCasTransaction<T extends Record<string, unknown>>(p
     'تعارض في التحديث المتزامن للغرفة، يرجى المحاولة مجدداً.'
   );
 }
+
+export interface FirestoreListedDoc<T> {
+  id: string;
+  data: T;
+  updateTime?: string;
+}
+
+function extractDocIdFromResourceName(name: string): string {
+  const idx = name.lastIndexOf('/');
+  return idx >= 0 ? name.slice(idx + 1) : name;
+}
+
+export async function firestoreListCollectionDocs<T>(
+  collectionPath: string,
+  options?: { idToken?: string; pageSize?: number; maxPages?: number }
+): Promise<FirestoreListedDoc<T>[]> {
+  const cfg = loadFirebaseConfig();
+  const dbId = getDatabaseId();
+  const cleanCollection = collectionPath.replace(/^\/+|\/+$/g, '');
+  const pageSize = Math.max(1, Math.min(1000, options?.pageSize ?? 500));
+  const maxPages = Math.max(1, Math.min(50, options?.maxPages ?? 20));
+  const headers: Record<string, string> = {};
+  if (options?.idToken) {
+    headers.Authorization = `Bearer ${options.idToken}`;
+  }
+
+  const allDocs: FirestoreListedDoc<T>[] = [];
+  let pageToken: string | undefined;
+
+  for (let page = 0; page < maxPages; page++) {
+    throwIfServerQuotaCoolingDown(cleanCollection, 'list');
+    const url = new URL(
+      `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+        cfg.projectId
+      )}/databases/${encodeURIComponent(dbId)}/documents/${cleanCollection}`
+    );
+    url.searchParams.set('pageSize', String(pageSize));
+    if (pageToken) {
+      url.searchParams.set('pageToken', pageToken);
+    }
+
+    const res = await fetch(url.toString(), { method: 'GET', headers });
+    if (res.status === 404) {
+      recordCollectionOp(cleanCollection, 'reads');
+      return allDocs;
+    }
+    if (!res.ok) {
+      const err = await parseFirestoreError(res);
+      throwMappedFirestoreError(res.status, err.code, err.message, cleanCollection);
+    }
+
+    const json = (await res.json()) as {
+      documents?: Array<{
+        name?: string;
+        fields?: Record<string, FirestoreRawValue>;
+        updateTime?: string;
+      }>;
+      nextPageToken?: string;
+    };
+
+    const pageDocs = Array.isArray(json.documents) ? json.documents : [];
+    const billedReads = page === 0 ? Math.max(1, pageDocs.length) : pageDocs.length;
+    for (let r = 0; r < billedReads; r++) {
+      recordCollectionOp(cleanCollection, 'reads');
+    }
+
+    for (const d of pageDocs) {
+      if (!d.name) continue;
+      allDocs.push({
+        id: extractDocIdFromResourceName(d.name),
+        data: docFieldsToObject<T>(d.fields),
+        updateTime: d.updateTime,
+      });
+    }
+
+    if (!json.nextPageToken) {
+      break;
+    }
+    pageToken = json.nextPageToken;
+  }
+
+  return allDocs;
+}
+
+export async function firestoreRunStructuredQuery<T>(
+  collectionPath: string,
+  structuredQuery: Record<string, unknown>,
+  options?: { idToken?: string }
+): Promise<FirestoreListedDoc<T>[]> {
+  throwIfServerQuotaCoolingDown(collectionPath, 'runQuery');
+  const cfg = loadFirebaseConfig();
+  const dbId = getDatabaseId();
+  const cleanCollection = collectionPath.replace(/^\/+|\/+$/g, '');
+  const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
+    cfg.projectId
+  )}/databases/${encodeURIComponent(dbId)}/documents:runQuery`;
+
+  const headers: Record<string, string> = {
+    'Content-Type': 'application/json',
+  };
+  if (options?.idToken) {
+    headers.Authorization = `Bearer ${options.idToken}`;
+  }
+
+  const res = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: JSON.stringify({ structuredQuery }),
+  });
+
+  if (!res.ok) {
+    const err = await parseFirestoreError(res);
+    throwMappedFirestoreError(res.status, err.code, err.message, cleanCollection);
+  }
+
+  const rows = (await res.json()) as Array<{
+    document?: {
+      name?: string;
+      fields?: Record<string, FirestoreRawValue>;
+      updateTime?: string;
+    };
+  }>;
+
+  const docs: FirestoreListedDoc<T>[] = [];
+  if (Array.isArray(rows)) {
+    for (const row of rows) {
+      if (row?.document?.name) {
+        docs.push({
+          id: extractDocIdFromResourceName(row.document.name),
+          data: docFieldsToObject<T>(row.document.fields),
+          updateTime: row.document.updateTime,
+        });
+      }
+    }
+  }
+
+  const billedReads = Math.max(1, docs.length);
+  for (let r = 0; r < billedReads; r++) {
+    recordCollectionOp(cleanCollection, 'reads');
+  }
+
+  return docs;
+}
+

@@ -26,17 +26,94 @@ async function parseJsonOrThrow<T>(res: Response): Promise<T> {
   return data as T;
 }
 
-export async function fetchWalaKalimaPublicConfig(): Promise<WalaKalimaSettings> {
+const WALA_KALIMA_CONFIG_STORAGE_KEY = 'nizal_wala_kalima_config_v1';
+const WALA_KALIMA_FRESH_MS = 6 * 60 * 60 * 1000;
+const WALA_KALIMA_STALE_MS = 24 * 60 * 60 * 1000;
+let memoryWalaKalimaConfig: { settings: WalaKalimaSettings; timestamp: number } | null = null;
+let inFlightWalaKalimaConfig: Promise<WalaKalimaSettings> | null = null;
+
+export function hydrateWalaKalimaConfigCache(settings: WalaKalimaSettings): void {
+  const now = Date.now();
+  memoryWalaKalimaConfig = { settings, timestamp: now };
   try {
-    const res = await fetch('/api/wala-kalima/config', {
-      method: 'GET',
-      cache: 'no-store',
-    });
-    if (!res.ok) return DEFAULT_WALA_KALIMA_SETTINGS;
-    return (await res.json()) as WalaKalimaSettings;
+    if (typeof window !== 'undefined' && window.localStorage) {
+      window.localStorage.setItem(
+        WALA_KALIMA_CONFIG_STORAGE_KEY,
+        JSON.stringify({ timestamp: now, settings })
+      );
+    }
   } catch {
-    return DEFAULT_WALA_KALIMA_SETTINGS;
+    // ignore storage quota errors
   }
+}
+
+function readStoredWalaKalimaConfig(): { settings: WalaKalimaSettings; timestamp: number } | null {
+  if (typeof window === 'undefined') return null;
+  try {
+    const raw = window.localStorage.getItem(WALA_KALIMA_CONFIG_STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw) as { timestamp?: number; settings?: WalaKalimaSettings };
+    if (parsed?.settings && typeof parsed.timestamp === 'number') {
+      return { settings: parsed.settings, timestamp: parsed.timestamp };
+    }
+  } catch {
+    // ignore parse issues
+  }
+  return null;
+}
+
+export async function fetchWalaKalimaPublicConfig(
+  forceRefresh = false
+): Promise<WalaKalimaSettings> {
+  const now = Date.now();
+  if (!forceRefresh && memoryWalaKalimaConfig) {
+    const age = now - memoryWalaKalimaConfig.timestamp;
+    if (age < WALA_KALIMA_FRESH_MS) {
+      return memoryWalaKalimaConfig.settings;
+    }
+  }
+
+  const stored = !forceRefresh ? readStoredWalaKalimaConfig() : null;
+  if (!forceRefresh && stored) {
+    const age = now - stored.timestamp;
+    if (age < WALA_KALIMA_FRESH_MS) {
+      memoryWalaKalimaConfig = stored;
+      return stored.settings;
+    }
+    if (age < WALA_KALIMA_STALE_MS) {
+      memoryWalaKalimaConfig = stored;
+      if (!inFlightWalaKalimaConfig) {
+        void fetchWalaKalimaPublicConfig(true).catch(() => {});
+      }
+      return stored.settings;
+    }
+  }
+
+  if (inFlightWalaKalimaConfig) {
+    return inFlightWalaKalimaConfig;
+  }
+
+  const run = (async () => {
+    try {
+      const res = await fetch('/api/wala-kalima/config', {
+        method: 'GET',
+        ...(forceRefresh ? { cache: 'no-store' as const } : {}),
+      });
+      if (!res.ok) {
+        return memoryWalaKalimaConfig?.settings || stored?.settings || DEFAULT_WALA_KALIMA_SETTINGS;
+      }
+      const cfg = (await res.json()) as WalaKalimaSettings;
+      hydrateWalaKalimaConfigCache(cfg);
+      return cfg;
+    } catch {
+      return memoryWalaKalimaConfig?.settings || stored?.settings || DEFAULT_WALA_KALIMA_SETTINGS;
+    } finally {
+      inFlightWalaKalimaConfig = null;
+    }
+  })();
+
+  inFlightWalaKalimaConfig = run;
+  return run;
 }
 
 export async function createWalaKalimaRoundSession(params: {
@@ -313,5 +390,7 @@ export async function updateAdminWalaKalimaSettingsApi(
     },
     body: JSON.stringify(payload),
   });
-  return parseJsonOrThrow<WalaKalimaSettings>(res);
+  const saved = await parseJsonOrThrow<WalaKalimaSettings>(res);
+  hydrateWalaKalimaConfigCache(saved);
+  return saved;
 }
