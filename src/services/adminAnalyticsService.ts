@@ -1443,77 +1443,9 @@ export function computeAdminAnalytics(
   };
 }
 
-// Subscribe to live Firestore changes on match collections (debounced so updates appear automatically)
-export function subscribeToAdminMatchUpdates(onChange: () => void): () => void {
-  if (isFirestoreQuotaPaused()) {
-    return () => {};
-  }
-
-  let timer: number | null = null;
-  let initialSessions = true;
-  let initialUserMatches = true;
-  let unsubSessions: (() => void) | null = null;
-  let unsubUserMatches: (() => void) | null = null;
-
-  const trigger = () => {
-    if (isFirestoreQuotaPaused()) return;
-    if (timer) window.clearTimeout(timer);
-    timer = window.setTimeout(() => {
-      if (!isFirestoreQuotaPaused()) {
-        onChange();
-      }
-    }, 1200);
-  };
-
-  trackFirestoreOp('match_sync', 'listener_attach', 2, 'admin_match_updates');
-  unsubSessions = onSnapshot(
-    collection(db, 'gameSessions'),
-    (snap) => {
-      trackFirestoreOp('match_sync', 'listener_snapshot', Math.max(1, snap.size), 'admin_gameSessions');
-      if (initialSessions) {
-        initialSessions = false;
-        return;
-      }
-      trigger();
-    },
-    (err) => {
-      if (isFirestoreQuotaExceededError(err)) {
-        triggerFirestoreQuotaCooldown('match_sync', err);
-      }
-    }
-  );
-
-  unsubUserMatches = onSnapshot(
-    collection(db, 'userGameMatches'),
-    (snap) => {
-      trackFirestoreOp('match_sync', 'listener_snapshot', Math.max(1, snap.size), 'admin_userGameMatches');
-      if (initialUserMatches) {
-        initialUserMatches = false;
-        return;
-      }
-      trigger();
-    },
-    (err) => {
-      if (isFirestoreQuotaExceededError(err)) {
-        triggerFirestoreQuotaCooldown('match_sync', err);
-      }
-    }
-  );
-
-  const unsubQuota = subscribeFirestoreQuotaState((state) => {
-    if (state.paused) {
-      if (timer) window.clearTimeout(timer);
-      unsubSessions?.();
-      unsubUserMatches?.();
-      unsubSessions = null;
-      unsubUserMatches = null;
-    }
-  });
-
-  return () => {
-    unsubQuota();
-    if (timer) window.clearTimeout(timer);
-    unsubSessions?.();
-    unsubUserMatches?.();
-  };
+// Phase 5 Opt 1: Whole-collection onSnapshot listeners on `gameSessions` and `userGameMatches`
+// were removed to prevent unbounded Firestore snapshot reads whenever matches update.
+// Admin analytics loads on mount and on explicit refresh via `fetchRawMatchCollectionsForAdmin`.
+export function subscribeToAdminMatchUpdates(_onChange: () => void): () => void {
+  return () => {};
 }

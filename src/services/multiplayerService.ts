@@ -15,6 +15,31 @@ import {
   trackFirestoreOp,
   triggerFirestoreQuotaCooldown,
 } from '../utils/firestoreDiagnostics';
+import { computeClockOffsetMs } from './walaKalimaService';
+import { normalizeQuestionTimerDuration } from '../utils/timerDuration';
+
+let latestRoomClockOffsetMs: number | null = null;
+let hasMeasuredRttRoomClockOffset = false;
+
+export function getLatestRoomClockOffsetMs(): number | null {
+  return latestRoomClockOffsetMs;
+}
+
+export function recordRoomServerClockOffset(
+  serverNow: number | undefined,
+  t0?: number,
+  t1?: number
+): number | null {
+  const offset = computeClockOffsetMs(serverNow, t0, t1);
+  if (offset === null) return latestRoomClockOffsetMs;
+  if (typeof t0 === 'number' && typeof t1 === 'number') {
+    latestRoomClockOffsetMs = offset;
+    hasMeasuredRttRoomClockOffset = true;
+  } else if (!hasMeasuredRttRoomClockOffset) {
+    latestRoomClockOffsetMs = offset;
+  }
+  return latestRoomClockOffsetMs;
+}
 
 export class RoomApiError extends Error {
   status: number;
@@ -279,22 +304,28 @@ async function callRoomApi<T>(
   let idToken = await getIdTokenOrThrow(effectiveUser);
   trackFirestoreOp('online_api', 'api_call', 1, path);
 
+  let reqStartedAt = Date.now();
   let res = await doFetchWithToken(idToken);
   if (res.status === 401 && effectiveUser) {
     try {
       idToken = await effectiveUser.getIdToken(true);
+      reqStartedAt = Date.now();
       res = await doFetchWithToken(idToken);
     } catch {
       // Keep original 401 response if forced refresh fails
     }
   }
+  const reqFinishedAt = Date.now();
 
   const payload = (await res.json().catch(() => ({}))) as {
     error?: string;
     code?: string;
     retryAfterMs?: number;
+    serverNow?: number;
     room?: OnlineGameRoom;
   } & Record<string, unknown>;
+
+  recordRoomServerClockOffset(payload?.serverNow, reqStartedAt, reqFinishedAt);
 
   if (!res.ok) {
     const resolvedCode = payload?.code || `HTTP_${res.status}`;
@@ -354,7 +385,7 @@ export async function createOnlineRoom(params: CreateRoomParams): Promise<Online
     '/api/online-rooms',
     {
       hostName: params.hostName,
-      timerDuration: params.timerDuration || 60,
+      timerDuration: normalizeQuestionTimerDuration(params.timerDuration, 60),
       customTeams: params.customTeams,
     },
     params.user
@@ -593,11 +624,14 @@ export async function submitOnlineAnswer(params: {
   return res.room;
 }
 
-export async function timeoutOrSkipOnlineQuestion(code: string): Promise<OnlineGameRoom> {
+export async function timeoutOrSkipOnlineQuestion(
+  code: string,
+  reason?: 'timeout' | 'skip'
+): Promise<OnlineGameRoom> {
   const cleanCode = code.trim().toUpperCase();
   const res = await callRoomApi<{ room: OnlineGameRoom }>(
     `/api/online-rooms/${encodeURIComponent(cleanCode)}/timeout-question`,
-    {}
+    reason ? { reason } : {}
   );
   return res.room;
 }

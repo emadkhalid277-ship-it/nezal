@@ -631,7 +631,8 @@
         "hostLastSeen": { "type": "number" },
         "playerRequests": { "type": "object" },
         "createdAt": { "type": ["number", "string"], "format": "date-time" },
-        "updatedAt": { "type": ["number", "string"], "format": "date-time" }
+        "updatedAt": { "type": ["number", "string"], "format": "date-time" },
+        "expireAt": { "type": ["string", "null"], "format": "date-time", "description": "Optional Firestore TTL expiration timestamp set only on finished rooms" }
       },
       "required": ["id", "teams", "status"]
     },

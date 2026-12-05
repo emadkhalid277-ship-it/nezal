@@ -64,6 +64,7 @@ import {
   AnswerVerificationResult,
   verifySubmittedAnswer,
 } from '../utils/answerVerification';
+import { normalizeQuestionTimerDuration } from '../utils/timerDuration';
 
 interface OrderedTeamSelectionItem {
   subcategoryId: string;
@@ -193,13 +194,18 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     return {};
   });
 
+  const safeTimerDuration = normalizeQuestionTimerDuration(timerDuration, 60);
+
   const [activeSelection, setActiveSelection] =
     useState<ActiveSelectionState | null>(() => {
       try {
         const saved = localStorage.getItem(ACTIVE_MODAL_STORAGE_KEY);
         if (saved) {
           const parsed = JSON.parse(saved);
-          if (parsed?.activeSelection?.tileKey) {
+          if (
+            parsed?.activeSelection?.tileKey &&
+            !usedTileKeys.includes(parsed.activeSelection.tileKey)
+          ) {
             return parsed.activeSelection;
           }
         }
@@ -214,7 +220,12 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       const saved = localStorage.getItem(ACTIVE_MODAL_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        return Boolean(parsed?.answerRevealed);
+        if (
+          parsed?.activeSelection?.tileKey &&
+          !usedTileKeys.includes(parsed.activeSelection.tileKey)
+        ) {
+          return Boolean(parsed?.answerRevealed);
+        }
       }
     } catch {
       // ignore
@@ -227,17 +238,32 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       const saved = localStorage.getItem(ACTIVE_MODAL_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (typeof parsed?.timeLeft === 'number') {
-          return Math.max(0, parsed.timeLeft);
+        if (
+          parsed?.activeSelection?.tileKey &&
+          !usedTileKeys.includes(parsed.activeSelection.tileKey) &&
+          typeof parsed?.timeLeft === 'number' &&
+          Number.isFinite(parsed.timeLeft)
+        ) {
+          return Math.max(
+            0,
+            Math.min(safeTimerDuration, Math.round(parsed.timeLeft))
+          );
         }
       }
     } catch {
       // ignore
     }
-    return timerDuration;
+    return safeTimerDuration;
   });
   const timeLeftRef = useRef<number>(timeLeft);
   timeLeftRef.current = timeLeft;
+
+  useEffect(() => {
+    if (!activeSelection) {
+      setTimeLeft(safeTimerDuration);
+      prevTimeLeftRef.current = safeTimerDuration;
+    }
+  }, [activeSelection, safeTimerDuration]);
 
   const [timerPaused, setTimerPaused] = useState<boolean>(() => {
     try {
@@ -713,8 +739,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       isRepeatedFallback: slot.isRepeatedFallback,
     });
     setAnswerRevealed(false);
-    setTimeLeft(timerDuration);
-    prevTimeLeftRef.current = timerDuration;
+    setTimeLeft(safeTimerDuration);
+    prevTimeLeftRef.current = safeTimerDuration;
     setTimerPaused(false);
     setAudioPlaysUsed(0);
     setMediaAudioReady(inferQuestionMediaType(q) !== 'audio');
@@ -904,7 +930,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
 
   const timerRatio = Math.max(
     0,
-    Math.min(100, (timeLeft / Math.max(1, timerDuration)) * 100)
+    Math.min(100, (timeLeft / Math.max(1, safeTimerDuration)) * 100)
   );
 
   return (
@@ -1611,7 +1637,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                   <button
                     type="button"
                     onClick={() => {
-                      setTimeLeft(timerDuration);
+                      setTimeLeft(safeTimerDuration);
+                      prevTimeLeftRef.current = safeTimerDuration;
                       setTimerPaused(false);
                     }}
                     className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] p-2 flex items-center justify-center rounded-xl bg-white/10 hover:bg-white/20 text-white cursor-pointer transition-colors"

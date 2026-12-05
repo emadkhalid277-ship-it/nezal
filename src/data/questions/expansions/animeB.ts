@@ -1,4 +1,4 @@
-import type { QuestionTemplate } from '../religion';
+import type { QuestionTemplate } from '../religion.ts';
 
 /**
  * توسعة بنك الأسئلة — فئة الأنمي (الجزء الثاني: 11 فئة فرعية × 30 سؤالاً = 330 سؤالاً)

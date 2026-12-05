@@ -1,4 +1,4 @@
-import { PointValue, QuestionMediaType, TeamConfig } from './game';
+import type { PointValue, QuestionMediaType, TeamConfig } from './game.ts';
 
 export type MatchStatus = 'in_progress' | 'completed' | 'abandoned';
 export type MatchMode = 'local' | 'online';

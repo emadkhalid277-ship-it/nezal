@@ -46,6 +46,7 @@ import {
   INITIAL_SEED_QUESTIONS,
   MAIN_CATEGORIES,
 } from '../data/categoriesAndSeed';
+import { normalizeAnswerText } from '../utils/answerVerification';
 
 let expandedQuestionsPromise: Promise<TriviaQuestion[]> | null = null;
 
@@ -651,6 +652,12 @@ function mapDocToQuestion(
     imageUrl: safeImageUrl,
   });
 
+  const rawAcceptedAnswers = Array.isArray(data.acceptedAnswers)
+    ? data.acceptedAnswers
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .map((v) => v.trim())
+    : undefined;
+
   return {
     id: data.id || id,
     subcategoryId:
@@ -663,6 +670,9 @@ function mapDocToQuestion(
     points: Number(data.points || 100) as PointValue,
     options: [],
     correctAnswer,
+    ...(rawAcceptedAnswers && rawAcceptedAnswers.length > 0
+      ? { acceptedAnswers: rawAcceptedAnswers }
+      : {}),
     explanation: String(data.explanation || ''),
     source: String(data.source || ''),
     status: effectiveStatus,
@@ -2232,6 +2242,48 @@ export async function fetchDeletedBuiltinQuestionIds(
   );
 }
 
+export function enrichQuestionsWithBuiltinAcceptedAnswers(
+  questions: TriviaQuestion[],
+  builtinQuestions: TriviaQuestion[]
+): TriviaQuestion[] {
+  if (!Array.isArray(questions) || questions.length === 0) return questions;
+
+  const builtinAltById = new Map<string, { correctAnswer: string; acceptedAnswers: string[] }>();
+  for (const seed of INITIAL_SEED_QUESTIONS) {
+    if (Array.isArray(seed.acceptedAnswers) && seed.acceptedAnswers.length > 0) {
+      const entry = { correctAnswer: seed.correctAnswer, acceptedAnswers: seed.acceptedAnswers };
+      builtinAltById.set(seed.id, entry);
+      builtinAltById.set(sanitizeId(seed.id), entry);
+    }
+  }
+  for (const bq of builtinQuestions || []) {
+    if (Array.isArray(bq.acceptedAnswers) && bq.acceptedAnswers.length > 0) {
+      const entry = { correctAnswer: bq.correctAnswer, acceptedAnswers: bq.acceptedAnswers };
+      builtinAltById.set(bq.id, entry);
+      builtinAltById.set(sanitizeId(bq.id), entry);
+    }
+  }
+  if (builtinAltById.size === 0) return questions;
+
+  let modified = false;
+  const enriched = questions.map((q) => {
+    if (Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.length > 0) {
+      return q;
+    }
+    const match = builtinAltById.get(q.id) || builtinAltById.get(sanitizeId(q.id));
+    if (
+      match &&
+      normalizeAnswerText(q.correctAnswer) === normalizeAnswerText(match.correctAnswer)
+    ) {
+      modified = true;
+      return { ...q, acceptedAnswers: match.acceptedAnswers };
+    }
+    return q;
+  });
+
+  return modified ? enriched : questions;
+}
+
 export function mergeActiveQuestionsWithManifest(params: {
   firestoreQuestions: TriviaQuestion[];
   builtinQuestions: TriviaQuestion[];
@@ -2258,9 +2310,30 @@ export function mergeActiveQuestionsWithManifest(params: {
     ) {
       continue;
     }
-    mergedList.push(
-      firestoreMap.get(builtin.id) || firestoreMap.get(cleanBuiltinId) || builtin
-    );
+    const matchedFs = firestoreMap.get(builtin.id) || firestoreMap.get(cleanBuiltinId);
+    if (matchedFs) {
+      const shouldAttachBuiltinAccepted =
+        (!matchedFs.acceptedAnswers || matchedFs.acceptedAnswers.length === 0) &&
+        Array.isArray(builtin.acceptedAnswers) &&
+        builtin.acceptedAnswers.length > 0 &&
+        normalizeAnswerText(matchedFs.correctAnswer) === normalizeAnswerText(builtin.correctAnswer);
+      mergedList.push(
+        shouldAttachBuiltinAccepted
+          ? { ...matchedFs, acceptedAnswers: builtin.acceptedAnswers }
+          : matchedFs
+      );
+    } else {
+      mergedList.push(builtin);
+    }
+  }
+
+  const seedById = new Map<string, { correctAnswer: string; acceptedAnswers: string[] }>();
+  for (const seed of INITIAL_SEED_QUESTIONS) {
+    if (Array.isArray(seed.acceptedAnswers) && seed.acceptedAnswers.length > 0) {
+      const entry = { correctAnswer: seed.correctAnswer, acceptedAnswers: seed.acceptedAnswers };
+      seedById.set(seed.id, entry);
+      seedById.set(sanitizeId(seed.id), entry);
+    }
   }
 
   firestoreQuestions.forEach((fq) => {
@@ -2272,7 +2345,18 @@ export function mergeActiveQuestionsWithManifest(params: {
       !deletedBuiltinIds.has(fq.id) &&
       !deletedBuiltinIds.has(cleanFqId)
     ) {
-      mergedList.push(fq);
+      const matchedSeed =
+        (!fq.acceptedAnswers || fq.acceptedAnswers.length === 0)
+          ? seedById.get(fq.id) || seedById.get(cleanFqId)
+          : undefined;
+      const shouldAttachSeedAccepted =
+        matchedSeed &&
+        normalizeAnswerText(fq.correctAnswer) === normalizeAnswerText(matchedSeed.correctAnswer);
+      mergedList.push(
+        shouldAttachSeedAccepted
+          ? { ...fq, acceptedAnswers: matchedSeed.acceptedAnswers }
+          : fq
+      );
     }
   });
 
@@ -3150,6 +3234,9 @@ export async function seedInitialQuestionsToFirestore(
     points: seed.points,
     options: seed.options || [],
     correctAnswer: seed.correctAnswer,
+    ...(Array.isArray(seed.acceptedAnswers) && seed.acceptedAnswers.length > 0
+      ? { acceptedAnswers: seed.acceptedAnswers }
+      : {}),
     explanation: seed.explanation,
     source: seed.source,
     status: 'approved',

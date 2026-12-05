@@ -1,4 +1,4 @@
-import { QuestionMediaType } from '../types/game';
+import type { QuestionMediaType } from '../types/game.ts';
 
 export const ALLOWED_QUESTION_IMAGE_TYPES = [
   'image/jpeg',

@@ -62,6 +62,7 @@ import {
   DEFAULT_ONLINE_TEAMS,
   fetchOnlineRoom,
   getActiveOnlineRoomSession,
+  getLatestRoomClockOffsetMs,
   getOrCreatePlayerProfile,
   hostFinishGame,
   hostRestartGame,
@@ -79,6 +80,12 @@ import {
   toggleOnlineSubcategoryPick,
   updateOnlinePlayerPresence,
 } from '../services/multiplayerService';
+import { fetchWalaKalimaServerTimeOffset } from '../services/walaKalimaService';
+import {
+  computeSyncedRemainingSeconds,
+  normalizeQuestionTimerDuration,
+  QUESTION_TIMER_PRESETS,
+} from '../utils/timerDuration';
 import { DEFAULT_SUBCATEGORIES } from '../data/categoriesAndSeed';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
@@ -281,6 +288,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   const [activeResultModalTurn, setActiveResultModalTurn] = useState<RoomEventEntry | null>(null);
   const [dismissedLegacyKeys, setDismissedLegacyKeys] = useState<string[]>([]);
   const [modalTimeLeft, setModalTimeLeft] = useState<number>(60);
+  const [clockOffsetMs, setClockOffsetMs] = useState<number>(
+    () => getLatestRoomClockOffsetMs() ?? 0
+  );
   const [onlineImageLoadFailed, setOnlineImageLoadFailed] = useState<boolean>(false);
   const [onlineImageRetryNonce, setOnlineImageRetryNonce] = useState<number>(0);
   const [onlineZoomedImageUrl, setOnlineZoomedImageUrl] = useState<string | null>(null);
@@ -491,6 +501,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   const applyRoomMutationSuccess = useCallback(
     (updatedRoom: OnlineGameRoom) => {
       lastRoomMutationAtRef.current = Date.now();
+      const latestOffset = getLatestRoomClockOffsetMs();
+      if (latestOffset !== null) {
+        setClockOffsetMs(latestOffset);
+      }
       setCurrentRoom((prev) => reconcileIncomingRoomState(prev, updatedRoom));
     },
     [reconcileIncomingRoomState]
@@ -884,35 +898,75 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
   const isMyTurn = Boolean(myRole && myRole === activeTurnRole);
 
-  // Active question timer
+  // Calibrate client-to-server clock offset for online rooms on entry, focus, and reconnect
+  useEffect(() => {
+    if (!currentRoom?.code) return;
+    let cancelled = false;
+    const syncOffset = async () => {
+      const apiMeasured = getLatestRoomClockOffsetMs();
+      if (!cancelled && apiMeasured !== null) {
+        setClockOffsetMs(apiMeasured);
+      }
+      const measured = await fetchWalaKalimaServerTimeOffset();
+      if (!cancelled && measured !== null) {
+        setClockOffsetMs(measured);
+      }
+    };
+    void syncOffset();
+    const handleReSync = () => {
+      if (document.visibilityState === 'visible') {
+        void syncOffset();
+      }
+    };
+    window.addEventListener('focus', handleReSync);
+    window.addEventListener('online', handleReSync);
+    document.addEventListener('visibilitychange', handleReSync);
+    return () => {
+      cancelled = true;
+      window.removeEventListener('focus', handleReSync);
+      window.removeEventListener('online', handleReSync);
+      document.removeEventListener('visibilitychange', handleReSync);
+    };
+  }, [currentRoom?.code]);
+
+  // Active question timer (clock-offset calibrated against server timestamps)
   useEffect(() => {
     const aq = currentRoom?.activeQuestion;
+    const qDuration = normalizeQuestionTimerDuration(
+      aq?.timerDuration ?? currentRoom?.timerDuration,
+      60
+    );
     if (!aq || aq.submissionStatus === 'resolved') {
-      prevModalTimeLeftRef.current = currentRoom?.timerDuration || 60;
+      prevModalTimeLeftRef.current = qDuration;
+      setModalTimeLeft(qDuration);
       return;
     }
-    const qDuration = currentRoom.timerDuration || 60;
     const isAudioQ = inferQuestionMediaType(aq) === 'audio';
 
     if (isAudioQ && !onlineAudioReady) {
+      prevModalTimeLeftRef.current = qDuration;
       setModalTimeLeft(qDuration);
       return;
     }
 
-    const openedAt = (aq.openedAt || Date.now()) + (isAudioQ ? onlineAudioLoadWaitMs : 0);
-
     const updateTimer = () => {
-      const elapsedSeconds = Math.max(0, Math.floor((Date.now() - openedAt) / 1000));
-      const remaining = Math.max(0, qDuration - elapsedSeconds);
+      const remaining = computeSyncedRemainingSeconds({
+        durationSeconds: qDuration,
+        openedAt: aq.openedAt,
+        expiresAt: aq.expiresAt,
+        clockOffsetMs,
+        audioWaitMs: isAudioQ ? onlineAudioLoadWaitMs : 0,
+      });
       setModalTimeLeft(remaining);
     };
 
     updateTimer();
-    const interval = window.setInterval(updateTimer, 500);
+    const interval = window.setInterval(updateTimer, 250);
     return () => window.clearInterval(interval);
   }, [
     currentRoom?.activeQuestion,
     currentRoom?.timerDuration,
+    clockOffsetMs,
     onlineAudioReady,
     onlineAudioLoadWaitMs,
   ]);
@@ -925,7 +979,20 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       prevModalTimeLeftRef.current = modalTimeLeft;
       return;
     }
-    if (prevModalTimeLeftRef.current > 0 && modalTimeLeft === 0) {
+
+    const qDuration = normalizeQuestionTimerDuration(
+      q.timerDuration ?? currentRoom?.timerDuration,
+      60
+    );
+    const liveRemaining = computeSyncedRemainingSeconds({
+      durationSeconds: qDuration,
+      openedAt: q.openedAt,
+      expiresAt: q.expiresAt,
+      clockOffsetMs,
+      audioWaitMs: inferQuestionMediaType(q) === 'audio' ? onlineAudioLoadWaitMs : 0,
+    });
+
+    if (prevModalTimeLeftRef.current > 0 && modalTimeLeft === 0 && liveRemaining === 0) {
       soundFX.playTimeUp();
     } else if (
       prevModalTimeLeftRef.current !== modalTimeLeft &&
@@ -936,17 +1003,47 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     }
     prevModalTimeLeftRef.current = modalTimeLeft;
 
-    // Auto-resolve on timeout when timer hits 0
-    if (modalTimeLeft === 0 && currentRoom?.code && !isSpectator && myRole && !quotaState.paused) {
+    // Auto-resolve on timeout only when calibrated server-synced countdown reaches 0
+    if (
+      modalTimeLeft === 0 &&
+      liveRemaining === 0 &&
+      currentRoom?.code &&
+      !isSpectator &&
+      myRole &&
+      !quotaState.paused
+    ) {
       const timeoutKey = `${currentRoom.code}__${q.tileKey}__${q.openedAt}`;
       if (autoTimeoutFiredKeyRef.current !== timeoutKey) {
         const delayMs = isMyTurn ? 150 : 2000;
         const t = window.setTimeout(() => {
           if (autoTimeoutFiredKeyRef.current === timeoutKey || isFirestoreQuotaPaused('online')) return;
+          const latestQ = currentRoomRef.current?.activeQuestion;
+          if (!latestQ || latestQ.tileKey !== q.tileKey || latestQ.openedAt !== q.openedAt) {
+            return;
+          }
+          const verifiedRemaining = computeSyncedRemainingSeconds({
+            durationSeconds: normalizeQuestionTimerDuration(
+              latestQ.timerDuration ?? currentRoomRef.current?.timerDuration,
+              60
+            ),
+            openedAt: latestQ.openedAt,
+            expiresAt: latestQ.expiresAt,
+            clockOffsetMs,
+            audioWaitMs: inferQuestionMediaType(latestQ) === 'audio' ? onlineAudioLoadWaitMs : 0,
+          });
+          if (verifiedRemaining > 0) return;
+
           autoTimeoutFiredKeyRef.current = timeoutKey;
-          void timeoutOrSkipOnlineQuestion(currentRoom.code)
+          void timeoutOrSkipOnlineQuestion(currentRoom.code, 'timeout')
             .then((updated) => applyRoomMutationSuccess(updated))
             .catch((err) => {
+              if (err?.code === 'room/timer-not-expired') {
+                autoTimeoutFiredKeyRef.current = null;
+                void fetchWalaKalimaServerTimeOffset().then((offset) => {
+                  if (offset !== null) setClockOffsetMs(offset);
+                });
+                return;
+              }
               if (isFirestoreQuotaExceededError(err)) {
                 setErrorMsg(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
               }
@@ -955,7 +1052,20 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         return () => window.clearTimeout(t);
       }
     }
-  }, [modalTimeLeft, currentRoom?.activeQuestion, currentRoom?.code, onlineAudioReady, isMyTurn, isSpectator, myRole, quotaState.paused, applyRoomMutationSuccess]);
+  }, [
+    modalTimeLeft,
+    currentRoom?.activeQuestion,
+    currentRoom?.timerDuration,
+    currentRoom?.code,
+    clockOffsetMs,
+    onlineAudioReady,
+    onlineAudioLoadWaitMs,
+    isMyTurn,
+    isSpectator,
+    myRole,
+    quotaState.paused,
+    applyRoomMutationSuccess,
+  ]);
 
   // Reset question draft & media readiness when active question changes
   useEffect(() => {
@@ -1127,14 +1237,18 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     }
   }, [currentRoom?.lastActionAt, currentRoom?.lastActionMessage]);
 
-  // Throttled, visibility-gated & snapshot-aware presence heartbeat (75s, skips if recent room action or synced lastSeen < 65s)
+  // Throttled, visibility-gated & snapshot-aware presence heartbeat (75s, skips if finished, recent room action, or synced lastSeen < 65s)
   useEffect(() => {
     const roomCode = currentRoom?.code;
+    const roomStatus = currentRoom?.status;
     const uid = user?.uid;
-    if (!roomCode || !uid || quotaState.paused) return;
+    const isEnded = roomStatus === 'finished' || roomStatus === 'completed';
+    if (!roomCode || !uid || quotaState.paused || isEnded) return;
 
     const pingIfNeeded = () => {
       if (isFirestoreQuotaPaused('online')) return;
+      const latestStatus = currentRoomRef.current?.status;
+      if (latestStatus === 'finished' || latestStatus === 'completed') return;
       if (typeof document !== 'undefined' && document.visibilityState !== 'visible') {
         return;
       }
@@ -1168,7 +1282,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         heartbeatRef.current = null;
       }
     };
-  }, [currentRoom?.code, myUid, user?.uid, quotaState.paused]);
+  }, [currentRoom?.code, currentRoom?.status, myUid, user?.uid, quotaState.paused]);
 
   // Notify parent app of global presence state
   useEffect(() => {
@@ -2046,8 +2160,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               <label className="block text-xs font-bold text-[#1B1F1C]">
                 وقت الإجابة على السؤال:
               </label>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                {[30, 45, 60, 90].map((sec) => (
+              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
+                {QUESTION_TIMER_PRESETS.map((sec) => (
                   <button
                     key={sec}
                     type="button"
@@ -2883,7 +2997,13 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       0,
       totalPlayableTiles - (currentRoom.usedTileKeys?.length || 0)
     );
-    const onlineTimerTotal = Math.max(1, currentRoom.timerDuration || 60);
+    const onlineTimerTotal = Math.max(
+      1,
+      normalizeQuestionTimerDuration(
+        currentRoom.activeQuestion?.timerDuration ?? currentRoom.timerDuration,
+        60
+      )
+    );
     const onlineTimerRatio = Math.max(
       0,
       Math.min(100, (modalTimeLeft / onlineTimerTotal) * 100)

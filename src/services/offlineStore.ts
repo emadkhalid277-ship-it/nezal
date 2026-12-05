@@ -126,6 +126,9 @@ function sanitizeQuestionsForOffline(
       points: q.points,
       options: Array.isArray(q.options) ? q.options.map(String) : [],
       correctAnswer: String(q.correctAnswer || '').trim(),
+      ...(Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.length > 0
+        ? { acceptedAnswers: q.acceptedAnswers.map(String) }
+        : {}),
       explanation: String(q.explanation || ''),
       source: String(q.source || ''),
       status: 'approved',

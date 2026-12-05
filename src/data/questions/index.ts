@@ -244,6 +244,9 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
         points: q.points,
         options: [],
         correctAnswer: q.correctAnswer,
+        ...(Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.length > 0
+          ? { acceptedAnswers: q.acceptedAnswers }
+          : {}),
         explanation: q.explanation || '',
         source: q.source || 'بنك أسئلة نِزال المعتمد',
         status: 'pending',
@@ -301,6 +304,9 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
         points: q.points,
         options: [],
         correctAnswer: q.correctAnswer,
+        ...(Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.length > 0
+          ? { acceptedAnswers: q.acceptedAnswers }
+          : {}),
         explanation: q.explanation || '',
         source: q.source || 'بنك أسئلة نِزال المعتمد',
         status: 'pending',

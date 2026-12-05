@@ -38,6 +38,7 @@ import { DEFAULT_TEAM_TEMPLATES } from '../App';
 import { CategoryCardArtwork } from '../components/CategoryCardArtwork';
 import { matchesSubcategoryQuestion } from '../services/questionService';
 import { isWalaKalimaCategory } from '../types/walaKalima';
+import { QUESTION_TIMER_PRESETS } from '../utils/timerDuration';
 
 interface CategorySelectionPageProps {
   teams: TeamConfig[];
@@ -1706,7 +1707,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                     <Clock className="w-3.5 h-3.5 text-[#F07842]" />
                     <span>وقت السؤال:</span>
                   </span>
-                  {[30, 45, 60, 90].map((sec) => (
+                  {QUESTION_TIMER_PRESETS.map((sec) => (
                     <button
                       key={sec}
                       type="button"

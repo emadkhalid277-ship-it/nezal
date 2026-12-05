@@ -1,4 +1,4 @@
-import type { QuestionTemplate } from '../religion';
+import type { QuestionTemplate } from '../religion.ts';
 
 /**
  * توسعة بنك الأسئلة — فئة الألعاب (4 فئات فرعية × 30 سؤالاً = 120 سؤالاً)
@@ -488,6 +488,7 @@ export const GAMES_EXPANSION: Record<string, QuestionTemplate[]> = {
       difficulty: 'خبير',
       questionText: 'كم بلغت القيمة القياسية الدقيقة لمجموع جوائز بطولة The International 10 للعبة Dota 2 عام 2021 والتي لا تزال الأعلى لبطولة واحدة؟',
       correctAnswer: '40 مليون و18 ألف دولار أمريكي (أكثر من 40 مليون دولار)',
+      acceptedAnswers: ['40 مليون', 'أكثر من 40 مليون دولار', '40 مليون دولار'],
       explanation: 'حصل الفريق الفائز Team Spirit وحده على أكثر من 18.2 مليون دولار من مجموع الجوائز.',
       source: 'موسوعة الرياضات الإلكترونية',
     },

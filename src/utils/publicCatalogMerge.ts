@@ -166,6 +166,12 @@ export function mapRawDocToQuestion(
       : ''
     : rawAuthorId;
 
+  const rawAcceptedAnswers = Array.isArray(data.acceptedAnswers)
+    ? data.acceptedAnswers
+        .filter((v): v is string => typeof v === 'string' && v.trim().length > 0)
+        .map((v) => v.trim())
+    : undefined;
+
   return {
     id: typeof data.id === 'string' && data.id ? data.id : id,
     subcategoryId:
@@ -178,6 +184,9 @@ export function mapRawDocToQuestion(
     points: Number(data.points || 100) as PointValue,
     options: [],
     correctAnswer,
+    ...(rawAcceptedAnswers && rawAcceptedAnswers.length > 0
+      ? { acceptedAnswers: rawAcceptedAnswers }
+      : {}),
     explanation: String(data.explanation || ''),
     source: String(data.source || ''),
     status: effectiveStatus,

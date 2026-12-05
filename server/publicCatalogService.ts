@@ -253,7 +253,11 @@ async function getOrLoadLiteBucket(
       if (liteCache) {
         return {
           ...liteCache,
-          payload: { ...liteCache.payload, stale: true },
+          payload: {
+            ...liteCache.payload,
+            walaKalimaConfig: getPublicWalaKalimaConfig(),
+            stale: true,
+          },
         };
       }
       throw err;
@@ -310,7 +314,11 @@ async function getOrLoadFullBucket(
       if (fullCache) {
         return {
           ...fullCache,
-          payload: { ...fullCache.payload, stale: true },
+          payload: {
+            ...fullCache.payload,
+            walaKalimaConfig: getPublicWalaKalimaConfig(),
+            stale: true,
+          },
         };
       }
       throw err;

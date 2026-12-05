@@ -402,6 +402,14 @@ const NEGATIVE_PREFIX_WORDS = new Set(['minus', 'negative', 'سالب', 'ناق�
 const BELOW_ZERO_PHRASES = ['تحت الصفر', 'below zero'];
 
 function stripArabicWaPrefix(token: string): string {
+  if (
+    token in AR_UNITS ||
+    token in AR_TENS ||
+    token in AR_HUNDREDS ||
+    token in AR_SCALES
+  ) {
+    return token;
+  }
   if (token.length >= 3 && token.startsWith('و')) {
     const rest = token.slice(1);
     if (
@@ -477,6 +485,29 @@ interface ParsedNumberAnalysis {
   nonNumberTokens: string[];
 }
 
+function isThaniyaTimeUnitContext(
+  tokens: string[],
+  idx: number,
+  hasPrecedingPhraseNumber: boolean
+): boolean {
+  if (tokens[idx] !== 'ثانيه') return false;
+  if (hasPrecedingPhraseNumber) return true;
+  if (idx > 0) {
+    const prev = tokens[idx - 1];
+    if (
+      isNumericLiteralToken(prev) ||
+      isEnglishNumberToken(prev) ||
+      (prev !== 'ثانيه' && isArabicNumberToken(prev))
+    ) {
+      return true;
+    }
+  }
+  if (idx + 1 < tokens.length && tokens[idx + 1] === 'واحده') {
+    return true;
+  }
+  return false;
+}
+
 function parseNumbersFromNormalizedText(normalizedText: string): ParsedNumberAnalysis {
   if (!normalizedText) return { numbers: [], nonNumberTokens: [] };
 
@@ -505,7 +536,7 @@ function parseNumbersFromNormalizedText(normalizedText: string): ParsedNumberAna
       if (
         isNumericLiteralToken(next) ||
         isEnglishNumberToken(next) ||
-        isArabicNumberToken(next)
+        (isArabicNumberToken(next) && !isThaniyaTimeUnitContext(tokens, i + 1, false))
       ) {
         sign = -1;
         consumedSign = true;
@@ -573,6 +604,16 @@ function parseNumbersFromNormalizedText(normalizedText: string): ParsedNumberAna
     }
 
     // 3. Arabic number phrase
+    // Disambiguate time-unit "ثانيه" (e.g. "24 ثانيه", "1.80 ثانيه", "ثانيه واحده") from ordinal 2
+    if (isThaniyaTimeUnitContext(tokens, i, false)) {
+      if (consumedSign) {
+        nonNumberTokens.push(tokens[i - 1]);
+      }
+      nonNumberTokens.push(cur);
+      i++;
+      continue;
+    }
+
     // Guard standalone "احد" unless followed by "عشر"/"عشره" or "و"+tens
     const curBare = stripArabicWaPrefix(cur);
     const isStandaloneAhadTrap =
@@ -598,6 +639,10 @@ function parseNumbersFromNormalizedText(normalizedText: string): ParsedNumberAna
           continue;
         }
         const w = stripArabicWaPrefix(rawW);
+
+        if (isThaniyaTimeUnitContext(tokens, j, total > 0 || current > 0)) {
+          break;
+        }
 
         // Guard "احد" inside loop too
         if ((w === 'احد' || w === 'احدي') && j === i) {
@@ -773,6 +818,24 @@ const NUMERIC_UNIT_FILLERS = new Set([
   'دقايق',
   'ثانيه',
   'ثواني',
+  'ثوان',
+  'ثوانيا',
+  'جزء',
+  'جزءا',
+  'اجزاء',
+  'ركن',
+  'اركان',
+  'منطقه',
+  'مناطق',
+  'اداريه',
+  'حرف',
+  'احرف',
+  'حروف',
+  'موسم',
+  'مواسم',
+  'لقبا',
+  'بطاقه',
+  'بطاقات',
   'ساعه',
   'ساعات',
   'يوم',
@@ -795,17 +858,22 @@ const NUMERIC_UNIT_FILLERS = new Set([
   'كم',
   'كيلومتر',
   'كيلومترات',
+  'كيلومترا',
   'ميل',
   'اميال',
+  'ميلا',
   'سم',
   'سنتيمتر',
+  'سنتيمترا',
   'ملم',
   'كجم',
   'كيلو',
   'كيلوغرام',
   'كيلوجرام',
   'غرام',
+  'غرامات',
   'جرام',
+  'جرامات',
   'لتر',
   'لترات',
   'مل',
@@ -993,6 +1061,15 @@ const NUMERIC_UNIT_FILLERS = new Set([
   'number',
 ]);
 
+const HARMLESS_EDGE_QUALIFIERS = new Set(['فقط', 'only']);
+
+function stripHarmlessQualifiers(normalizedText: string): string {
+  const tokens = normalizedText.split(' ').filter(Boolean);
+  if (tokens.length <= 1) return normalizedText;
+  const filtered = tokens.filter((t) => !HARMLESS_EDGE_QUALIFIERS.has(t));
+  return filtered.length > 0 ? filtered.join(' ') : normalizedText;
+}
+
 function stripHonorificsAndTitles(normalizedText: string): string {
   let text = normalizedText;
   for (const phrase of HONORIFIC_PHRASES) {
@@ -1004,7 +1081,7 @@ function stripHonorificsAndTitles(normalizedText: string): string {
   while (tokens.length > 1 && HONORIFIC_PREFIX_TOKENS.has(tokens[0])) {
     tokens.shift();
   }
-  return tokens.join(' ').trim();
+  return stripHarmlessQualifiers(tokens.join(' ').trim());
 }
 
 // ============================================================================
@@ -1103,7 +1180,7 @@ const EQUIVALENCE_GROUPS_RAW: string[][] = [
   ['دمشق', 'damascus'],
   ['بيروت', 'beirut'],
   ['بغداد', 'baghdad'],
-  ['القدس', 'jerusalem'],
+  ['القدس', 'القدس الشريف', 'بيت المقدس', 'jerusalem'],
   ['الرباط', 'rabat'],
   ['الجزائر', 'algiers'],
   ['طرابلس', 'tripoli'],
@@ -1525,11 +1602,180 @@ const GENERIC_NON_DISTINCTIVE_TOKENS = new Set([
 
 const ARABIC_PATRONYMIC_JOINERS = new Set(['بن', 'ابن']);
 
+const NON_DUAL_AN_IN_WORDS = new Set([
+  'اليابان', 'عمان', 'لبنان', 'السودان', 'فلسطين', 'الصين', 'البحرين', 'الاردن', 'ايران',
+  'باكستان', 'قران', 'القران', 'رمضان', 'شعبان', 'عثمان', 'سليمان', 'سلطان', 'انسان',
+  'حيوان', 'بركان', 'مكان', 'زمان', 'ميزان', 'ميدان', 'عنوان', 'ايمان', 'امان', 'بيان',
+  'الوان', 'اركان', 'اسنان', 'اوطان', 'ابدان', 'جدران', 'بلدان', 'حيتان', 'شبان', 'فرسان',
+  'جيران', 'نيران', 'اخوان', 'بستان', 'فستان', 'برلين', 'لندن', 'واشنطن', 'نيوتن', 'داروين',
+  'اينشتاين', 'بنسلين', 'اكسجين', 'هيدروجين', 'نيتروجين', 'كربون', 'شيطان', 'شريان',
+]);
+
+function arabicConsonantSkeleton(word: string): string {
+  return stripLeadingAlToken(word)
+    .replace(/[^\u0600-\u06FF]/g, '')
+    .replace(/[اوي]/g, '');
+}
+
+function getArabicDualSingularStems(rawWord: string): string[] {
+  const w = stripLeadingAlToken(rawWord);
+  if (!/^[\u0600-\u06FF]{4,}$/.test(w)) return [];
+  if (NON_DUAL_AN_IN_WORDS.has(w) || NON_DUAL_AN_IN_WORDS.has(rawWord)) return [];
+  if (w.endsWith('تين') || w.endsWith('تان')) {
+    if (w.length < 5) return [];
+    const base = w.slice(0, -3);
+    if (base.length < 2) return [];
+    return [base, `${base}ه`, `${base}ت`];
+  }
+  if (w.endsWith('ان') || w.endsWith('ين')) {
+    if (w.length < 4) return [];
+    const base = w.slice(0, -2);
+    if (base.length < 3) return [];
+    return [base];
+  }
+  return [];
+}
+
+function shareArabicLexicalStem(aRaw: string, bRaw: string): boolean {
+  const a = stripLeadingAlToken(aRaw);
+  const b = stripLeadingAlToken(bRaw);
+  if (!a || !b) return false;
+  if (a === b) return true;
+  if (a.length >= 3 && b.length >= 3 && (a.startsWith(b) || b.startsWith(a))) {
+    return true;
+  }
+  const aSkel = arabicConsonantSkeleton(a);
+  const bSkel = arabicConsonantSkeleton(b);
+  if (aSkel.length >= 3 && bSkel.length >= 3) {
+    if (aSkel === bSkel || aSkel.startsWith(bSkel) || bSkel.startsWith(aSkel)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function extractArabicDualStemBase(rawWord: string): { kind: 'fem_dual' | 'masc_dual'; stem: string } | null {
+  const w = stripLeadingAlToken(rawWord);
+  if (!/^[\u0600-\u06FF]{4,}$/.test(w)) return null;
+  if (NON_DUAL_AN_IN_WORDS.has(w) || NON_DUAL_AN_IN_WORDS.has(rawWord)) return null;
+  if ((w.endsWith('تان') || w.endsWith('تين')) && w.length >= 5) {
+    return { kind: 'fem_dual', stem: w.slice(0, -3) };
+  }
+  if ((w.endsWith('ان') || w.endsWith('ين')) && w.length >= 5) {
+    return { kind: 'masc_dual', stem: w.slice(0, -2) };
+  }
+  return null;
+}
+
+function arabicTokensGrammaticallyEquivalent(tokA: string, tokB: string): boolean {
+  const a = stripLeadingAlToken(tokA);
+  const b = stripLeadingAlToken(tokB);
+  if (!a || !b || !/^[\u0600-\u06FF]+$/.test(a) || !/^[\u0600-\u06FF]+$/.test(b)) {
+    return false;
+  }
+  if (a === b) return true;
+
+  // Dual nominative (-ان) <-> accusative/genitive (-ين)
+  const dualA = extractArabicDualStemBase(a);
+  const dualB = extractArabicDualStemBase(b);
+  if (dualA && dualB && dualA.kind === dualB.kind && dualA.stem === dualB.stem) {
+    return true;
+  }
+
+  // Sound masculine plural (-ون <-> -ين) when not Arabic number words
+  if (
+    !isArabicNumberToken(a) &&
+    !isArabicNumberToken(b) &&
+    a.length >= 5 &&
+    b.length >= 5 &&
+    ((a.endsWith('ون') && b.endsWith('ين')) || (a.endsWith('ين') && b.endsWith('ون')))
+  ) {
+    if (a.slice(0, -2) === b.slice(0, -2)) return true;
+  }
+
+  // Sound feminine singular (-ه) <-> plural (-ات)
+  if (a.endsWith('ه') && b.endsWith('ات') && a.length >= 4 && b.length >= 5) {
+    if (a.slice(0, -1) === b.slice(0, -2)) return true;
+  }
+  if (b.endsWith('ه') && a.endsWith('ات') && b.length >= 4 && a.length >= 5) {
+    if (b.slice(0, -1) === a.slice(0, -2)) return true;
+  }
+
+  return false;
+}
+
+function hasCountQuestionCue(questionNorm: string): boolean {
+  if (!questionNorm) return false;
+  return /(?:^|\s)(?:كم|عدد|تعداد|how many)(?:\s|$)/.test(questionNorm);
+}
+
+function questionSharesCountUnitStems(
+  questionNorm: string,
+  unitTokens: string[]
+): boolean {
+  if (!hasCountQuestionCue(questionNorm) || unitTokens.length === 0) return false;
+  const qTokens = questionNorm
+    .split(' ')
+    .map(stripLeadingAlToken)
+    .filter((t) => t.length >= 3);
+  if (qTokens.length === 0) return false;
+  return unitTokens.every((uTok) => {
+    const uClean = stripLeadingAlToken(uTok);
+    if (NUMERIC_UNIT_FILLERS.has(uClean)) return true;
+    return qTokens.some((qt) => shareArabicLexicalStem(uClean, qt));
+  });
+}
+
+function isContextualDualTwoMatch(params: {
+  dualPhraseClean: string;
+  questionText?: string;
+}): boolean {
+  const qNorm = normalizeAnswerText(params.questionText || '');
+  if (!hasCountQuestionCue(qNorm)) return false;
+
+  const phraseTokens = params.dualPhraseClean
+    .split(' ')
+    .map(stripLeadingAlToken)
+    .filter((t) => t && t !== 'و');
+  if (phraseTokens.length === 0 || phraseTokens.length > 3) return false;
+
+  const head = phraseTokens[0];
+  const dualStems = getArabicDualSingularStems(head);
+  if (dualStems.length === 0) return false;
+
+  const qTokens = qNorm
+    .split(' ')
+    .map(stripLeadingAlToken)
+    .filter((t) => t.length >= 3);
+
+  const headMatchesQuestion = dualStems.some((stem) =>
+    qTokens.some((qt) => shareArabicLexicalStem(stem, qt))
+  );
+  if (!headMatchesQuestion) return false;
+
+  // If the dual phrase includes adjective modifiers (e.g. "بطاقتان صفراوان"),
+  // require each modifier to either stem-match the question or also be dual-inflected and matching question context.
+  for (let i = 1; i < phraseTokens.length; i++) {
+    const modTok = phraseTokens[i];
+    const modStems = getArabicDualSingularStems(modTok);
+    const modCandidates = modStems.length > 0 ? modStems : [modTok];
+    const modInQuestion = modCandidates.some((ms) =>
+      qTokens.some((qt) => shareArabicLexicalStem(ms, qt))
+    );
+    if (!modInQuestion) {
+      return false;
+    }
+  }
+
+  return true;
+}
+
 function tokensMatch(tokSub: string, tokCand: string): boolean {
   const s = stripLeadingAlToken(tokSub);
   const c = stripLeadingAlToken(tokCand);
   if (!s || !c) return false;
   if (s === c) return true;
+  if (arabicTokensGrammaticallyEquivalent(tokSub, tokCand)) return true;
   if (shareEquivalenceGroup(tokSub, tokCand)) return true;
   if (phoneticTokensMatchCrossScript(tokSub, tokCand)) return true;
   return false;
@@ -1855,6 +2101,8 @@ export function verifySubmittedAnswer(params: {
     .map(stripLeadingAlToken)
     .filter((t) => t && !NUMERIC_UNIT_FILLERS.has(t) && !NUMERIC_UNIT_FILLERS.has(`ال${t}`));
 
+  const questionNorm = normalizeAnswerText(params.questionText || '');
+
   for (const rawCandidate of candidates) {
     const normCandidate = normalizeAnswerText(rawCandidate);
     if (!normCandidate) continue;
@@ -1872,6 +2120,44 @@ export function verifySubmittedAnswer(params: {
     const candidateClean = stripHonorificsAndTitles(normCandidate);
     const candidateParsed = parseNumbersFromNormalizedText(candidateClean);
     const candidateNumberSig = candidateParsed.numbers.join('|');
+
+    // 1b. Context-aware Arabic dual <-> explicit number 2 ("بطاقتان" <-> "اثنين" / "2")
+    if (
+      submittedNumberSig === '2' &&
+      submittedNonUnitTokens.length === 0 &&
+      candidateNumberSig === '' &&
+      isContextualDualTwoMatch({
+        dualPhraseClean: candidateClean,
+        questionText: params.questionText,
+      })
+    ) {
+      return {
+        isCorrect: true,
+        normalizedSubmitted,
+        matchedCandidate: rawCandidate,
+        matchMethod: 'semantic_equivalent',
+      };
+    }
+    if (
+      candidateNumberSig === '2' &&
+      submittedNumberSig === '' &&
+      isContextualDualTwoMatch({
+        dualPhraseClean: submittedClean,
+        questionText: params.questionText,
+      })
+    ) {
+      const candidateNonUnitForTwo = candidateParsed.nonNumberTokens
+        .map(stripLeadingAlToken)
+        .filter((t) => t && !NUMERIC_UNIT_FILLERS.has(t) && !NUMERIC_UNIT_FILLERS.has(`ال${t}`));
+      if (candidateNonUnitForTwo.length === 0) {
+        return {
+          isCorrect: true,
+          normalizedSubmitted,
+          matchedCandidate: rawCandidate,
+          matchMethod: 'semantic_equivalent',
+        };
+      }
+    }
 
     // Enforce strict numeric equivalence whenever numbers appear in EITHER answer
     if (candidateNumberSig !== submittedNumberSig) {
@@ -1893,6 +2179,20 @@ export function verifySubmittedAnswer(params: {
         };
       }
 
+      // Allow bare number when question explicitly asks for the candidate's count noun (e.g. "206 عظمات" <- "206")
+      if (
+        submittedNonUnitTokens.length === 0 &&
+        candidateNonUnitTokens.length > 0 &&
+        questionSharesCountUnitStems(questionNorm, candidateNonUnitTokens)
+      ) {
+        return {
+          isCorrect: true,
+          normalizedSubmitted,
+          matchedCandidate: rawCandidate,
+          matchMethod: 'numeric_equivalent',
+        };
+      }
+
       // Mixed entity + number (e.g. "بئر الدمام رقم 7" vs "بئر الدمام السابع"):
       // compare non-unit tokens via normal normalized/article/equivalence checks!
       if (
@@ -1904,6 +2204,8 @@ export function verifySubmittedAnswer(params: {
         if (
           subRejoined === candRejoined ||
           shareEquivalenceGroup(subRejoined, candRejoined) ||
+          (submittedNonUnitTokens.length === candidateNonUnitTokens.length &&
+            submittedNonUnitTokens.every((t, idx) => tokensMatch(t, candidateNonUnitTokens[idx]))) ||
           isSafeEntityShortFormMatch(submittedNonUnitTokens, candidateNonUnitTokens)
         ) {
           return {
@@ -1914,9 +2216,10 @@ export function verifySubmittedAnswer(params: {
           };
         }
       }
+      continue;
     }
 
-    // 3. Definite article / honorific stripped match
+    // 3. Definite article / honorific / qualifier stripped match
     const candidateNoAl = stripDefiniteArticle(candidateClean);
     if (candidateNoAl && submittedNoAl === candidateNoAl) {
       return {
@@ -1951,9 +2254,23 @@ export function verifySubmittedAnswer(params: {
       };
     }
 
-    // 6. Controlled cross-script whole-phrase phonetic match (Arabic <-> English)
+    // 5b. Grammatical Arabic inflection equivalence across equal-length phrases (dual -ان/-ين, plural -ون/-ين, fem singular/plural -ة/-ات)
     const subTokens = submittedClean.split(' ').filter(Boolean);
     const candTokens = candidateClean.split(' ').filter(Boolean);
+    if (
+      subTokens.length === candTokens.length &&
+      subTokens.length >= 1 &&
+      subTokens.every((t, idx) => arabicTokensGrammaticallyEquivalent(t, candTokens[idx]))
+    ) {
+      return {
+        isCorrect: true,
+        normalizedSubmitted,
+        matchedCandidate: rawCandidate,
+        matchMethod: 'semantic_equivalent',
+      };
+    }
+
+    // 6. Controlled cross-script whole-phrase phonetic match (Arabic <-> English)
     if (
       subTokens.length === candTokens.length &&
       subTokens.length >= 1 &&

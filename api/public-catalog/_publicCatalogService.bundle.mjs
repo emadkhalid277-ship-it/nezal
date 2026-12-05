@@ -120,11 +120,11 @@ async function verifyFirebaseIdToken(idToken) {
   return verifyTokenWithCert(headerB64, payloadB64, signatureB64, payload, certPem);
 }
 async function checkIsAdminUser(user, idToken) {
-  if (user.email.trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
-    return true;
-  }
   if (!user.emailVerified) {
     return false;
+  }
+  if (user.email.trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
+    return true;
   }
   const firebaseConfig = loadFirebaseConfig();
   const dbId = firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== "(default)" ? firebaseConfig.firestoreDatabaseId : "(default)";
@@ -141,6 +141,42 @@ async function checkIsAdminUser(user, idToken) {
   } catch {
     return false;
   }
+}
+
+// src/utils/retryBackoff.ts
+var RETRYABLE_HTTP_STATUSES = /* @__PURE__ */ new Set([0, 408, 500, 502, 503, 504]);
+function computeJitteredBackoffMs(attemptIndex, options) {
+  const baseMs = Math.max(10, options?.baseMs ?? 60);
+  const maxMs = Math.max(baseMs, options?.maxMs ?? 1500);
+  const jitterRatio = Math.max(0, Math.min(1, options?.jitterRatio ?? 0.5));
+  const exp = Math.min(maxMs, baseMs * Math.pow(2, Math.max(0, attemptIndex)));
+  const minDelay = Math.max(5, Math.floor(exp * (1 - jitterRatio)));
+  const span = Math.max(1, exp - minDelay);
+  return minDelay + Math.floor(Math.random() * span);
+}
+function isRetryableTransientStatus(status) {
+  return RETRYABLE_HTTP_STATUSES.has(status);
+}
+async function withJitteredRetry(operation, options) {
+  const maxAttempts = Math.max(1, Math.min(4, options.maxAttempts ?? 2));
+  const sleep = options.sleepFn || ((ms) => new Promise((resolve) => setTimeout(resolve, ms)));
+  let lastErr;
+  for (let attempt = 0; attempt < maxAttempts; attempt++) {
+    try {
+      return await operation();
+    } catch (err) {
+      lastErr = err;
+      if (attempt >= maxAttempts - 1 || !options.shouldRetry(err)) {
+        throw err;
+      }
+      const delayMs = computeJitteredBackoffMs(attempt, {
+        baseMs: options.baseMs ?? 65,
+        maxMs: options.maxMs ?? 800
+      });
+      await sleep(delayMs);
+    }
+  }
+  throw lastErr;
 }
 
 // server/firestoreRestClient.ts
@@ -316,7 +352,6 @@ async function firestoreBatchGetDocs(targets, idToken) {
       pathToCollection.set(fullPath, cleanCol);
     }
   }
-  throwIfServerQuotaCoolingDown("batchGet", "batchGet");
   const url = `https://firestore.googleapis.com/v1/projects/${encodeURIComponent(
     cfg.projectId
   )}/databases/${encodeURIComponent(dbId)}/documents:batchGet`;
@@ -326,19 +361,35 @@ async function firestoreBatchGetDocs(targets, idToken) {
   if (idToken) {
     headers.Authorization = `Bearer ${idToken}`;
   }
-  for (const fullPath of uniquePaths) {
-    recordCollectionOp(pathToCollection.get(fullPath) || "unknown", "reads");
-  }
-  const res = await fetch(url, {
-    method: "POST",
-    headers,
-    body: JSON.stringify({ documents: uniquePaths })
-  });
-  if (!res.ok) {
-    const err = await parseFirestoreError(res);
-    throwMappedFirestoreError(res.status, err.code, err.message, "batchGet");
-  }
-  const items = await res.json();
+  const items = await withJitteredRetry(
+    async () => {
+      throwIfServerQuotaCoolingDown("batchGet", "batchGet");
+      for (const fullPath of uniquePaths) {
+        recordCollectionOp(pathToCollection.get(fullPath) || "unknown", "reads");
+      }
+      const res = await fetch(url, {
+        method: "POST",
+        headers,
+        body: JSON.stringify({ documents: uniquePaths })
+      });
+      if (!res.ok) {
+        const err = await parseFirestoreError(res);
+        throwMappedFirestoreError(res.status, err.code, err.message, "batchGet");
+      }
+      return await res.json();
+    },
+    {
+      maxAttempts: 2,
+      baseMs: 60,
+      maxMs: 400,
+      shouldRetry: (err) => {
+        if (err instanceof FirestoreHttpError) {
+          return isRetryableTransientStatus(err.status);
+        }
+        return true;
+      }
+    }
+  );
   if (Array.isArray(items)) {
     for (const item of items) {
       if (item.found?.name) {
@@ -1699,6 +1750,7 @@ function mapRawDocToQuestion(id, data, options) {
   });
   const rawAuthorId = String(data.authorId || "");
   const safeAuthorId = options?.sanitizeAuthor ? rawAuthorId === "system" ? "system" : "" : rawAuthorId;
+  const rawAcceptedAnswers = Array.isArray(data.acceptedAnswers) ? data.acceptedAnswers.filter((v) => typeof v === "string" && v.trim().length > 0).map((v) => v.trim()) : void 0;
   return {
     id: typeof data.id === "string" && data.id ? data.id : id,
     subcategoryId: typeof data.subcategoryId === "string" ? data.subcategoryId : void 0,
@@ -1710,6 +1762,7 @@ function mapRawDocToQuestion(id, data, options) {
     points: Number(data.points || 100),
     options: [],
     correctAnswer,
+    ...rawAcceptedAnswers && rawAcceptedAnswers.length > 0 ? { acceptedAnswers: rawAcceptedAnswers } : {},
     explanation: String(data.explanation || ""),
     source: String(data.source || ""),
     status: effectiveStatus,
@@ -2082,7 +2135,11 @@ async function getOrLoadLiteBucket(forceRefresh = false) {
     if (liteCache) {
       return {
         ...liteCache,
-        payload: { ...liteCache.payload, stale: true }
+        payload: {
+          ...liteCache.payload,
+          walaKalimaConfig: getPublicWalaKalimaConfig(),
+          stale: true
+        }
       };
     }
     throw err;
@@ -2125,7 +2182,11 @@ async function getOrLoadFullBucket(forceRefresh = false) {
     if (fullCache) {
       return {
         ...fullCache,
-        payload: { ...fullCache.payload, stale: true }
+        payload: {
+          ...fullCache.payload,
+          walaKalimaConfig: getPublicWalaKalimaConfig(),
+          stale: true
+        }
       };
     }
     throw err;
@@ -2135,10 +2196,53 @@ async function getOrLoadFullBucket(forceRefresh = false) {
   inFlightFullPromise = run;
   return run;
 }
+var warmFullQuestionIndex = null;
+var warmCategoryMetaIndex = null;
+function getPublicCatalogEpoch() {
+  return catalogEpoch;
+}
+function peekWarmPublicQuestionById(questionId) {
+  const now = Date.now();
+  if (!fullCache || now >= fullCache.freshUntil) return null;
+  if (!warmFullQuestionIndex || warmFullQuestionIndex.etag !== fullCache.etag) {
+    const byId = /* @__PURE__ */ new Map();
+    for (const q of fullCache.payload.questions || []) {
+      if (q?.id) byId.set(q.id, q);
+    }
+    warmFullQuestionIndex = { etag: fullCache.etag, byId };
+  }
+  return warmFullQuestionIndex.byId.get(questionId) || null;
+}
+function peekWarmPublicCategoryMeta() {
+  const now = Date.now();
+  const bucket = liteCache && now < liteCache.freshUntil ? liteCache : fullCache && now < fullCache.freshUntil ? fullCache : null;
+  if (!bucket) return null;
+  if (!warmCategoryMetaIndex || warmCategoryMetaIndex.etag !== bucket.etag) {
+    const mainCategoriesById = /* @__PURE__ */ new Map();
+    for (const m of bucket.payload.mainCategories || []) {
+      if (m?.id) mainCategoriesById.set(m.id, m);
+    }
+    const subcategoriesById = /* @__PURE__ */ new Map();
+    for (const s of bucket.payload.subcategories || []) {
+      if (s?.id) subcategoriesById.set(s.id, s);
+    }
+    warmCategoryMetaIndex = {
+      etag: bucket.etag,
+      mainCategoriesById,
+      subcategoriesById
+    };
+  }
+  return {
+    mainCategoriesById: warmCategoryMetaIndex.mainCategoriesById,
+    subcategoriesById: warmCategoryMetaIndex.subcategoriesById
+  };
+}
 function invalidatePublicCatalogCache() {
   catalogEpoch += 1;
   liteCache = null;
   fullCache = null;
+  warmFullQuestionIndex = null;
+  warmCategoryMetaIndex = null;
 }
 function resetPublicCatalogCacheForTest() {
   catalogEpoch = 1;
@@ -2146,6 +2250,8 @@ function resetPublicCatalogCacheForTest() {
   fullCache = null;
   inFlightLitePromise = null;
   inFlightFullPromise = null;
+  warmFullQuestionIndex = null;
+  warmCategoryMetaIndex = null;
 }
 async function getPublicCatalogData(scope = "lite", forceRefresh = false) {
   const bucket = scope === "full" ? await getOrLoadFullBucket(forceRefresh) : await getOrLoadLiteBucket(forceRefresh);
@@ -2284,8 +2390,11 @@ async function handlePublicCatalogInvalidateRequest(req, res) {
 }
 export {
   getPublicCatalogData,
+  getPublicCatalogEpoch,
   handlePublicCatalogInvalidateRequest,
   handlePublicCatalogRequest,
   invalidatePublicCatalogCache,
+  peekWarmPublicCategoryMeta,
+  peekWarmPublicQuestionById,
   resetPublicCatalogCacheForTest
 };

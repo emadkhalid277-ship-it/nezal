@@ -614,6 +614,7 @@ export interface SeedQuestionInput {
   points: PointValue;
   options: string[];
   correctAnswer: string;
+  acceptedAnswers?: string[];
   explanation: string;
   source: string;
 }
@@ -653,6 +654,7 @@ export const INITIAL_SEED_QUESTIONS: SeedQuestionInput[] = [
     points: 300,
     options: [],
     correctAnswer: '32 قطعة',
+    acceptedAnswers: ['32', 'اثنان وثلاثون'],
     explanation: 'يمتلك كل لاعب 16 قطعة (8 بيادق و8 قطع رئيسية)، ليكون المجموع 32 قطعة.',
     source: 'الاتحاد الدولي للشطرنج',
   },
@@ -677,6 +679,7 @@ export const INITIAL_SEED_QUESTIONS: SeedQuestionInput[] = [
     points: 500,
     options: [],
     correctAnswer: 'الشمعة (الكانديلا)',
+    acceptedAnswers: ['الكانديلا', 'كانديلا', 'Candela', 'cd'],
     explanation: 'الكانديلا (Candela) هي الوحدة الأساسية لقياس شدة الإضاءة في النظام الدولي للوحدات.',
     source: 'النظام الدولي للوحدات SI',
   },
@@ -801,6 +804,7 @@ export const INITIAL_SEED_QUESTIONS: SeedQuestionInput[] = [
     points: 500,
     options: [],
     correctAnswer: 'آلان تورنغ',
+    acceptedAnswers: ['Alan Turing', 'آلان تورينج', 'آلان تورينغ'],
     explanation: 'قدم عالم الرياضيات آلان تورنغ نموذج آلة تورنغ عام 1936م.',
     source: 'تاريخ الحوسبة الحديث',
   },
@@ -877,6 +881,7 @@ export const INITIAL_SEED_QUESTIONS: SeedQuestionInput[] = [
     points: 100,
     options: [],
     correctAnswer: '2 - 1 للسعودية',
+    acceptedAnswers: ['2-1', '2 - 1', 'هدفين لهدف'],
     explanation: 'سجل صالح الشهري وسالم الدوسري هدفي الأخضر في استاد لوسيل.',
     source: 'الاتحاد الدولي لكرة القدم FIFA',
   },
@@ -1125,6 +1130,7 @@ export const INITIAL_SEED_QUESTIONS: SeedQuestionInput[] = [
     points: 100,
     options: [],
     correctAnswer: 'غوينغ ميري',
+    acceptedAnswers: ['Going Merry', 'جوينج ميري', 'غوينغ ماري'],
     explanation: 'كانت سفينة «غوينغ ميري» أول سفينة رسمية لطاقم لوفي قبل بناء «ثاوزند صني».',
     source: 'موسوعة ون بيس الرسمية',
   },
@@ -1149,6 +1155,7 @@ export const INITIAL_SEED_QUESTIONS: SeedQuestionInput[] = [
     points: 300,
     options: [],
     correctAnswer: 'استوديو غيبلي',
+    acceptedAnswers: ['Studio Ghibli', 'غيبلي', 'جيبلي'],
     explanation: 'أنتج استوديو غيبلي الفيلم عام 2001 وحصد جائزة الأوسكار لأفضل فيلم رسوم متحركة.',
     source: 'أرشيف السينما اليابانية',
   },
@@ -1173,6 +1180,7 @@ export const INITIAL_SEED_QUESTIONS: SeedQuestionInput[] = [
     points: 500,
     options: [],
     correctAnswer: 'يوشيهيرو توغاشي',
+    acceptedAnswers: ['Yoshihiro Togashi', 'توغاشي', 'توجاشي'],
     explanation: 'بدأ يوشيهيرو توغاشي كتابة ورسم مانغا القناص (Hunter × Hunter) عام 1998م.',
     source: 'مجلة شونن جمب الأسبوعية',
   },
@@ -1187,6 +1195,7 @@ export const INITIAL_SEED_QUESTIONS: SeedQuestionInput[] = [
     points: 100,
     options: [],
     correctAnswer: 'ناثان دريك',
+    acceptedAnswers: ['Nathan Drake', 'نيثن دريك'],
     explanation: 'ناثان دريك هو صائد الكنوز وبطل سلسلة Uncharted من تطوير استوديو Naughty Dog.',
     source: 'أرشيف ألعاب PlayStation',
   },
@@ -1235,6 +1244,7 @@ export const INITIAL_SEED_QUESTIONS: SeedQuestionInput[] = [
     points: 500,
     options: [],
     correctAnswer: 'God of War (2018)',
+    acceptedAnswers: ['God of War', 'غود أوف وور', 'جود اوف وار', 'إله الحرب'],
     explanation: 'توجت لعبة God of War بجائزة لعبة العام في 2018 متفوقة على Red Dead Redemption 2.',
     source: 'سجلات حفل The Game Awards',
   },

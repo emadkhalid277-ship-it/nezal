@@ -1,4 +1,4 @@
-import { QuestionMediaType } from './game';
+import type { QuestionMediaType } from './game.ts';
 
 export type RoomStatus =
   | 'waiting_for_opponent'
@@ -102,6 +102,8 @@ export interface ActiveQuestionState {
   explanation?: string;
   isAnswerRevealed: boolean;
   openedAt: number;
+  timerDuration?: number;
+  expiresAt?: number;
   openedByHostId: string;
   openedByRole?: TurnRole;
   openedByUid?: string;
@@ -188,4 +190,5 @@ export interface OnlineGameRoom {
   playerRequests?: Record<string, PlayerRequest>;
   createdAt: number;
   updatedAt: number;
+  expireAt?: string | Date | number | null;
 }

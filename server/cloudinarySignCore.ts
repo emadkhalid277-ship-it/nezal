@@ -193,11 +193,11 @@ export async function checkIsAdminUser(
   user: VerifiedFirebaseUser,
   idToken: string
 ): Promise<boolean> {
-  if (user.email.trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
-    return true;
-  }
   if (!user.emailVerified) {
     return false;
+  }
+  if (user.email.trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
+    return true;
   }
   const firebaseConfig = loadFirebaseConfig();
   const dbId =

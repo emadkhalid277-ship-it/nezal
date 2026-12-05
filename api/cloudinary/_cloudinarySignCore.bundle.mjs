@@ -123,11 +123,11 @@ async function verifyFirebaseIdToken(idToken) {
   return verifyTokenWithCert(headerB64, payloadB64, signatureB64, payload, certPem);
 }
 async function checkIsAdminUser(user, idToken) {
-  if (user.email.trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
-    return true;
-  }
   if (!user.emailVerified) {
     return false;
+  }
+  if (user.email.trim().toLowerCase() === BOOTSTRAPPED_ADMIN_EMAIL.toLowerCase()) {
+    return true;
   }
   const firebaseConfig = loadFirebaseConfig();
   const dbId = firebaseConfig.firestoreDatabaseId && firebaseConfig.firestoreDatabaseId !== "(default)" ? firebaseConfig.firestoreDatabaseId : "(default)";

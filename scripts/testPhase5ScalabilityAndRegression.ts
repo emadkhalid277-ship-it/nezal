@@ -38,9 +38,11 @@ import {
   handleJoinOnlineRoom,
   handleLeaveOnlineRoom,
   handlePresenceUpdate,
+  handleRestartOnlineMatch,
   handleSelectQuestion,
   handleStartOnlineMatch,
   handleSubmitAnswer,
+  handleTimeoutOrSkipQuestion,
   handleToggleCategoryPick,
 } from '../server/onlineDuelEngine.ts';
 import {
@@ -759,21 +761,24 @@ async function runPhase5TestsAndSimulations() {
         })
       );
 
-      // Count client listener snapshot deliveries: 1 initial snapshot + 1 delivery per room write for 2 players
+      const spectatorCount = 0;
+      const listenerCount = roomCount * (2 + spectatorCount);
       const serverReads = mockStore.readCount;
       const serverWrites = mockStore.writeCount;
-      const clientSnapshotDeliveriesPerPlayer = 1 + serverWrites / roomCount;
-      const totalClientReads2Players = 2 * clientSnapshotDeliveriesPerPlayer * roomCount;
+      const clientSnapshotDeliveriesPerSubscriber = 1 + serverWrites / roomCount;
+      const totalClientReadsInclListeners =
+        (2 + spectatorCount) * clientSnapshotDeliveriesPerSubscriber * roomCount;
 
       return {
         roomCount,
         questionsPerMatch,
         warmCatalog,
+        listenerCount,
         serverReads,
         serverWrites,
         serverConflicts409: mockStore.conflict409Count,
-        totalReads2PlayersInclListeners: serverReads + totalClientReads2Players,
-        readsPerRoomInclListeners: Number(((serverReads + totalClientReads2Players) / roomCount).toFixed(1)),
+        totalReadsInclListeners: serverReads + totalClientReadsInclListeners,
+        readsPerRoomInclListeners: Number(((serverReads + totalClientReadsInclListeners) / roomCount).toFixed(1)),
         writesPerRoom: Number((serverWrites / roomCount).toFixed(1)),
         avgRoomPayloadBytes: Math.round(mockStore.responsePayloadBytes / Math.max(1, serverReads + serverWrites)),
       };
@@ -791,7 +796,150 @@ async function runPhase5TestsAndSimulations() {
 
     console.table(scenarios);
 
-    // Concurrent same-room CAS contention test (host + guest click toggle-category simultaneously)
+    // New Users Cold vs Warm First-Load Simulation (10, 25, 50, 100, 200 concurrent users)
+    console.log('\n=== NEW USERS COLD vs WARM CATALOG CONCURRENCY (MOCKED FIRESTORE REST) ===');
+    const newUserRows: Array<Record<string, unknown>> = [];
+    for (const userCount of [10, 25, 50, 100, 200]) {
+      resetPublicCatalogCacheForTest();
+      resetServerFirestoreDiagnosticsForTest();
+      clearServerQuotaCooldown();
+      mockStore.docs.clear();
+      mockStore.seedCatalog({ customQuestionCount: 20 });
+      mockStore.resetCounters();
+      await Promise.all(Array.from({ length: userCount }, () => getPublicCatalogData('lite')));
+      const coldLiteReads = mockStore.readCount;
+
+      mockStore.resetCounters();
+      await Promise.all(Array.from({ length: userCount }, () => getPublicCatalogData('lite')));
+      const warmLiteReads = mockStore.readCount;
+
+      resetPublicCatalogCacheForTest();
+      mockStore.resetCounters();
+      await Promise.all(Array.from({ length: userCount }, () => getPublicCatalogData('full')));
+      const coldFullReads = mockStore.readCount;
+
+      newUserRows.push({
+        concurrentUsers: userCount,
+        coldLiteServerReads: coldLiteReads,
+        warmLiteServerReads: warmLiteReads,
+        coldFullServerReads: coldFullReads,
+        readsPerUserColdFull: Number((coldFullReads / userCount).toFixed(3)),
+      });
+    }
+    console.table(newUserRows);
+
+    // Spectator Scenario Simulation (10 rooms x (2 players + 5 spectators), 6-question match + spectator leave)
+    resetPublicCatalogCacheForTest();
+    clearOnlineDuelCachesForTest();
+    resetServerFirestoreDiagnosticsForTest();
+    clearServerQuotaCooldown();
+    mockStore.docs.clear();
+    mockStore.seedCatalog({ customQuestionCount: 20 });
+    await getPublicCatalogData('full');
+    mockStore.resetCounters();
+
+    const specRoomCount = 10;
+    const spectatorsPerRoom = 5;
+    const specRooms: Array<{ code: string; hTok: string; gTok: string; sToks: string[] }> = [];
+    await Promise.all(
+      Array.from({ length: specRoomCount }, async (_, idx) => {
+        const hTok = makeSignedTestIdToken(`sh_${idx}`, `sh_${idx}@test.local`);
+        const gTok = makeSignedTestIdToken(`sg_${idx}`, `sg_${idx}@test.local`);
+        const cRes = await invokeEngine(handleCreateOnlineRoom, {
+          idToken: hTok,
+          body: { hostName: `مضيف ${idx}`, timerDuration: 60 },
+        });
+        const code = cRes.body.room.code;
+        await invokeEngine(handleJoinOnlineRoom, {
+          idToken: gTok,
+          params: { code },
+          body: { playerName: `ضيف ${idx}`, role: 'player' },
+        });
+        const sToks: string[] = [];
+        for (let s = 0; s < spectatorsPerRoom; s++) {
+          const sTok = makeSignedTestIdToken(`spec_${idx}_${s}`, `spec_${idx}_${s}@test.local`);
+          sToks.push(sTok);
+          const sJoin = await invokeEngine(handleJoinOnlineRoom, {
+            idToken: sTok,
+            params: { code },
+            body: { playerName: `مشاهد ${s}`, role: 'spectator' },
+          });
+          assert.equal(sJoin.status, 200);
+        }
+        specRooms.push({ code, hTok, gTok, sToks });
+      })
+    );
+    await Promise.all(
+      specRooms.map(async (r) => {
+        for (let i = 0; i < 3; i++) {
+          await invokeEngine(handleToggleCategoryPick, {
+            idToken: r.hTok,
+            params: { code: r.code },
+            body: { subcategoryId: playableSubs[i].id, role: 'host' },
+          });
+          await invokeEngine(handleToggleCategoryPick, {
+            idToken: r.gTok,
+            params: { code: r.code },
+            body: { subcategoryId: playableSubs[i + 3].id, role: 'guest' },
+          });
+        }
+        await invokeEngine(handleConfirmCategories, {
+          idToken: r.hTok,
+          params: { code: r.code },
+          body: { confirmed: true, role: 'host' },
+        });
+        await invokeEngine(handleConfirmCategories, {
+          idToken: r.gTok,
+          params: { code: r.code },
+          body: { confirmed: true, role: 'guest' },
+        });
+        await invokeEngine(handleStartOnlineMatch, {
+          idToken: r.hTok,
+          params: { code: r.code },
+        });
+        for (let qIdx = 0; qIdx < 6; qIdx++) {
+          const isHostTurn = qIdx % 2 === 0;
+          const tok = isHostTurn ? r.hTok : r.gTok;
+          const sub = playableSubs[qIdx % 6];
+          const chosenQ = (questionsBySub.get(sub.id) || [])[0] || ALL_EXPANDED_QUESTIONS[qIdx];
+          await invokeEngine(handleSelectQuestion, {
+            idToken: tok,
+            params: { code: r.code },
+            body: { tileKey: `${sub.id}__100`, questionId: chosenQ.id, subcategoryName: sub.name },
+          });
+          await invokeEngine(handleSubmitAnswer, {
+            idToken: tok,
+            params: { code: r.code },
+            body: { answer: chosenQ.correctAnswer },
+          });
+        }
+        await invokeEngine(handleFinishOnlineMatch, {
+          idToken: r.hTok,
+          params: { code: r.code },
+        });
+        // Spectators leave cleanly
+        for (const sTok of r.sToks) {
+          const lr = await invokeEngine(handleLeaveOnlineRoom, {
+            idToken: sTok,
+            params: { code: r.code },
+          });
+          assert.equal(lr.status, 200);
+        }
+      })
+    );
+    const specServerReads = mockStore.readCount;
+    const specServerWrites = mockStore.writeCount;
+    const specListeners = specRoomCount * (2 + spectatorsPerRoom);
+    const specDeliveries = specListeners * (1 + specServerWrites / specRoomCount);
+    console.log('✓ Spectator Simulation (10 rooms, 2 players + 5 spectators/room, 6Q + clean leave):', {
+      listeners: specListeners,
+      serverReads: specServerReads,
+      serverWrites: specServerWrites,
+      listenerDeliveries: specDeliveries,
+      totalReadsInclListeners: specServerReads + specDeliveries,
+    });
+
+    // Concurrent same-room CAS contention + full lifecycle regression (wrong answer, skip, reconnect, finish, post-match heartbeat skip, restart)
     clearOnlineDuelCachesForTest();
     mockStore.resetCounters();
     const hTok = makeSignedTestIdToken('cas_host', 'cashost@test.local');
@@ -820,7 +968,7 @@ async function runPhase5TestsAndSimulations() {
     ]);
     assert.equal(rH.status, 200);
     assert.equal(rG.status, 200);
-    // Test presence debounce & leave cleanup
+    // Test presence debounce
     const pres1 = await invokeEngine(handlePresenceUpdate, {
       idToken: hTok,
       params: { code: casCode },
@@ -839,12 +987,113 @@ async function runPhase5TestsAndSimulations() {
       writesBeforeHeartbeat,
       'Duplicate online heartbeat within 65s must NOT trigger an extra Firestore write'
     );
-    const leaveRes = await invokeEngine(handleLeaveOnlineRoom, {
+
+    // Complete category selection & start match for full gameplay regression
+    for (const sub of [playableSubs[2], playableSubs[3]]) {
+      await invokeEngine(handleToggleCategoryPick, {
+        idToken: hTok,
+        params: { code: casCode },
+        body: { subcategoryId: sub.id, role: 'host' },
+      });
+    }
+    for (const sub of [playableSubs[4], playableSubs[5]]) {
+      await invokeEngine(handleToggleCategoryPick, {
+        idToken: gTok,
+        params: { code: casCode },
+        body: { subcategoryId: sub.id, role: 'guest' },
+      });
+    }
+    await invokeEngine(handleConfirmCategories, {
+      idToken: hTok,
+      params: { code: casCode },
+      body: { confirmed: true, role: 'host' },
+    });
+    await invokeEngine(handleConfirmCategories, {
+      idToken: gTok,
+      params: { code: casCode },
+      body: { confirmed: true, role: 'guest' },
+    });
+    const started = await invokeEngine(handleStartOnlineMatch, {
+      idToken: hTok,
+      params: { code: casCode },
+    });
+    assert.equal(started.body.room.status, 'playing');
+
+    // Wrong answer by host -> 0 points & flips turn to guest
+    const q1 = (questionsBySub.get(playableSubs[0].id) || [])[0] || ALL_EXPANDED_QUESTIONS[0];
+    await invokeEngine(handleSelectQuestion, {
+      idToken: hTok,
+      params: { code: casCode },
+      body: { tileKey: `${playableSubs[0].id}__100`, questionId: q1.id, subcategoryName: playableSubs[0].name },
+    });
+    const wrongRes = await invokeEngine(handleSubmitAnswer, {
+      idToken: hTok,
+      params: { code: casCode },
+      body: { answer: 'إجابة_خاطئة_تماماً_xyz' },
+    });
+    assert.equal(wrongRes.status, 200);
+    assert.equal(wrongRes.body.room.activeTurnRole, 'guest');
+    assert.equal(wrongRes.body.room.teams[0].score, 0);
+
+    // Mid-match guest disconnect & reconnect preserves turn & scores
+    await invokeEngine(handleLeaveOnlineRoom, {
       idToken: gTok,
       params: { code: casCode },
     });
-    assert.equal(leaveRes.status, 200);
-    console.log('✓ Concurrent CAS contention, presence heartbeat dedup, and leave room passed');
+    const reconnRes = await invokeEngine(handleJoinOnlineRoom, {
+      idToken: gTok,
+      params: { code: casCode },
+      body: { playerName: 'ضيف التزامن', role: 'player' },
+    });
+    assert.equal(reconnRes.status, 200);
+    assert.equal(reconnRes.body.room.status, 'playing');
+    assert.equal(reconnRes.body.room.activeTurnRole, 'guest');
+
+    // Guest selects & skips/timeouts -> flips back to host
+    const q2 = (questionsBySub.get(playableSubs[1].id) || [])[0] || ALL_EXPANDED_QUESTIONS[1];
+    await invokeEngine(handleSelectQuestion, {
+      idToken: gTok,
+      params: { code: casCode },
+      body: { tileKey: `${playableSubs[1].id}__100`, questionId: q2.id, subcategoryName: playableSubs[1].name },
+    });
+    const skipRes = await invokeEngine(handleTimeoutOrSkipQuestion, {
+      idToken: gTok,
+      params: { code: casCode },
+    });
+    assert.equal(skipRes.status, 200);
+    assert.equal(skipRes.body.room.activeTurnRole, 'host');
+
+    // Host finishes match -> post-match presence update must trigger 0 writes
+    const finRes = await invokeEngine(handleFinishOnlineMatch, {
+      idToken: hTok,
+      params: { code: casCode },
+    });
+    assert.equal(finRes.body.room.status, 'finished');
+    const writesAfterFinish = mockStore.writeCount;
+    const postFinPres = await invokeEngine(handlePresenceUpdate, {
+      idToken: hTok,
+      params: { code: casCode },
+      body: { connectionStatus: 'online' },
+    });
+    assert.equal(postFinPres.status, 200);
+    assert.equal(postFinPres.body.changed, false);
+    assert.equal(
+      mockStore.writeCount,
+      writesAfterFinish,
+      'Post-match presence heartbeat on finished room must trigger 0 Firestore writes'
+    );
+
+    // Host restarts match -> clean 0-score lobby
+    const restartRes = await invokeEngine(handleRestartOnlineMatch, {
+      idToken: hTok,
+      params: { code: casCode },
+    });
+    assert.equal(restartRes.status, 200);
+    assert.equal(restartRes.body.room.status, 'selecting_categories');
+    assert.equal(restartRes.body.room.usedTileKeys.length, 0);
+    assert.equal(restartRes.body.room.teams[0].score, 0);
+
+    console.log('✓ Concurrent CAS, wrong answer, skip, mid-match reconnect, post-match heartbeat skip & restart passed');
 
     // Client quota cooldown assertion
     resetFirestoreDiagnosticsForTest();

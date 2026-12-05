@@ -25,6 +25,7 @@ import {
   loadCachedVisualEffectsSettings,
 } from './services/visualEffectsService';
 import { evaluateMatchOutcome } from './utils/matchOutcome';
+import { normalizeQuestionTimerDuration } from './utils/timerDuration';
 import {
   DEFAULT_SUBCATEGORIES,
   MAIN_CATEGORIES,
@@ -34,6 +35,7 @@ import {
   DEFAULT_CONTACT_SETTINGS,
   cleanupRemovedMoviesCategoryInFirestore,
   convertExistingQuestionsToDirectInFirestore,
+  enrichQuestionsWithBuiltinAcceptedAnswers,
   fetchActiveSubcategories,
   fetchAllQuestionsForAdmin,
   fetchAllSubcategoriesForAdmin,
@@ -485,9 +487,7 @@ export default function App() {
 
   const [timerDuration, setTimerDuration] = useState<number>(() => {
     const saved = loadSavedGameSession().timerDuration;
-    return typeof saved === 'number' && [30, 45, 60, 90].includes(saved)
-      ? saved
-      : 60;
+    return normalizeQuestionTimerDuration(saved, 60);
   });
 
   const [activeTeamIndex, setActiveTeamIndex] = useState<number>(() => {
@@ -1046,9 +1046,12 @@ export default function App() {
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
         const offlineSnap = await loadActiveOfflineDataset();
         if (offlineSnap) {
+          const builtinForOffline = await loadExpandedQuestionsBank().catch(() => []);
           setMainCategories(offlineSnap.mainCategories);
           setSubcategories(offlineSnap.subcategories);
-          setAllQuestions(offlineSnap.questions);
+          setAllQuestions(
+            enrichQuestionsWithBuiltinAcceptedAnswers(offlineSnap.questions, builtinForOffline)
+          );
         }
         setCategoriesLoaded(true);
         return;
@@ -1108,7 +1111,11 @@ export default function App() {
                   Date.now() - offlineSnap.syncedAt < PUBLIC_QUESTIONS_FRESH_MS &&
                   !isQuestionsCacheInvalidatedSince(offlineSnap.syncedAt)
                 ) {
-                  loadedQuestions = offlineSnap.questions;
+                  const builtinForEnrich = await loadExpandedQuestionsBank().catch(() => []);
+                  loadedQuestions = enrichQuestionsWithBuiltinAcceptedAnswers(
+                    offlineSnap.questions,
+                    builtinForEnrich
+                  );
                   setAllQuestions(loadedQuestions);
                   publicQuestionsLoadedRef.current = true;
                 } else {
@@ -1915,12 +1922,18 @@ export default function App() {
       setRoundUsedQuestionIds(matchToResume.roundUsedQuestionIds);
     }
     if (typeof matchToResume.timerDuration === 'number') {
-      setTimerDuration(matchToResume.timerDuration);
+      setTimerDuration(
+        normalizeQuestionTimerDuration(matchToResume.timerDuration, 60)
+      );
     }
     setIsGameLocked(true);
 
     if (matchToResume.activeQuestionState?.tileKey) {
       const qState = matchToResume.activeQuestionState;
+      const resumedDuration = normalizeQuestionTimerDuration(
+        matchToResume.timerDuration,
+        60
+      );
       const restoredModalData = {
         activeSelection: {
           tileKey: qState.tileKey,
@@ -1948,8 +1961,8 @@ export default function App() {
         answerRevealed: Boolean(qState.answerRevealed),
         timeLeft:
           typeof qState.timeLeft === 'number'
-            ? qState.timeLeft
-            : matchToResume.timerDuration || 60,
+            ? Math.max(0, Math.min(resumedDuration, Math.round(qState.timeLeft)))
+            : resumedDuration,
         timerPaused: Boolean(qState.timerPaused),
         audioPlaysUsed:
           typeof qState.audioPlaysUsed === 'number' ? qState.audioPlaysUsed : 0,
@@ -2346,7 +2359,9 @@ export default function App() {
                 initialMainCategoryId={initialMainCategoryId}
                 initialSection={activePage === 'setup' ? 'teams' : 'categories'}
                 timerDuration={timerDuration}
-                onUpdateTimer={setTimerDuration}
+                onUpdateTimer={(nextSeconds) =>
+                  setTimerDuration(normalizeQuestionTimerDuration(nextSeconds, 60))
+                }
                 approvedQuestionsCount={approvedQuestions.length}
                 isAdmin={isAdmin}
                 onSeedQuestions={handleSeedFoundationalPack}

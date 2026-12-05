@@ -17,8 +17,9 @@ import {
   peekWarmPublicCategoryMeta,
   peekWarmPublicQuestionById,
 } from './publicCatalogService.ts';
-import { verifySubmittedAnswer } from '../src/utils/answerVerification.ts';
+import { normalizeAnswerText, verifySubmittedAnswer } from '../src/utils/answerVerification.ts';
 import { evaluateMatchOutcome } from '../src/utils/matchOutcome.ts';
+import { normalizeQuestionTimerDuration } from '../src/utils/timerDuration.ts';
 import {
   DEFAULT_SUBCATEGORIES,
   INITIAL_SEED_QUESTIONS,
@@ -41,6 +42,8 @@ const ROOM_DOC_PREFIX = 'room_';
 const VALID_POINTS = new Set<number>([100, 200, 300, 400, 500]);
 const MAX_EVENT_LOG_ITEMS = 80;
 
+const SECRET_ANSWER_TTL_MS = 2 * 60 * 60 * 1000;
+
 interface CachedQuestionAnswer {
   questionId: string;
   tileKey: string;
@@ -48,6 +51,7 @@ interface CachedQuestionAnswer {
   acceptedAnswers?: string[];
   explanation: string;
   points: number;
+  expiresAt?: number;
 }
 
 interface AuthoritativeQuestionRecord {
@@ -72,6 +76,23 @@ interface AuthoritativeQuestionRecord {
 const roomLocks = new Map<string, Promise<void>>();
 // Short-lived secret answer cache so correctAnswer never sits in Firestore before submission
 const secretAnswerCache = new Map<string, CachedQuestionAnswer>();
+
+function pruneSecretAnswerCache(now = Date.now()): void {
+  for (const [k, v] of secretAnswerCache.entries()) {
+    if (v.expiresAt && v.expiresAt <= now) {
+      secretAnswerCache.delete(k);
+    }
+  }
+}
+
+function clearRoomSecretAnswers(roomCode: string): void {
+  const prefix = `${roomCode}__`;
+  for (const key of secretAnswerCache.keys()) {
+    if (key.startsWith(prefix)) {
+      secretAnswerCache.delete(key);
+    }
+  }
+}
 
 const METADATA_CACHE_TTL_MS = 60 * 60 * 1000;
 const PRESENCE_WRITE_MIN_INTERVAL_MS = 65_000;
@@ -211,6 +232,26 @@ async function loadBuiltinCatalog(): Promise<{
   return builtinQuestionMapCache;
 }
 
+async function enrichAuthoritativeRecordWithBuiltinAcceptedAnswers(
+  rec: AuthoritativeQuestionRecord
+): Promise<AuthoritativeQuestionRecord> {
+  if (Array.isArray(rec.acceptedAnswers) && rec.acceptedAnswers.length > 0) {
+    return rec;
+  }
+  const { questionsById } = await loadBuiltinCatalog();
+  const builtin =
+    questionsById.get(rec.id) || questionsById.get(sanitizeDocId(rec.id));
+  if (
+    builtin &&
+    Array.isArray(builtin.acceptedAnswers) &&
+    builtin.acceptedAnswers.length > 0 &&
+    normalizeAnswerText(rec.correctAnswer) === normalizeAnswerText(builtin.correctAnswer)
+  ) {
+    return { ...rec, acceptedAnswers: builtin.acceptedAnswers };
+  }
+  return rec;
+}
+
 async function resolveAuthoritativeQuestion(
   questionId: string,
   idToken?: string
@@ -233,7 +274,7 @@ async function resolveAuthoritativeQuestion(
   // Zero-read fast path: reuse shared server publicCatalog full cache if already warm
   const warmPublicQ = peekWarmPublicQuestionById(rawId) || peekWarmPublicQuestionById(cleanId);
   if (warmPublicQ) {
-    const mappedWarm: AuthoritativeQuestionRecord = {
+    const mappedWarmBase: AuthoritativeQuestionRecord = {
       id: warmPublicQ.id || cleanId,
       subcategoryId: warmPublicQ.subcategoryId,
       category: warmPublicQ.category || 'عام',
@@ -252,6 +293,7 @@ async function resolveAuthoritativeQuestion(
       audioMaxPlays: warmPublicQ.audioMaxPlays ?? null,
       status: warmPublicQ.status,
     };
+    const mappedWarm = await enrichAuthoritativeRecordWithBuiltinAcceptedAnswers(mappedWarmBase);
     firestoreQuestionCache.set(cleanId, {
       value: mappedWarm,
       expiresAt: now + METADATA_CACHE_TTL_MS,
@@ -274,7 +316,7 @@ async function resolveAuthoritativeQuestion(
       );
       if (fsDoc.exists && fsDoc.data) {
         const q = fsDoc.data;
-        const mapped: AuthoritativeQuestionRecord = {
+        const mappedBase: AuthoritativeQuestionRecord = {
           id: q.id || cleanId,
           subcategoryId: q.subcategoryId,
           category: q.category || 'عام',
@@ -291,6 +333,7 @@ async function resolveAuthoritativeQuestion(
           audioMaxPlays: q.audioMaxPlays ?? null,
           status: q.status,
         };
+        const mapped = await enrichAuthoritativeRecordWithBuiltinAcceptedAnswers(mappedBase);
         firestoreQuestionCache.set(cleanId, {
           value: mapped,
           expiresAt: Date.now() + METADATA_CACHE_TTL_MS,
@@ -733,6 +776,12 @@ function computeLobbyStatus(room: {
   return 'selecting_categories';
 }
 
+const ROOM_TTL_AFTER_FINISH_MS = 7 * 24 * 60 * 60 * 1000;
+
+function computeFinishedExpireAt(nowMs: number): Date {
+  return new Date(nowMs + ROOM_TTL_AFTER_FINISH_MS);
+}
+
 function buildFinalOutcomeUpdate(
   room: OnlineGameRoom,
   nextTeams: RoomTeam[],
@@ -744,6 +793,7 @@ function buildFinalOutcomeUpdate(
   winnerTeamName: string | null;
   winnerScore: number;
   finishEvent: RoomEventEntry | null;
+  expireAt?: Date;
 } {
   const totalTiles = resolveTurnCount(room);
   if (totalTiles <= 0 || nextUsedTiles.length < totalTiles) {
@@ -775,6 +825,7 @@ function buildFinalOutcomeUpdate(
       actorRole: 'system',
       message: finishMsg,
     },
+    expireAt: computeFinishedExpireAt(now),
   };
 }
 
@@ -955,8 +1006,7 @@ export async function handleCreateOnlineRoom(req: Request, res: Response): Promi
       throw new ApiError(400, 'room/invalid-name', 'يرجى إدخال اسم المضيف.');
     }
 
-    const rawTimer = Number(body.timerDuration || 60);
-    const timerDuration = [30, 45, 60, 90].includes(rawTimer) ? rawTimer : 60;
+    const timerDuration = normalizeQuestionTimerDuration(body.timerDuration, 60);
 
     const rawCustomTeams = Array.isArray(body.customTeams) ? body.customTeams : [];
     const team1Custom = rawCustomTeams[0] as { name?: string; color?: string } | undefined;
@@ -1040,7 +1090,7 @@ export async function handleCreateOnlineRoom(req: Request, res: Response): Promi
         winnerTeamId: null,
         winnerTeamName: null,
         winnerScore: 0,
-        lastActionMessage: initialEvent.message,
+        lastActionMessage: clampActionMessage(initialEvent.message),
         lastActionAt: now,
         hostLastSeen: now,
         createdAt: now,
@@ -1054,7 +1104,7 @@ export async function handleCreateOnlineRoom(req: Request, res: Response): Promi
           newRoom as unknown as Record<string, unknown>,
           idToken
         );
-        res.status(201).json({ room: created.data });
+        res.status(201).json({ room: created.data, serverNow: Date.now() });
         return;
       } catch (err) {
         if (err instanceof FirestoreHttpError && err.status === 409 && attempt < 3) {
@@ -1239,7 +1289,7 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر الانضمام إلى الغرفة.', {
       endpoint: '/api/online-rooms/:code/join',
@@ -1266,6 +1316,9 @@ export async function handlePresenceUpdate(req: Request, res: Response): Promise
         idToken,
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
+          if (room.status === 'finished' || room.status === 'completed') {
+            return null;
+          }
           const now = nextMonotonicTimestamp(room);
           if (room.players?.[user.uid]) {
             const existing = room.players[user.uid];
@@ -1326,7 +1379,7 @@ export async function handlePresenceUpdate(req: Request, res: Response): Promise
       };
     });
 
-    res.json({ ok: true, changed: txOutcome.changed, room: txOutcome.room });
+    res.json({ ok: true, changed: txOutcome.changed, room: txOutcome.room, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر تحديث حالة الاتصال.', {
       endpoint: '/api/online-rooms/:code/presence',
@@ -1579,7 +1632,7 @@ export async function handleToggleCategoryPick(req: Request, res: Response): Pro
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر تحديث اختيار الفئة.', {
       endpoint: '/api/online-rooms/:code/categories/toggle',
@@ -1675,7 +1728,7 @@ export async function handleConfirmCategories(req: Request, res: Response): Prom
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر تأكيد الفئات.', {
       endpoint: '/api/online-rooms/:code/categories/confirm',
@@ -1793,7 +1846,7 @@ export async function handleStartOnlineMatch(req: Request, res: Response): Promi
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر بدء المباراة.', {
       endpoint: '/api/online-rooms/:code/start',
@@ -1902,6 +1955,8 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
           }
 
           const now = nextMonotonicTimestamp(room);
+          const aqTimerDuration = normalizeQuestionTimerDuration(room.timerDuration, 60);
+          const expiresAt = now + aqTimerDuration * 1000;
           const actorName = getRoleDisplayName(room, actorRole);
           const subLabel = subcategoryNameHint || authQ.category || 'فئة';
 
@@ -1923,6 +1978,8 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             ...(authQ.audioMaxPlays != null ? { audioMaxPlays: authQ.audioMaxPlays } : {}),
             isAnswerRevealed: false,
             openedAt: now,
+            timerDuration: aqTimerDuration,
+            expiresAt,
             openedByHostId: user.uid,
             openedByRole: actorRole,
             openedByUid: user.uid,
@@ -1931,6 +1988,7 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             earnedPoints: 0,
           };
 
+          pruneSecretAnswerCache(now);
           secretAnswerCache.set(`${code}__${tileKey}__${now}`, {
             questionId: authQ.id,
             tileKey,
@@ -1938,6 +1996,7 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             acceptedAnswers: authQ.acceptedAnswers,
             explanation: authQ.explanation,
             points: authQ.points,
+            expiresAt: now + SECRET_ANSWER_TTL_MS,
           });
 
           const msg = clampActionMessage(
@@ -1968,7 +2027,7 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر فتح السؤال.', {
       endpoint: '/api/online-rooms/:code/select-question',
@@ -2126,6 +2185,7 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
             winnerTeamId: outcomeData.winnerTeamId,
             winnerTeamName: outcomeData.winnerTeamName,
             winnerScore: outcomeData.winnerScore,
+            ...(outcomeData.expireAt ? { expireAt: outcomeData.expireAt } : {}),
             lastActionMessage: clampActionMessage(
               outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
             ),
@@ -2137,7 +2197,7 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر إرسال الإجابة وتقييمها.', {
       endpoint: '/api/online-rooms/:code/submit-answer',
@@ -2151,6 +2211,8 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
+    const body = getBodyObject(req);
+    const isAutoTimeout = body.reason === 'timeout';
 
     const updatedRoom = await withRoomLock(code, async () => {
       const result = await runRoomCasTransaction<Record<string, unknown>>({
@@ -2177,10 +2239,25 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
 
           const activeRole = resolveTurnRole(room);
           const now = nextMonotonicTimestamp(room);
-          const timerDurationSec = room.timerDuration || 60;
+          const timerDurationSec = normalizeQuestionTimerDuration(
+            aq.timerDuration ?? room.timerDuration,
+            60
+          );
           const isAudio = aq.mediaType === 'audio' || Boolean(aq.audioUrl);
-          const minElapsedMs = (timerDurationSec + (isAudio ? 8 : 0)) * 1000;
-          const isTimerActuallyExpired = now - (aq.openedAt || 0) >= minElapsedMs - 1500;
+          const baseExpiresAt =
+            typeof aq.expiresAt === 'number' && Number.isFinite(aq.expiresAt) && aq.expiresAt > 0
+              ? aq.expiresAt
+              : (aq.openedAt || 0) + timerDurationSec * 1000;
+          const effectiveExpiresAt = baseExpiresAt + (isAudio ? 8000 : 0);
+          const isTimerActuallyExpired = now >= effectiveExpiresAt - 1500;
+
+          if (isAutoTimeout && !isTimerActuallyExpired) {
+            throw new ApiError(
+              409,
+              'room/timer-not-expired',
+              'لم ينتهِ وقت السؤال على الخادم بعد.'
+            );
+          }
 
           if (actorRole !== activeRole && !isTimerActuallyExpired) {
             throw new ApiError(
@@ -2277,6 +2354,7 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
             winnerTeamId: outcomeData.winnerTeamId,
             winnerTeamName: outcomeData.winnerTeamName,
             winnerScore: outcomeData.winnerScore,
+            ...(outcomeData.expireAt ? { expireAt: outcomeData.expireAt } : {}),
             lastActionMessage: clampActionMessage(
               outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
             ),
@@ -2288,7 +2366,7 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر إغلاق السؤال.', {
       endpoint: '/api/online-rooms/:code/timeout-question',
@@ -2334,7 +2412,7 @@ export async function handleDismissResolvedQuestion(req: Request, res: Response)
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر العودة للوحة.', {
       endpoint: '/api/online-rooms/:code/dismiss-result',
@@ -2369,22 +2447,87 @@ export async function handleWalaKalimaSyncState(req: Request, res: Response): Pr
             throw new ApiError(403, 'room/not-your-turn', 'الدور ليس لك الآن.');
           }
           const now = nextMonotonicTimestamp(room);
-          if (!questionPayload) {
+          if (!questionPayload || typeof questionPayload !== 'object') {
             return {
               ...room,
               activeQuestion: null,
               updatedAt: now,
             } as unknown as Record<string, unknown>;
           }
+
+          const rawMeta =
+            questionPayload.walaKalimaMeta && typeof questionPayload.walaKalimaMeta === 'object'
+              ? questionPayload.walaKalimaMeta
+              : null;
+          const allowedWkStatuses = new Set(['waiting_scan', 'active', 'finished', 'expired', 'cancelled']);
+          const allowedEndReasons = new Set(['correct_guess', 'time_up', 'completed_all', 'player_finished', 'host_ended']);
+
+          const sanitizedActiveQuestion: ActiveQuestionState = {
+            tileKey: String(questionPayload.tileKey || '').trim().slice(0, 160),
+            questionId: String(questionPayload.questionId || '').trim().slice(0, 128),
+            subcategoryId: String(questionPayload.subcategoryId || '').trim().slice(0, 128),
+            subcategoryName: String(questionPayload.subcategoryName || 'ولا كلمة').trim().slice(0, 100),
+            category: String(questionPayload.category || 'ولا كلمة').trim().slice(0, 100),
+            points: Math.max(0, Math.min(2000, Math.round(Number(questionPayload.points || 0)))),
+            difficulty: String(questionPayload.difficulty || 'متوسط').trim().slice(0, 30),
+            questionText: String(questionPayload.questionText || '').trim().slice(0, 600),
+            correctAnswer: '',
+            isAnswerRevealed: Boolean(questionPayload.isAnswerRevealed),
+            openedAt: Number.isFinite(Number(questionPayload.openedAt))
+              ? Number(questionPayload.openedAt)
+              : now,
+            openedByHostId: user.uid,
+            openedByRole: actorRole,
+            openedByUid: user.uid,
+            openedByName: getRoleDisplayName(room, actorRole),
+            isWalaKalima: true,
+            ...(rawMeta
+              ? {
+                  walaKalimaMeta: {
+                    sessionId: String(rawMeta.sessionId || '').trim().slice(0, 128),
+                    ...(typeof rawMeta.qrPath === 'string' && rawMeta.qrPath.startsWith('/')
+                      ? { qrPath: rawMeta.qrPath.slice(0, 500) }
+                      : {}),
+                    teamId: String(rawMeta.teamId || '').trim().slice(0, 64),
+                    teamName: String(rawMeta.teamName || '').trim().slice(0, 80),
+                    playerName: String(rawMeta.playerName || '').trim().slice(0, 80),
+                    contentTypeLabel: String(rawMeta.contentTypeLabel || '').trim().slice(0, 80),
+                    status: allowedWkStatuses.has(String(rawMeta.status))
+                      ? (rawMeta.status as NonNullable<ActiveQuestionState['walaKalimaMeta']>['status'])
+                      : 'waiting_scan',
+                    correctCount: Math.max(0, Math.min(100, Math.round(Number(rawMeta.correctCount || 0)))),
+                    skippedCount: Math.max(0, Math.min(100, Math.round(Number(rawMeta.skippedCount || 0)))),
+                    ...(rawMeta.maxSkips !== undefined
+                      ? { maxSkips: Math.max(0, Math.min(100, Math.round(Number(rawMeta.maxSkips || 0)))) }
+                      : {}),
+                    ...(rawMeta.remainingSkips !== undefined
+                      ? { remainingSkips: Math.max(0, Math.min(100, Math.round(Number(rawMeta.remainingSkips || 0)))) }
+                      : {}),
+                    ...(rawMeta.pointsPerCorrectWord !== undefined
+                      ? { pointsPerCorrectWord: Math.max(0, Math.min(2000, Math.round(Number(rawMeta.pointsPerCorrectWord || 0)))) }
+                      : {}),
+                    earnedPoints: Math.max(0, Math.min(2000, Math.round(Number(rawMeta.earnedPoints || 0)))),
+                    totalWords: Math.max(0, Math.min(200, Math.round(Number(rawMeta.totalWords || 0)))),
+                    timerSeconds: Math.max(5, Math.min(600, Math.round(Number(rawMeta.timerSeconds || 60)))),
+                    startedAt: Number.isFinite(Number(rawMeta.startedAt)) ? Number(rawMeta.startedAt) : null,
+                    expiresAt: Number.isFinite(Number(rawMeta.expiresAt)) ? Number(rawMeta.expiresAt) : null,
+                    ...(Number.isFinite(Number(rawMeta.serverNow)) ? { serverNow: Number(rawMeta.serverNow) } : {}),
+                    endReason:
+                      rawMeta.endReason && allowedEndReasons.has(String(rawMeta.endReason))
+                        ? (rawMeta.endReason as NonNullable<ActiveQuestionState['walaKalimaMeta']>['endReason'])
+                        : null,
+                  },
+                }
+              : {}),
+          };
+
+          if (!sanitizedActiveQuestion.tileKey) {
+            throw new ApiError(400, 'room/invalid-tile', 'مفتاح خانة الجولة مطلوب.');
+          }
+
           return {
             ...room,
-            activeQuestion: {
-              ...questionPayload,
-              openedByRole: actorRole,
-              openedByUid: user.uid,
-              openedByName: getRoleDisplayName(room, actorRole),
-              isWalaKalima: true,
-            },
+            activeQuestion: sanitizedActiveQuestion,
             updatedAt: now,
           } as unknown as Record<string, unknown>;
         },
@@ -2392,7 +2535,7 @@ export async function handleWalaKalimaSyncState(req: Request, res: Response): Pr
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر مزامنة جولة ولا كلمة.', {
       endpoint: '/api/online-rooms/:code/wala-kalima-sync',
@@ -2499,6 +2642,7 @@ export async function handleWalaKalimaCommit(req: Request, res: Response): Promi
             winnerTeamId: outcomeData.winnerTeamId,
             winnerTeamName: outcomeData.winnerTeamName,
             winnerScore: outcomeData.winnerScore,
+            ...(outcomeData.expireAt ? { expireAt: outcomeData.expireAt } : {}),
             lastActionMessage: clampActionMessage(
               outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
             ),
@@ -2510,7 +2654,7 @@ export async function handleWalaKalimaCommit(req: Request, res: Response): Promi
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر اعتماد نتيجة ولا كلمة.', {
       endpoint: '/api/online-rooms/:code/wala-kalima-commit',
@@ -2539,6 +2683,10 @@ export async function handleFinishOnlineMatch(req: Request, res: Response): Prom
           if (user.uid !== hostUid) {
             throw new ApiError(403, 'room/host-only', 'المضيف فقط يملك صلاحية إنهاء المباراة.');
           }
+          clearRoomSecretAnswers(code);
+          if (room.status === 'finished' || room.status === 'completed') {
+            return null;
+          }
           const now = nextMonotonicTimestamp(room);
           const outcome = evaluateMatchOutcome(room.teams || []);
           const msg = clampActionMessage(
@@ -2556,6 +2704,7 @@ export async function handleFinishOnlineMatch(req: Request, res: Response): Prom
             winnerTeamId: outcome.winnerTeamId,
             winnerTeamName: outcome.winnerTeamName,
             winnerScore: outcome.topScore,
+            expireAt: computeFinishedExpireAt(now),
             eventLog: appendEventLog(room.eventLog, {
               id: makeEventId('evt_fin'),
               type: 'match_finished',
@@ -2573,7 +2722,7 @@ export async function handleFinishOnlineMatch(req: Request, res: Response): Prom
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر إنهاء المباراة.', {
       endpoint: '/api/online-rooms/:code/finish',
@@ -2602,6 +2751,7 @@ export async function handleRestartOnlineMatch(req: Request, res: Response): Pro
           if (user.uid !== hostUid) {
             throw new ApiError(403, 'room/host-only', 'المضيف فقط يملك صلاحية إعادة بدء الجولة.');
           }
+          clearRoomSecretAnswers(code);
           const now = nextMonotonicTimestamp(room);
           const resetTeams = (room.teams || []).map((t) => ({ ...t, score: 0 }));
           const hasGuest = Boolean(room.guestUid || room.guestId) || Object.keys(room.players || {}).length >= 2;
@@ -2629,6 +2779,7 @@ export async function handleRestartOnlineMatch(req: Request, res: Response): Pro
             winnerTeamId: null,
             winnerTeamName: null,
             winnerScore: 0,
+            expireAt: null,
             eventLog: appendEventLog([], {
               id: makeEventId('evt_restart'),
               type: 'match_restarted',
@@ -2646,7 +2797,7 @@ export async function handleRestartOnlineMatch(req: Request, res: Response): Pro
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر إعادة بدء المباراة.', {
       endpoint: '/api/online-rooms/:code/restart',
@@ -2760,7 +2911,7 @@ export async function handleClaimHostRole(req: Request, res: Response): Promise<
       return result.data as unknown as OnlineGameRoom;
     });
 
-    res.json({ room: updatedRoom });
+    res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر نقل صلاحية المضيف.', {
       endpoint: '/api/online-rooms/:code/claim-host',
