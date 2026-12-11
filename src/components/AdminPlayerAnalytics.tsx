@@ -26,14 +26,21 @@ import {
   PieChart as PieIcon,
   ShieldAlert,
   RotateCcw,
+  Download,
+  UserCheck,
+  Target,
+  Flame,
+  Eye,
 } from 'lucide-react';
 import {
   AdminAnalyticsData,
   AdminCategoryStat,
+  AdminPlayerExtras,
   AdminPlayerSummary,
   buildCanonicalMatches,
   CanonicalMatch,
   computeAdminAnalytics,
+  fetchAdminPlayerExtrasForAdmin,
   fetchAllUsersMapForAdmin,
   fetchRawMatchCollectionsForAdmin,
   MatchModeFilter,
@@ -41,8 +48,10 @@ import {
   TimeFilterOption,
   TimelineGranularity,
 } from '../services/adminAnalyticsService';
+import { formatPresenceLabel } from '../services/presenceService';
 import { SubcategoryItem } from '../types/game';
 import { AlertBanner } from './ui';
+import { AdminPlayerDetailModal } from './AdminPlayerDetailModal';
 
 interface AdminPlayerAnalyticsProps {
   isAdmin?: boolean;
@@ -57,16 +66,31 @@ type PlayerSortField =
   | 'lossesCount'
   | 'drawsCount'
   | 'winRate'
+  | 'totalPointsScored'
+  | 'bestWinStreak'
+  | 'onlineAccuracyRate'
+  | 'lastSeenAt'
   | 'lastPlayedAt'
   | 'registeredAt';
 
 type LeaderboardTab =
+  | 'mostPoints'
   | 'mostPlayed'
   | 'mostWins'
   | 'highestWinRate'
+  | 'bestWinStreak'
+  | 'highestAccuracy'
   | 'mostLocal'
   | 'mostOnline'
   | 'mostActiveLast30d';
+
+type PlayerSegmentFilter =
+  | 'active'
+  | 'all_registered'
+  | 'zero_matches'
+  | 'both_modes'
+  | 'online_only'
+  | 'local_only';
 
 export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
   isAdmin = false,
@@ -75,9 +99,13 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const [lastSyncedAt, setLastSyncedAt] = useState<number | null>(null);
 
   const [canonicalMatches, setCanonicalMatches] = useState<CanonicalMatch[]>([]);
   const [usersMap, setUsersMap] = useState<Map<string, any>>(new Map());
+  const [playerExtras, setPlayerExtras] = useState<AdminPlayerExtras | undefined>(
+    undefined
+  );
 
   // Global Filters
   const [modeFilter, setModeFilter] = useState<MatchModeFilter>('all');
@@ -97,7 +125,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
   >('all');
   const [categorySearchQuery, setCategorySearchQuery] = useState('');
 
-  // Players Table State
+  // Players Directory State
+  const [playerSegment, setPlayerSegment] =
+    useState<PlayerSegmentFilter>('active');
   const [playerSearchQuery, setPlayerSearchQuery] = useState('');
   const [includeUnclassifiedGuests, setIncludeUnclassifiedGuests] =
     useState(false);
@@ -109,57 +139,71 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
   const [playerPage, setPlayerPage] = useState(1);
   const playersPerPage = 12;
 
+  // Player Drill-down Modal
+  const [selectedPlayer, setSelectedPlayer] =
+    useState<AdminPlayerSummary | null>(null);
+
   const subcategoriesRef = React.useRef<SubcategoryItem[]>(subcategories);
   useEffect(() => {
     subcategoriesRef.current = subcategories;
   }, [subcategories]);
 
-  const loadData = useCallback(async () => {
-    if (!isAdmin) return;
-    try {
-      setRefreshing(true);
-      setLoadError(null);
-      const [raw, uMap] = await Promise.all([
-        fetchRawMatchCollectionsForAdmin(),
-        fetchAllUsersMapForAdmin(),
-      ]);
-      const unified = buildCanonicalMatches(
-        raw,
-        uMap,
-        subcategoriesRef.current
-      );
-      setCanonicalMatches(unified);
-      setUsersMap(uMap);
-    } catch (err) {
-      console.error('Failed to load admin analytics data:', err);
-      setLoadError('تعذر تحميل إحصائيات اللاعبين من قاعدة البيانات.');
-    } finally {
-      setLoading(false);
-      setRefreshing(false);
-    }
-  }, [isAdmin]);
+  const loadData = useCallback(
+    async (forceRefresh = false) => {
+      if (!isAdmin) return;
+      try {
+        setRefreshing(true);
+        setLoadError(null);
+        const [raw, uMap] = await Promise.all([
+          fetchRawMatchCollectionsForAdmin(forceRefresh),
+          fetchAllUsersMapForAdmin(forceRefresh),
+        ]);
+        const extras = await fetchAdminPlayerExtrasForAdmin(
+          forceRefresh,
+          raw.fallbackPresenceProfiles || []
+        );
+        const unified = buildCanonicalMatches(
+          raw,
+          uMap,
+          subcategoriesRef.current
+        );
+        setCanonicalMatches(unified);
+        setUsersMap(uMap);
+        setPlayerExtras(extras);
+        setLastSyncedAt(Date.now());
+      } catch (err) {
+        console.error('Failed to load admin analytics data:', err);
+        setLoadError('تعذر تحميل إحصائيات اللاعبين من قاعدة البيانات.');
+      } finally {
+        setLoading(false);
+        setRefreshing(false);
+      }
+    },
+    [isAdmin]
+  );
 
   useEffect(() => {
     if (!isAdmin) {
       setLoading(false);
       return;
     }
-    loadData();
+    loadData(false);
     const unsub = subscribeToAdminMatchUpdates(() => {
-      loadData();
+      loadData(false);
     });
     return () => unsub();
   }, [isAdmin, loadData]);
 
-  // Compute Analytics dynamically from Mode + Time Filters
+  // Compute Analytics dynamically from Mode + Time Filters + Extras
   const analytics: AdminAnalyticsData = useMemo(() => {
     return computeAdminAnalytics(
       canonicalMatches,
       usersMap,
       timeFilter,
-      modeFilter
+      modeFilter,
+      playerExtras
     );
-  }, [canonicalMatches, usersMap, timeFilter, modeFilter]);
+  }, [canonicalMatches, usersMap, timeFilter, modeFilter, playerExtras]);
 
   // Active Match Timeline by selected granularity
   const activeMatchTimeline = useMemo(() => {
@@ -207,15 +251,48 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
     categorySearchQuery,
   ]);
 
-  // Filtered and Sorted Players Table
+  // Filtered and Sorted Players Directory
   const filteredPlayers = useMemo(() => {
-    const base = includeUnclassifiedGuests
-      ? analytics.players
-      : analytics.registeredPlayersOnly.length > 0
-      ? analytics.registeredPlayersOnly
-      : analytics.players;
+    let list: AdminPlayerSummary[] = [];
 
-    let list = [...base];
+    if (playerSegment === 'all_registered') {
+      list =
+        analytics.registeredAccountsAll.length > 0
+          ? [...analytics.registeredAccountsAll]
+          : [...analytics.players];
+      if (includeUnclassifiedGuests) {
+        const guestsOnly = analytics.players.filter(
+          (p) => !p.isRegisteredAccount
+        );
+        list = [...list, ...guestsOnly];
+      }
+    } else if (playerSegment === 'zero_matches') {
+      list = analytics.registeredAccountsAll.filter(
+        (p) => p.totalMatches === 0
+      );
+    } else {
+      const base = includeUnclassifiedGuests
+        ? analytics.players
+        : analytics.registeredPlayersOnly.length > 0
+        ? analytics.registeredPlayersOnly
+        : analytics.players;
+
+      list = [...base];
+
+      if (playerSegment === 'both_modes') {
+        list = list.filter(
+          (p) => p.localMatches > 0 && p.onlineMatches > 0
+        );
+      } else if (playerSegment === 'online_only') {
+        list = list.filter(
+          (p) => p.onlineMatches > 0 && p.localMatches === 0
+        );
+      } else if (playerSegment === 'local_only') {
+        list = list.filter(
+          (p) => p.localMatches > 0 && p.onlineMatches === 0
+        );
+      }
+    }
 
     if (playerSearchQuery.trim()) {
       const q = playerSearchQuery.trim().toLowerCase();
@@ -228,8 +305,12 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
     }
 
     list.sort((a, b) => {
-      const valA = Number(a[playerSortField] || 0);
-      const valB = Number(b[playerSortField] || 0);
+      const rawA = a[playerSortField];
+      const rawB = b[playerSortField];
+      const valA =
+        rawA === null || rawA === undefined ? -1 : Number(rawA) || 0;
+      const valB =
+        rawB === null || rawB === undefined ? -1 : Number(rawB) || 0;
       if (playerSortOrder === 'asc') {
         return valA - valB;
       }
@@ -240,6 +321,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
   }, [
     analytics.players,
     analytics.registeredPlayersOnly,
+    analytics.registeredAccountsAll,
+    playerSegment,
     includeUnclassifiedGuests,
     playerSearchQuery,
     playerSortField,
@@ -292,6 +375,102 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
     }
   };
 
+  const formatClock = (millis: number | null | undefined) => {
+    if (!millis) return '—';
+    try {
+      return new Date(millis).toLocaleTimeString('ar-SA', {
+        hour: '2-digit',
+        minute: '2-digit',
+      });
+    } catch {
+      return '—';
+    }
+  };
+
+  const handleExportPlayersCSV = () => {
+    const headers = [
+      'uid',
+      'userName',
+      'userEmail',
+      'role',
+      'presenceStatus',
+      'registeredAt',
+      'lastSeenAt',
+      'totalMatches',
+      'localMatches',
+      'onlineMatches',
+      'completedMatches',
+      'completionRate',
+      'winsCount',
+      'lossesCount',
+      'drawsCount',
+      'winRate',
+      'totalPointsScored',
+      'avgPointsPerMatch',
+      'highestMatchScore',
+      'bestWinStreak',
+      'currentWinStreak',
+      'onlineQuestionsAnswered',
+      'onlineCorrectAnswers',
+      'onlineAccuracyRate',
+      'mostPlayedCategory',
+      'contributionsCount',
+      'approvedContributionsCount',
+      'customListsCount',
+      'spectatedMatchesCount',
+    ];
+
+    const escapeCsv = (val: string | number | null | undefined) =>
+      `"${String(val ?? '').replace(/"/g, '""')}"`;
+
+    const rows = filteredPlayers.map((p) => [
+      p.userId,
+      p.userName,
+      p.userEmail,
+      p.role,
+      p.presenceStatus,
+      p.registeredAt ? new Date(p.registeredAt).toISOString() : '',
+      p.lastSeenAt ? new Date(p.lastSeenAt).toISOString() : '',
+      p.totalMatches,
+      p.localMatches,
+      p.onlineMatches,
+      p.completedMatches,
+      p.completionRate,
+      p.winsCount,
+      p.lossesCount,
+      p.drawsCount,
+      p.winRate,
+      p.totalPointsScored,
+      p.avgPointsPerMatch,
+      p.highestMatchScore,
+      p.bestWinStreak,
+      p.currentWinStreak,
+      p.onlineQuestionsAnswered,
+      p.onlineCorrectAnswers,
+      p.onlineAccuracyRate ?? '',
+      p.mostPlayedCategory,
+      p.contributionsCount,
+      p.approvedContributionsCount,
+      p.customListsCount,
+      p.spectatedMatchesCount,
+    ]);
+
+    const csvContent =
+      '\uFEFF' +
+      [
+        headers.map(escapeCsv).join(','),
+        ...rows.map((r) => r.map(escapeCsv).join(',')),
+      ].join('\n');
+
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `nizal-players-stats-${Date.now()}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+  };
+
   // Security guard: Admin only
   if (!isAdmin) {
     return (
@@ -310,10 +489,14 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
   // Loading Skeleton matching layout geometry
   if (loading) {
     return (
-      <div className="space-y-6" aria-busy="true" aria-label="جاري تحميل تحليلات اللاعبين">
+      <div
+        className="space-y-6"
+        aria-busy="true"
+        aria-label="جاري تحميل تحليلات اللاعبين"
+      >
         <div className="h-24 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl" />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          {Array.from({ length: 8 }).map((_, i) => (
+          {Array.from({ length: 12 }).map((_, i) => (
             <div
               key={i}
               className="h-24 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl"
@@ -332,6 +515,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
   const topOnlineCategory = analytics.topCategoriesOnline[0];
   const guestPlayersCount =
     analytics.players.length - analytics.registeredPlayersOnly.length;
+  const zeroMatchFilterCount = analytics.registeredAccountsAll.filter(
+    (p) => p.totalMatches === 0
+  ).length;
 
   return (
     <div className="space-y-8">
@@ -339,18 +525,26 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
       <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 md:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs text-[#52574E]">
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#52574E]">
               <span className="font-bold text-[#14543D]">إحصائيات المنصة</span>
               <span aria-hidden="true">·</span>
               <span>محلي وأونلاين موحّد</span>
               <span aria-hidden="true">·</span>
-              <span>تحديث تلقائي مباشر</span>
+              <span>تحديث عند الطلب (محسّن للحصة)</span>
+              {lastSyncedAt && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span className="font-mono tabular-nums">
+                    آخر مزامنة {formatClock(lastSyncedAt)}
+                  </span>
+                </>
+              )}
             </div>
             <h2 className="font-display text-xl md:text-2xl font-bold text-[#1B1F1C]">
               إحصائيات اللاعبين والمباريات والفئات
             </h2>
             <p className="text-xs text-[#52574E]">
-              تحليل موحّد لجميع المباريات المسجلة في Firestore دون تكرار أو استثناء، شاملاً المباريات المحلية والأونلاين والمكتملة وغير المكتملة.
+              تحليل موحّد للحسابات المسجلة واللاعبين المشاركين في المباريات المحلية والأونلاين مع النقاط، الدقة، سلاسل الانتصار، والملف التفصيلي لكل لاعب.
             </p>
           </div>
 
@@ -372,14 +566,22 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
 
             <button
               type="button"
+              disabled={filteredPlayers.length === 0}
+              onClick={handleExportPlayersCSV}
+              className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] hover:bg-[#F3F5E9] text-xs font-bold text-[#1B1F1C] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors disabled:opacity-40"
+            >
+              <Download className="w-3.5 h-3.5 text-[#F07842]" />
+              <span>تصدير CSV</span>
+            </button>
+
+            <button
+              type="button"
               disabled={refreshing}
-              onClick={loadData}
-              className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] hover:bg-[#F3F5E9] text-xs font-bold text-[#1B1F1C] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
+              onClick={() => loadData(true)}
+              className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-lg bg-[#14543D] hover:bg-[#0E3F2D] text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors disabled:opacity-50"
             >
               <RefreshCw
-                className={`w-3.5 h-3.5 text-[#14543D] ${
-                  refreshing ? 'animate-spin' : ''
-                }`}
+                className={`w-3.5 h-3.5 ${refreshing ? 'animate-spin' : ''}`}
               />
               <span>تحديث البيانات</span>
             </button>
@@ -420,7 +622,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
 
           {/* Time Window Filter */}
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-[#52574E]">الفترة الزمنية:</span>
+            <span className="text-xs font-bold text-[#52574E]">
+              الفترة الزمنية:
+            </span>
             <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] p-1 rounded-lg border border-[#E5E8DD]">
               {(
                 [
@@ -457,10 +661,80 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         )}
       </div>
 
-      {/* 2. Local + Online Unified & Separated KPI Grid */}
+      {/* 2A. Player Lifecycle & Performance Insights Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">إجمالي جميع المباريات</span>
+          <div className="flex items-center justify-between text-xs text-[#52574E]">
+            <span>إجمالي الحسابات المسجلة</span>
+            <Users className="w-3.5 h-3.5 text-[#14543D]" />
+          </div>
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
+            {analytics.kpis.totalRegisteredAccounts}
+          </div>
+          <div className="text-[11px] font-mono tabular-nums text-[#52574E]">
+            نشط 7ي: {analytics.kpis.activePlayersLast7d} · 30ي:{' '}
+            {analytics.kpis.activePlayersLast30d}
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
+          <div className="flex items-center justify-between text-xs text-[#52574E]">
+            <span>اللاعبون العائدون (2+ مباراة)</span>
+            <UserCheck className="w-3.5 h-3.5 text-[#16A34A]" />
+          </div>
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D]">
+            {analytics.kpis.returningPlayersCount}
+          </div>
+          <div className="text-[11px] font-mono tabular-nums text-[#52574E]">
+            معدل الاحتفاظ {analytics.kpis.returningPlayersRate}%
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
+          <div className="flex items-center justify-between text-xs text-[#52574E]">
+            <span>متوسط النقاط ودقة الأونلاين</span>
+            <Target className="w-3.5 h-3.5 text-[#F07842]" />
+          </div>
+          <div className="flex items-baseline gap-2 font-mono tabular-nums">
+            <span className="text-2xl font-bold text-[#F07842]">
+              {analytics.kpis.overallAvgPointsPerMatch}
+            </span>
+            <span className="text-xs text-[#52574E]">نقطة</span>
+          </div>
+          <div className="text-[11px] font-mono tabular-nums text-[#52574E]">
+            دقة الأونلاين:{' '}
+            {analytics.kpis.overallOnlineAccuracyRate !== null
+              ? `${analytics.kpis.overallOnlineAccuracyRate}% (${analytics.kpis.overallOnlineQuestionsAnswered} س)`
+              : '—'}
+          </div>
+        </div>
+
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
+          <div className="flex items-center justify-between text-xs text-[#52574E]">
+            <span>متصلون الآن / بلا مباريات</span>
+            <Eye className="w-3.5 h-3.5 text-[#52574E]" />
+          </div>
+          <div className="flex items-baseline gap-2 font-mono tabular-nums">
+            <span className="text-2xl font-bold text-[#16A34A]">
+              {analytics.kpis.currentlyOnlineCount}
+            </span>
+            <span className="text-xs text-[#52574E]">/</span>
+            <span className="text-lg font-bold text-[#52574E]">
+              {analytics.kpis.zeroMatchRegisteredCount}
+            </span>
+          </div>
+          <div className="text-[11px] font-mono tabular-nums text-[#52574E]">
+            مشاهدات الغرف: {analytics.kpis.totalSpectatorsJoins}
+          </div>
+        </div>
+      </div>
+
+      {/* 2B. Local + Online Unified & Separated KPI Grid */}
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
+          <span className="text-xs text-[#52574E] block">
+            إجمالي جميع المباريات
+          </span>
           <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
             {analytics.kpis.totalMatches}
           </div>
@@ -471,7 +745,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">المباريات المحلية</span>
+          <span className="text-xs text-[#52574E] block">
+            المباريات المحلية
+          </span>
           <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D]">
             {analytics.kpis.totalLocalMatches}
           </div>
@@ -481,17 +757,19 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">المباريات الأونلاين</span>
+          <span className="text-xs text-[#52574E] block">
+            المباريات الأونلاين
+          </span>
           <div className="font-mono tabular-nums text-2xl font-bold text-[#F07842]">
             {analytics.kpis.totalOnlineMatches}
           </div>
-          <div className="text-[11px] text-[#52574E]">
-            غرف التحدي عن بُعد
-          </div>
+          <div className="text-[11px] text-[#52574E]">غرف التحدي عن بُعد</div>
         </div>
 
         <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">المكتملة / غير المكتملة</span>
+          <span className="text-xs text-[#52574E] block">
+            المكتملة / غير المكتملة
+          </span>
           <div className="flex items-baseline gap-2 font-mono tabular-nums">
             <span className="text-2xl font-bold text-[#16A34A]">
               {analytics.kpis.completedMatches}
@@ -507,7 +785,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">اللاعبون المختلفون (الكل)</span>
+          <span className="text-xs text-[#52574E] block">
+            اللاعبون المشاركون (النشطون)
+          </span>
           <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D]">
             {analytics.kpis.totalUniquePlayers}
           </div>
@@ -517,7 +797,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">مشاركو المباريات المحلية</span>
+          <span className="text-xs text-[#52574E] block">
+            مشاركو المباريات المحلية
+          </span>
           <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
             {analytics.kpis.localPlayersCount}
           </div>
@@ -527,7 +809,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">مشاركو المباريات الأونلاين</span>
+          <span className="text-xs text-[#52574E] block">
+            مشاركو المباريات الأونلاين
+          </span>
           <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
             {analytics.kpis.onlinePlayersCount}
           </div>
@@ -537,7 +821,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">البيانات القديمة / غير المصنفة</span>
+          <span className="text-xs text-[#52574E] block">
+            البيانات القديمة / غير المصنفة
+          </span>
           <div className="font-mono tabular-nums text-2xl font-bold text-[#52574E]">
             {analytics.kpis.unclassifiedMatchesCount}
           </div>
@@ -547,7 +833,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
       </div>
 
-      {/* 3. Recharts Visual Analytics (6 Professional Charts) */}
+      {/* 3. Recharts Visual Analytics (8 Charts including Player Retention & Mode Split) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Chart 1: Match Growth Trend (Daily / Weekly / Monthly) */}
         <div className="lg:col-span-8 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
@@ -604,8 +890,14 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E5E8DD" />
-                  <XAxis dataKey="dateLabel" tick={{ fontSize: 11, fill: '#52574E' }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#52574E' }} />
+                  <XAxis
+                    dataKey="dateLabel"
+                    tick={{ fontSize: 11, fill: '#52574E' }}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fontSize: 11, fill: '#52574E' }}
+                  />
                   <Tooltip
                     content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null;
@@ -678,7 +970,10 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                       return (
                         <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-2.5 text-right text-xs">
                           <p className="font-bold text-[#1B1F1C]">{d.name}</p>
-                          <p className="font-mono tabular-nums font-bold" style={{ color: d.payload.fill }}>
+                          <p
+                            className="font-mono tabular-nums font-bold"
+                            style={{ color: d.payload.fill }}
+                          >
                             {d.value} مباراة
                           </p>
                         </div>
@@ -705,7 +1000,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
 
           <div className="flex items-center justify-between pt-2 border-t border-[#E5E8DD] text-xs font-mono tabular-nums">
             <span className="text-[#16A34A] font-bold">
-              مكتملة: {analytics.kpis.completedMatches} ({analytics.kpis.completionRate}%)
+              مكتملة: {analytics.kpis.completedMatches} (
+              {analytics.kpis.completionRate}%)
             </span>
             <span className="text-[#D97706] font-bold">
               غير مكتملة: {analytics.kpis.incompleteMatches}
@@ -719,11 +1015,11 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
             <div className="flex items-center gap-2">
               <Users className="w-4 h-4 text-[#14543D]" />
               <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
-                نمو عدد اللاعبين (التراكمي)
+                نمو عدد الحسابات واللاعبين (التراكمي)
               </h3>
             </div>
             <span className="font-mono tabular-nums text-xs text-[#52574E]">
-              الإجمالي: {analytics.kpis.totalUniquePlayers}
+              الإجمالي: {analytics.kpis.totalRegisteredAccounts}
             </span>
           </div>
 
@@ -739,14 +1035,26 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
                 >
                   <defs>
-                    <linearGradient id="playerGrowthGrad" x1="0" y1="0" x2="0" y2="1">
+                    <linearGradient
+                      id="playerGrowthGrad"
+                      x1="0"
+                      y1="0"
+                      x2="0"
+                      y2="1"
+                    >
                       <stop offset="5%" stopColor="#14543D" stopOpacity={0.35} />
                       <stop offset="95%" stopColor="#14543D" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
                   <CartesianGrid strokeDasharray="3 3" stroke="#E5E8DD" />
-                  <XAxis dataKey="dateLabel" tick={{ fontSize: 11, fill: '#52574E' }} />
-                  <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#52574E' }} />
+                  <XAxis
+                    dataKey="dateLabel"
+                    tick={{ fontSize: 11, fill: '#52574E' }}
+                  />
+                  <YAxis
+                    allowDecimals={false}
+                    tick={{ fontSize: 11, fill: '#52574E' }}
+                  />
                   <Tooltip
                     content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null;
@@ -755,10 +1063,10 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                         <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-3 text-right text-xs space-y-1">
                           <p className="font-bold text-[#1B1F1C]">{label}</p>
                           <p className="font-mono tabular-nums text-[#14543D] font-bold">
-                            إجمالي اللاعبين: {row.cumulativePlayers}
+                            إجمالي الحسابات: {row.cumulativePlayers}
                           </p>
                           <p className="font-mono tabular-nums text-[#52574E]">
-                            لاعبون جدد في هذا اليوم: +{row.newPlayers}
+                            حسابات جديدة في هذا اليوم: +{row.newPlayers}
                           </p>
                         </div>
                       );
@@ -767,7 +1075,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   <Area
                     type="monotone"
                     dataKey="cumulativePlayers"
-                    name="إجمالي اللاعبين"
+                    name="إجمالي الحسابات"
                     stroke="#14543D"
                     strokeWidth={2.5}
                     fill="url(#playerGrowthGrad)"
@@ -797,8 +1105,14 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
               >
                 <CartesianGrid strokeDasharray="3 3" stroke="#E5E8DD" />
-                <XAxis dataKey="metric" tick={{ fontSize: 11, fill: '#1B1F1C' }} />
-                <YAxis allowDecimals={false} tick={{ fontSize: 11, fill: '#52574E' }} />
+                <XAxis
+                  dataKey="metric"
+                  tick={{ fontSize: 11, fill: '#1B1F1C' }}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 11, fill: '#52574E' }}
+                />
                 <Tooltip
                   content={({ active, payload, label }) => {
                     if (!active || !payload?.length) return null;
@@ -838,7 +1152,145 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
           </div>
         </div>
 
-        {/* Chart 5: Most Played Categories (Stacked Local + Online) */}
+        {/* Chart 5: Player Engagement Depth (Frequency Distribution) */}
+        <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Flame className="w-4 h-4 text-[#F07842]" />
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+                توزيع نشاط اللاعبين (معدل التكرار والاحتفاظ)
+              </h3>
+            </div>
+            <span className="font-mono tabular-nums text-xs text-[#52574E]">
+              احتفاظ {analytics.kpis.returningPlayersRate}%
+            </span>
+          </div>
+
+          <div className="h-60 w-full min-w-0" dir="ltr">
+            <ResponsiveContainer width="100%" height="100%">
+              <BarChart
+                data={analytics.playerEngagementDistribution}
+                margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
+              >
+                <CartesianGrid strokeDasharray="3 3" stroke="#E5E8DD" />
+                <XAxis
+                  dataKey="bucketLabel"
+                  tick={{ fontSize: 11, fill: '#1B1F1C' }}
+                />
+                <YAxis
+                  allowDecimals={false}
+                  tick={{ fontSize: 11, fill: '#52574E' }}
+                />
+                <Tooltip
+                  content={({ active, payload }) => {
+                    if (!active || !payload?.length) return null;
+                    const row = payload[0].payload;
+                    return (
+                      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-3 text-right text-xs space-y-1">
+                        <p className="font-bold text-[#1B1F1C]">
+                          {row.bucketLabel}
+                        </p>
+                        <p
+                          className="font-mono tabular-nums font-bold"
+                          style={{ color: row.fill }}
+                        >
+                          {row.count} حساب
+                        </p>
+                      </div>
+                    );
+                  }}
+                />
+                <Bar dataKey="count" name="عدد الحسابات" radius={[6, 6, 0, 0]} barSize={28}>
+                  {analytics.playerEngagementDistribution.map((entry, idx) => (
+                    <Cell key={idx} fill={entry.fill} />
+                  ))}
+                </Bar>
+              </BarChart>
+            </ResponsiveContainer>
+          </div>
+        </div>
+
+        {/* Chart 6: Player Mode Preference Split */}
+        <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
+          <div className="flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <PieIcon className="w-4 h-4 text-[#14543D]" />
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+                توزيع أنماط اللعب بين الحسابات
+              </h3>
+            </div>
+            <span className="font-mono tabular-nums text-xs text-[#52574E]">
+              {analytics.kpis.totalRegisteredAccounts} حساب
+            </span>
+          </div>
+
+          {analytics.playerModeSplit.length === 0 ? (
+            <div className="py-16 text-center text-xs text-[#52574E]">
+              لا توجد بيانات كافية لتوزيع الأنماط.
+            </div>
+          ) : (
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 items-center">
+              <div className="h-52 w-full min-w-0" dir="ltr">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Tooltip
+                      content={({ active, payload }) => {
+                        if (!active || !payload?.length) return null;
+                        const d = payload[0];
+                        return (
+                          <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-2.5 text-right text-xs">
+                            <p className="font-bold text-[#1B1F1C]">{d.name}</p>
+                            <p
+                              className="font-mono tabular-nums font-bold"
+                              style={{ color: d.payload.fill }}
+                            >
+                              {d.value} حساب
+                            </p>
+                          </div>
+                        );
+                      }}
+                    />
+                    <Pie
+                      data={analytics.playerModeSplit}
+                      cx="50%"
+                      cy="50%"
+                      innerRadius={44}
+                      outerRadius={72}
+                      paddingAngle={3}
+                      dataKey="value"
+                    >
+                      {analytics.playerModeSplit.map((entry, idx) => (
+                        <Cell key={idx} fill={entry.fill} />
+                      ))}
+                    </Pie>
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+
+              <div className="space-y-2.5 text-xs">
+                {analytics.playerModeSplit.map((item) => (
+                  <div
+                    key={item.name}
+                    className="flex items-center justify-between border-b border-[#E5E8DD] pb-2 last:border-b-0 last:pb-0"
+                  >
+                    <span className="flex items-center gap-2 font-bold text-[#1B1F1C]">
+                      <span
+                        className="w-2.5 h-2.5 rounded-xs shrink-0"
+                        style={{ backgroundColor: item.fill }}
+                      />
+                      <span>{item.name}</span>
+                    </span>
+                    <span className="font-mono tabular-nums font-bold text-[#52574E]">
+                      {item.value}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+        </div>
+
+        {/* Chart 7: Most Played Categories (Stacked Local + Online) */}
         <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -864,8 +1316,16 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   layout="vertical"
                   margin={{ top: 6, right: 16, left: 20, bottom: 6 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E5E8DD" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52574E' }} />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    horizontal={false}
+                    stroke="#E5E8DD"
+                  />
+                  <XAxis
+                    type="number"
+                    allowDecimals={false}
+                    tick={{ fontSize: 11, fill: '#52574E' }}
+                  />
                   <YAxis
                     dataKey="categoryName"
                     type="category"
@@ -878,9 +1338,12 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                       const d = payload[0].payload as AdminCategoryStat;
                       return (
                         <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-3 text-right text-xs space-y-1">
-                          <p className="font-bold text-[#1B1F1C]">{d.categoryName}</p>
+                          <p className="font-bold text-[#1B1F1C]">
+                            {d.categoryName}
+                          </p>
                           <p className="font-mono tabular-nums text-[#1B1F1C] font-bold">
-                            الإجمالي: {d.selectionCount} ({d.selectionPercentage}%)
+                            الإجمالي: {d.selectionCount} ({d.selectionPercentage}
+                            %)
                           </p>
                           <p className="font-mono tabular-nums text-[#14543D]">
                             في المحلية: {d.localSelectionCount}
@@ -914,7 +1377,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
           )}
         </div>
 
-        {/* Chart 6: Top Active Players Ranking */}
+        {/* Chart 8: Top Active Players Ranking */}
         <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
@@ -938,8 +1401,16 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   layout="vertical"
                   margin={{ top: 6, right: 16, left: 20, bottom: 6 }}
                 >
-                  <CartesianGrid strokeDasharray="3 3" horizontal={false} stroke="#E5E8DD" />
-                  <XAxis type="number" allowDecimals={false} tick={{ fontSize: 11, fill: '#52574E' }} />
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    horizontal={false}
+                    stroke="#E5E8DD"
+                  />
+                  <XAxis
+                    type="number"
+                    allowDecimals={false}
+                    tick={{ fontSize: 11, fill: '#52574E' }}
+                  />
                   <YAxis
                     dataKey="name"
                     type="category"
@@ -964,6 +1435,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                           </p>
                           <p className="font-mono tabular-nums text-[#16A34A]">
                             الانتصارات: {d.winsCount}
+                          </p>
+                          <p className="font-mono tabular-nums text-[#F07842]">
+                            النقاط: {d.totalPointsScored}
                           </p>
                         </div>
                       );
@@ -992,7 +1466,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
       </div>
 
-      {/* 4. Player Leaderboards Section (ترتيب اللاعبين) */}
+      {/* 4. Player Leaderboards Section (قوائم المتصدرين الموسعة) */}
       <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 md:p-6 space-y-5">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E5E8DD] pb-4">
           <div className="space-y-0.5">
@@ -1000,7 +1474,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
               ترتيب اللاعبين (قوائم المتصدرين)
             </h3>
             <p className="text-xs text-[#52574E]">
-              تصنيفات متعددة تقيس عدد المباريات، الانتصارات، نسب الفوز، والمشاركة حسب وضع اللعب والنشاط الحديث.
+              اضغط على أي لاعب لعرض ملفه التفصيلي وسجل مبارياته ونقاطه وسلاسل فوزه.
             </p>
           </div>
 
@@ -1008,11 +1482,14 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
             {(
               [
                 { id: 'mostPlayed', label: 'الأكثر لعباً' },
+                { id: 'mostPoints', label: 'الأكثر نقاطاً' },
                 { id: 'mostWins', label: 'الأكثر انتصاراً' },
                 { id: 'highestWinRate', label: 'أعلى نسبة فوز' },
+                { id: 'bestWinStreak', label: 'أطول سلسلة فوز' },
+                { id: 'highestAccuracy', label: 'الأعلى دقة' },
                 { id: 'mostLocal', label: 'الأكثر محلياً' },
                 { id: 'mostOnline', label: 'الأكثر أونلاين' },
-                { id: 'mostActiveLast30d', label: 'الأكثر نشاطاً (30 يوماً)' },
+                { id: 'mostActiveLast30d', label: 'نشاط 30 يوماً' },
               ] as const
             ).map((tab) => (
               <button
@@ -1037,49 +1514,65 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
           </div>
         ) : (
           <div className="overflow-x-auto">
-            <table className="w-full text-right text-xs">
+            <table className="w-full text-right text-xs whitespace-nowrap">
               <thead>
                 <tr className="bg-[#F3F5E9] text-[#52574E] border-b border-[#E5E8DD]">
                   <th className="py-2.5 px-4 font-bold w-14">الترتيب</th>
                   <th className="py-2.5 px-4 font-bold">اللاعب</th>
                   <th className="py-2.5 px-4 font-bold">إجمالي المباريات</th>
-                  <th className="py-2.5 px-4 font-bold">محلية / أونلاين</th>
+                  <th className="py-2.5 px-4 font-bold">النقاط (المتوسط)</th>
                   <th className="py-2.5 px-4 font-bold">فوز / خسارة / تعادل</th>
                   <th className="py-2.5 px-4 font-bold">نسبة الفوز</th>
-                  <th className="py-2.5 px-4 font-bold">نشاط آخر 30 يوماً</th>
+                  <th className="py-2.5 px-4 font-bold">أطول سلسلة</th>
+                  <th className="py-2.5 px-4 font-bold">دقة الأونلاين</th>
+                  <th className="py-2.5 px-4 font-bold">نشاط 30ي</th>
                 </tr>
               </thead>
               <tbody className="divide-y divide-[#E5E8DD]">
                 {activeLeaderboard.map((p, idx) => (
                   <tr
                     key={p.userId}
-                    className="hover:bg-[#F3F5E9]/40 transition-colors h-11"
+                    onClick={() => setSelectedPlayer(p)}
+                    className="hover:bg-[#F3F5E9]/60 transition-colors h-11 cursor-pointer"
                   >
                     <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#14543D]">
                       #{idx + 1}
                     </td>
                     <td className="py-2.5 px-4">
-                      <div className="font-bold text-[#1B1F1C]">{p.userName}</div>
+                      <div className="font-bold text-[#1B1F1C] flex items-center gap-1.5">
+                        <span>{p.userName}</span>
+                        {p.presenceStatus !== 'offline' && (
+                          <span className="text-[10px] font-bold text-[#16A34A]">
+                            · متصل
+                          </span>
+                        )}
+                      </div>
                       <div className="text-[11px] text-[#52574E]">
                         {p.mostPlayedCategory !== '—'
                           ? `الأكثر لعباً: ${p.mostPlayedCategory}`
                           : p.userEmail}
                       </div>
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#1B1F1C]">
-                      {p.totalMatches}
-                    </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#52574E]">
-                      <span className="text-[#14543D] font-bold">
-                        {p.localMatches} محلي
-                      </span>
-                      {' · '}
-                      <span className="text-[#F07842] font-bold">
-                        {p.onlineMatches} أونلاين
+                    <td className="py-2.5 px-4 font-mono tabular-nums">
+                      <span className="font-bold text-[#1B1F1C]">
+                        {p.totalMatches}
+                      </span>{' '}
+                      <span className="text-[#52574E]">
+                        ({p.localMatches}م / {p.onlineMatches}أ)
                       </span>
                     </td>
                     <td className="py-2.5 px-4 font-mono tabular-nums">
-                      <span className="text-[#16A34A] font-bold">{p.winsCount}</span>
+                      <span className="font-bold text-[#F07842]">
+                        {p.totalPointsScored.toLocaleString('en-US')}
+                      </span>{' '}
+                      <span className="text-[#52574E]">
+                        ({p.avgPointsPerMatch})
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums">
+                      <span className="text-[#16A34A] font-bold">
+                        {p.winsCount}
+                      </span>
                       {' / '}
                       <span className="text-[#DC2626]">{p.lossesCount}</span>
                       {' / '}
@@ -1087,6 +1580,14 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                     </td>
                     <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#14543D]">
                       {p.winRate}%
+                    </td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#1B1F1C]">
+                      {p.bestWinStreak}
+                    </td>
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#14543D]">
+                      {p.onlineAccuracyRate !== null
+                        ? `${p.onlineAccuracyRate}%`
+                        : '—'}
                     </td>
                     <td className="py-2.5 px-4 font-mono tabular-nums text-[#1B1F1C]">
                       {p.matchesLast30d} مباراة
@@ -1128,7 +1629,6 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            {/* Mode filter specifically for Category Ranking */}
             <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] p-1 rounded-lg border border-[#E5E8DD]">
               {(
                 [
@@ -1201,7 +1701,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   <th className="py-2.5 px-4 font-bold w-12">#</th>
                   <th className="py-2.5 px-4 font-bold">اسم الفئة</th>
                   <th className="py-2.5 px-4 font-bold">مرات الاختيار</th>
-                  <th className="py-2.5 px-4 font-bold">المباريات التي ظهرت فيها</th>
+                  <th className="py-2.5 px-4 font-bold">
+                    المباريات التي ظهرت فيها
+                  </th>
                   <th className="py-2.5 px-4 font-bold">لاعبون مختلفون</th>
                   <th className="py-2.5 px-4 font-bold">نسبة الانتشار</th>
                   <th className="py-2.5 px-4 font-bold">في المحلية</th>
@@ -1246,20 +1748,20 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         )}
       </div>
 
-      {/* 6. Comprehensive All Players Table (جدول جميع اللاعبين) */}
+      {/* 6. Comprehensive Players Directory & Performance Table */}
       <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 md:p-6 space-y-5">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
           <div className="space-y-0.5">
             <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
-              جدول جميع اللاعبين المشاركين
+              دليل وإحصائيات اللاعبين الشامل
             </h3>
             <p className="text-xs text-[#52574E]">
-              جميع الحسابات التي شاركت في مباراة واحدة على الأقل (محلية أو أونلاين) مع سجل النتائج التفصيلي.
+              جميع الحسابات المسجلة واللاعبين المشاركين مع تفصيل النقاط، الدقة، سلاسل الفوز، وحالة الاتصال. اضغط على أي لاعب لعرض ملفه الكامل.
             </p>
           </div>
 
-          <div className="flex items-center gap-3 text-xs">
-            {guestPlayersCount > 0 && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            {guestPlayersCount > 0 && playerSegment !== 'zero_matches' && (
               <button
                 type="button"
                 onClick={() => {
@@ -1273,14 +1775,53 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 }`}
               >
                 {includeUnclassifiedGuests
-                  ? 'إخفاء جلسات الضيوف غير المصنفة'
-                  : `إظهار غير المصنف / الضيوف (${guestPlayersCount})`}
+                  ? 'إخفاء جلسات الضيوف'
+                  : `إظهار الضيوف (${guestPlayersCount})`}
               </button>
             )}
             <span className="font-mono tabular-nums font-bold text-[#14543D]">
-              {filteredPlayers.length} لاعب
+              {filteredPlayers.length} حساب
             </span>
           </div>
+        </div>
+
+        {/* Segment Filter Bar */}
+        <div className="flex flex-wrap items-center gap-1.5 bg-[#F3F5E9] p-1 rounded-lg border border-[#E5E8DD]">
+          {(
+            [
+              {
+                id: 'active',
+                label: `المشاركون (${analytics.registeredPlayersOnly.length || analytics.players.length})`,
+              },
+              {
+                id: 'all_registered',
+                label: `جميع المسجلين (${analytics.registeredAccountsAll.length})`,
+              },
+              {
+                id: 'zero_matches',
+                label: `مسجلون بدون مباريات (${zeroMatchFilterCount})`,
+              },
+              { id: 'both_modes', label: 'محلي + أونلاين' },
+              { id: 'online_only', label: 'أونلاين فقط' },
+              { id: 'local_only', label: 'محلي فقط' },
+            ] as const
+          ).map((seg) => (
+            <button
+              key={seg.id}
+              type="button"
+              onClick={() => {
+                setPlayerSegment(seg.id);
+                setPlayerPage(1);
+              }}
+              className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
+                playerSegment === seg.id
+                  ? 'bg-[#14543D] text-white'
+                  : 'text-[#52574E] hover:text-[#1B1F1C]'
+              }`}
+            >
+              {seg.label}
+            </button>
+          ))}
         </div>
 
         {/* Search & Quick Sort Controls */}
@@ -1294,7 +1835,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 setPlayerSearchQuery(e.target.value);
                 setPlayerPage(1);
               }}
-              placeholder="ابحث باسم اللاعب أو البريد الإلكتروني..."
+              placeholder="ابحث باسم اللاعب أو البريد الإلكتروني أو المعرف..."
               className="w-full min-h-[40px] pl-3 pr-10 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-hidden focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
@@ -1304,9 +1845,12 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
             {(
               [
                 { id: 'totalMatches', label: 'المباريات' },
+                { id: 'totalPointsScored', label: 'النقاط' },
                 { id: 'winsCount', label: 'الفوز' },
                 { id: 'winRate', label: 'نسبة الفوز' },
-                { id: 'lastPlayedAt', label: 'آخر نشاط' },
+                { id: 'bestWinStreak', label: 'سلسلة الفوز' },
+                { id: 'onlineAccuracyRate', label: 'الدقة' },
+                { id: 'lastSeenAt', label: 'آخر نشاط' },
               ] as const
             ).map((s) => (
               <button
@@ -1327,172 +1871,266 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
           </div>
         </div>
 
-        {/* 12-Column Dense High-Accuracy Table */}
         {paginatedPlayers.length === 0 ? (
           <div className="py-14 text-center space-y-3">
             <p className="text-xs text-[#52574E]">
               لا توجد حسابات مطابقة لمعايير البحث أو التصفية الحالية.
             </p>
-            {(playerSearchQuery || modeFilter !== 'all' || timeFilter !== 'all') && (
+            {(playerSearchQuery ||
+              modeFilter !== 'all' ||
+              timeFilter !== 'all' ||
+              playerSegment !== 'active') && (
               <button
                 type="button"
                 onClick={() => {
                   setPlayerSearchQuery('');
                   setModeFilter('all');
                   setTimeFilter('all');
+                  setPlayerSegment('all_registered');
                   setPlayerPage(1);
                 }}
                 className="min-h-[44px] sm:min-h-[38px] px-4 py-2 rounded-lg bg-[#14543D] text-white text-xs font-bold cursor-pointer"
               >
-                عرض جميع اللاعبين
+                عرض جميع الحسابات المسجلة
               </button>
             )}
           </div>
         ) : (
-          <div className="overflow-x-auto">
-            <table className="w-full text-right text-xs whitespace-nowrap">
-              <thead>
-                <tr className="bg-[#F3F5E9] text-[#52574E] border-b border-[#E5E8DD]">
-                  <th className="py-2.5 px-3 font-bold">اسم اللاعب</th>
-                  <th className="py-2.5 px-3 font-bold">البريد الإلكتروني</th>
-                  <th
-                    className="py-2.5 px-3 font-bold cursor-pointer"
-                    onClick={() => handleToggleSort('registeredAt')}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <span>تاريخ التسجيل</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </span>
-                  </th>
-                  <th
-                    className="py-2.5 px-3 font-bold cursor-pointer"
-                    onClick={() => handleToggleSort('totalMatches')}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <span>الإجمالي</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </span>
-                  </th>
-                  <th
-                    className="py-2.5 px-3 font-bold cursor-pointer"
-                    onClick={() => handleToggleSort('localMatches')}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <span>المحلية</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </span>
-                  </th>
-                  <th
-                    className="py-2.5 px-3 font-bold cursor-pointer"
-                    onClick={() => handleToggleSort('onlineMatches')}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <span>الأونلاين</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </span>
-                  </th>
-                  <th
-                    className="py-2.5 px-3 font-bold cursor-pointer"
-                    onClick={() => handleToggleSort('winsCount')}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <span>الفوز</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </span>
-                  </th>
-                  <th
-                    className="py-2.5 px-3 font-bold cursor-pointer"
-                    onClick={() => handleToggleSort('lossesCount')}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <span>الخسارة</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </span>
-                  </th>
-                  <th
-                    className="py-2.5 px-3 font-bold cursor-pointer"
-                    onClick={() => handleToggleSort('drawsCount')}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <span>التعادل</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </span>
-                  </th>
-                  <th
-                    className="py-2.5 px-3 font-bold cursor-pointer"
-                    onClick={() => handleToggleSort('winRate')}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <span>نسبة الفوز</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </span>
-                  </th>
-                  <th
-                    className="py-2.5 px-3 font-bold cursor-pointer"
-                    onClick={() => handleToggleSort('lastPlayedAt')}
-                  >
-                    <span className="inline-flex items-center gap-1">
-                      <span>آخر نشاط</span>
-                      <ArrowUpDown className="w-3 h-3" />
-                    </span>
-                  </th>
-                  <th className="py-2.5 px-3 font-bold">أكثر فئة لعبها</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[#E5E8DD]">
-                {paginatedPlayers.map((player) => (
-                  <tr
-                    key={player.userId}
-                    className="hover:bg-[#F3F5E9]/40 transition-colors h-11"
-                  >
-                    <td className="py-2.5 px-3">
-                      <div className="font-bold text-[#1B1F1C]">
+          <>
+            {/* Desktop Dense Table */}
+            <div className="hidden md:block overflow-x-auto">
+              <table className="w-full text-right text-xs whitespace-nowrap">
+                <thead>
+                  <tr className="bg-[#F3F5E9] text-[#52574E] border-b border-[#E5E8DD]">
+                    <th className="py-2.5 px-3 font-bold">اللاعب</th>
+                    <th
+                      className="py-2.5 px-3 font-bold cursor-pointer"
+                      onClick={() => handleToggleSort('registeredAt')}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <span>تاريخ التسجيل</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </span>
+                    </th>
+                    <th
+                      className="py-2.5 px-3 font-bold cursor-pointer"
+                      onClick={() => handleToggleSort('totalMatches')}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <span>المباريات (م / أ)</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </span>
+                    </th>
+                    <th
+                      className="py-2.5 px-3 font-bold cursor-pointer"
+                      onClick={() => handleToggleSort('winsCount')}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <span>ف / خ / ت</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </span>
+                    </th>
+                    <th
+                      className="py-2.5 px-3 font-bold cursor-pointer"
+                      onClick={() => handleToggleSort('winRate')}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <span>نسبة الفوز</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </span>
+                    </th>
+                    <th
+                      className="py-2.5 px-3 font-bold cursor-pointer"
+                      onClick={() => handleToggleSort('totalPointsScored')}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <span>النقاط (المتوسط)</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </span>
+                    </th>
+                    <th
+                      className="py-2.5 px-3 font-bold cursor-pointer"
+                      onClick={() => handleToggleSort('onlineAccuracyRate')}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <span>دقة الأونلاين</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </span>
+                    </th>
+                    <th
+                      className="py-2.5 px-3 font-bold cursor-pointer"
+                      onClick={() => handleToggleSort('bestWinStreak')}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <span>أطول سلسلة</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </span>
+                    </th>
+                    <th
+                      className="py-2.5 px-3 font-bold cursor-pointer"
+                      onClick={() => handleToggleSort('lastSeenAt')}
+                    >
+                      <span className="inline-flex items-center gap-1">
+                        <span>آخر نشاط</span>
+                        <ArrowUpDown className="w-3 h-3" />
+                      </span>
+                    </th>
+                    <th className="py-2.5 px-3 font-bold">أكثر فئة</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#E5E8DD]">
+                  {paginatedPlayers.map((player) => {
+                    const isOnline = player.presenceStatus !== 'offline';
+                    return (
+                      <tr
+                        key={player.userId}
+                        onClick={() => setSelectedPlayer(player)}
+                        className="hover:bg-[#F3F5E9]/60 transition-colors h-12 cursor-pointer"
+                      >
+                        <td className="py-2.5 px-3">
+                          <div className="font-bold text-[#1B1F1C] flex items-center gap-1.5">
+                            <span>{player.userName}</span>
+                            {isOnline && (
+                              <span className="text-[10px] font-bold text-[#16A34A]">
+                                · {formatPresenceLabel(player.presenceStatus)}
+                              </span>
+                            )}
+                          </div>
+                          <div className="text-[11px] text-[#52574E] font-mono">
+                            {player.userEmail}
+                          </div>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
+                          {formatDate(player.registeredAt)}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono tabular-nums">
+                          <span className="font-bold text-[#1B1F1C]">
+                            {player.totalMatches}
+                          </span>{' '}
+                          <span className="text-[#52574E]">
+                            (
+                            <span className="text-[#14543D]">
+                              {player.localMatches}
+                            </span>
+                            {' / '}
+                            <span className="text-[#F07842]">
+                              {player.onlineMatches}
+                            </span>
+                            )
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono tabular-nums">
+                          <span className="font-bold text-[#16A34A]">
+                            {player.winsCount}
+                          </span>
+                          {' / '}
+                          <span className="text-[#DC2626]">
+                            {player.lossesCount}
+                          </span>
+                          {' / '}
+                          <span className="text-[#52574E]">
+                            {player.drawsCount}
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D]">
+                          {player.winRate}%
+                        </td>
+                        <td className="py-2.5 px-3 font-mono tabular-nums">
+                          <span className="font-bold text-[#F07842]">
+                            {player.totalPointsScored.toLocaleString('en-US')}
+                          </span>{' '}
+                          <span className="text-[#52574E]">
+                            ({player.avgPointsPerMatch})
+                          </span>
+                        </td>
+                        <td className="py-2.5 px-3 font-mono tabular-nums">
+                          {player.onlineAccuracyRate !== null ? (
+                            <span className="font-bold text-[#14543D]">
+                              {player.onlineAccuracyRate}%{' '}
+                              <span className="font-normal text-[#52574E]">
+                                ({player.onlineCorrectAnswers}/
+                                {player.onlineQuestionsAnswered})
+                              </span>
+                            </span>
+                          ) : (
+                            <span className="text-[#52574E]">—</span>
+                          )}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#1B1F1C]">
+                          {player.bestWinStreak}
+                        </td>
+                        <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
+                          {formatDateTime(player.lastSeenAt || player.lastPlayedAt)}
+                        </td>
+                        <td className="py-2.5 px-3 font-bold text-[#1B1F1C]">
+                          {player.mostPlayedCategory}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+
+            {/* Mobile Card List */}
+            <div className="md:hidden space-y-3">
+              {paginatedPlayers.map((player) => (
+                <div
+                  key={player.userId}
+                  onClick={() => setSelectedPlayer(player)}
+                  className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl p-4 space-y-3 cursor-pointer"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="font-bold text-sm text-[#1B1F1C] truncate">
                         {player.userName}
                       </div>
-                      <div className="font-mono text-[10px] text-[#52574E]">
-                        {player.isRegisteredAccount
-                          ? player.userId.slice(0, 10)
-                          : 'غير مصنف'}
+                      <div className="text-[11px] font-mono text-[#52574E] truncate">
+                        {player.userEmail}
                       </div>
-                    </td>
-                    <td className="py-2.5 px-3 font-mono text-[#52574E]">
-                      {player.userEmail}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
-                      {formatDate(player.registeredAt)}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#1B1F1C]">
-                      {player.totalMatches}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D]">
-                      {player.localMatches}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#F07842]">
-                      {player.onlineMatches}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#16A34A]">
-                      {player.winsCount}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#DC2626]">
-                      {player.lossesCount}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
-                      {player.drawsCount}
-                    </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D]">
-                      {player.winRate}%
-                    </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
-                      {formatDateTime(player.lastPlayedAt)}
-                    </td>
-                    <td className="py-2.5 px-3 font-bold text-[#1B1F1C]">
-                      {player.mostPlayedCategory}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+                    </div>
+                    <span className="text-[11px] font-bold text-[#14543D] shrink-0">
+                      {player.presenceStatus !== 'offline'
+                        ? formatPresenceLabel(player.presenceStatus)
+                        : formatDate(player.lastSeenAt || player.lastPlayedAt)}
+                    </span>
+                  </div>
+
+                  <div className="grid grid-cols-3 gap-2 text-center bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-2.5 text-xs">
+                    <div>
+                      <div className="text-[10px] text-[#52574E]">المباريات</div>
+                      <div className="font-mono tabular-nums font-bold text-[#1B1F1C]">
+                        {player.totalMatches}
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-[#52574E]">نسبة الفوز</div>
+                      <div className="font-mono tabular-nums font-bold text-[#14543D]">
+                        {player.winRate}%
+                      </div>
+                    </div>
+                    <div>
+                      <div className="text-[10px] text-[#52574E]">النقاط</div>
+                      <div className="font-mono tabular-nums font-bold text-[#F07842]">
+                        {player.totalPointsScored}
+                      </div>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      setSelectedPlayer(player);
+                    }}
+                    className="w-full min-h-[44px] rounded-lg border border-[#E5E8DD] bg-[#FFFFFF] text-xs font-bold text-[#14543D] cursor-pointer"
+                  >
+                    عرض الملف التفصيلي
+                  </button>
+                </div>
+              ))}
+            </div>
+          </>
         )}
 
         {/* Pagination */}
@@ -1500,7 +2138,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
           <div className="flex items-center justify-between border-t border-[#E5E8DD] pt-4 text-xs">
             <span className="font-mono tabular-nums text-[#52574E]">
               الصفحة {playerPage} من {totalPlayerPages} · إجمالي{' '}
-              {filteredPlayers.length} لاعب
+              {filteredPlayers.length} حساب
             </span>
             <div className="flex items-center gap-2">
               <button
@@ -1525,6 +2163,12 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
           </div>
         )}
       </div>
+
+      {/* 7. Player Detail Modal (Drill-down) */}
+      <AdminPlayerDetailModal
+        player={selectedPlayer}
+        onClose={() => setSelectedPlayer(null)}
+      />
     </div>
   );
 };

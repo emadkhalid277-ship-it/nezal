@@ -122,7 +122,10 @@ export async function createWalaKalimaRoundSession(params: {
   teamId: string;
   teamName: string;
   playerName: string;
-  contentType: WalaKalimaContentTypeId;
+  contentType?: WalaKalimaContentTypeId;
+  subcategoryId?: string;
+  subcategoryName?: string;
+  contentTypeLabel?: string;
   points?: PointValue;
   preferredDifficulty?: DifficultyLevel;
 }): Promise<WalaKalimaCreateSessionResponse> {
@@ -323,7 +326,7 @@ export async function fetchAdminWalaKalimaData(): Promise<{
   const res = await fetch('/api/wala-kalima/admin/words', {
     method: 'GET',
     cache: 'no-store',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { 'X-Firebase-Auth': `Bearer ${token}` },
   });
   return parseJsonOrThrow<{ settings: WalaKalimaSettings; words: WalaKalimaWordEntry[] }>(res);
 }
@@ -332,6 +335,8 @@ export async function createAdminWalaKalimaWordApi(payload: {
   word: string;
   forbiddenWords?: string[];
   contentType: WalaKalimaContentTypeId;
+  subcategoryId?: string;
+  subcategoryName?: string;
   difficulty: DifficultyLevel;
   isActive: boolean;
 }): Promise<WalaKalimaWordEntry> {
@@ -340,7 +345,7 @@ export async function createAdminWalaKalimaWordApi(payload: {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      'X-Firebase-Auth': `Bearer ${token}`,
     },
     body: JSON.stringify(payload),
   });
@@ -353,6 +358,8 @@ export async function updateAdminWalaKalimaWordApi(
     word: string;
     forbiddenWords?: string[];
     contentType: WalaKalimaContentTypeId;
+    subcategoryId?: string;
+    subcategoryName?: string;
     difficulty: DifficultyLevel;
     isActive: boolean;
   }>
@@ -362,7 +369,7 @@ export async function updateAdminWalaKalimaWordApi(
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      'X-Firebase-Auth': `Bearer ${token}`,
     },
     body: JSON.stringify(payload),
   });
@@ -373,7 +380,7 @@ export async function deleteAdminWalaKalimaWordApi(wordId: string): Promise<void
   const token = await getAdminBearerToken();
   const res = await fetch(`/api/wala-kalima/admin/words/${encodeURIComponent(wordId)}`, {
     method: 'DELETE',
-    headers: { Authorization: `Bearer ${token}` },
+    headers: { 'X-Firebase-Auth': `Bearer ${token}` },
   });
   await parseJsonOrThrow<{ ok: boolean }>(res);
 }
@@ -386,7 +393,7 @@ export async function updateAdminWalaKalimaSettingsApi(
     method: 'PUT',
     headers: {
       'Content-Type': 'application/json',
-      Authorization: `Bearer ${token}`,
+      'X-Firebase-Auth': `Bearer ${token}`,
     },
     body: JSON.stringify(payload),
   });

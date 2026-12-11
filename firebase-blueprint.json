@@ -420,8 +420,8 @@
         },
         "questionType": {
           "type": "string",
-          "description": "Direct answer or multiple choice",
-          "enum": ["direct", "mcq"],
+          "description": "Direct answer, multiple choice, or Top 10 ranked list",
+          "enum": ["direct", "mcq", "top10"],
           "minLength": 3,
           "maxLength": 10
         },
@@ -439,13 +439,35 @@
         },
         "options": {
           "type": "array",
-          "description": "Multiple choice options (4 items for mcq, empty for direct)"
+          "description": "Multiple choice options (4 items for mcq, empty for direct/top10)"
         },
         "correctAnswer": {
           "type": "string",
-          "description": "The correct answer text",
+          "description": "The correct answer text (or summary of Top 10 answers)",
           "minLength": 1,
           "maxLength": 300
+        },
+        "acceptedAnswers": {
+          "type": "array",
+          "description": "Optional list of accepted answer variations/aliases"
+        },
+        "top10Entries": {
+          "type": "array",
+          "description": "Strictly 10 ranked answers (rank 1 to 10) for top10 questions"
+        },
+        "top10Criteria": {
+          "type": "string",
+          "description": "Ranking criteria for Top 10 lists",
+          "maxLength": 300
+        },
+        "top10RelevantDate": {
+          "type": "string",
+          "description": "Relevant year or reference period for the Top 10 ranking",
+          "maxLength": 80
+        },
+        "top10Tiebreakers": {
+          "type": "array",
+          "description": "Optional tie-breaker prompts and accepted answers for tied Top 10 rounds"
         },
         "explanation": {
           "type": "string",
@@ -582,6 +604,11 @@
         "id": { "type": "string", "minLength": 1, "maxLength": 128 },
         "code": { "type": "string", "minLength": 4, "maxLength": 16 },
         "mode": { "type": "string", "enum": ["host_vs_guest", "local"] },
+        "visibility": {
+          "type": "string",
+          "enum": ["private", "public"],
+          "description": "Room discoverability: private (default, invite/code only) or public (matchmaking browser)"
+        },
         "userId": { "type": "string", "maxLength": 128 },
         "hostId": { "type": "string", "minLength": 1, "maxLength": 128 },
         "hostUid": { "type": "string", "minLength": 1, "maxLength": 128 },
@@ -622,6 +649,7 @@
         "activeQuestion": { "type": ["object", "null"] },
         "lastResolvedTurn": { "type": ["object", "null"] },
         "eventLog": { "type": "array" },
+        "reactions": { "type": "array" },
         "winnerTeam": { "type": ["string", "null"] },
         "winnerTeamId": { "type": ["string", "null"] },
         "winnerTeamName": { "type": ["string", "null"] },
@@ -635,6 +663,53 @@
         "expireAt": { "type": ["string", "null"], "format": "date-time", "description": "Optional Firestore TTL expiration timestamp set only on finished rooms" }
       },
       "required": ["id", "teams", "status"]
+    },
+    "PublicRoomListing": {
+      "title": "PublicRoomListing",
+      "description": "Zero-PII public matchmaking summary document mirrored exclusively for rooms with visibility === 'public'.",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string", "minLength": 4, "maxLength": 16 },
+        "visibility": { "type": "string", "enum": ["public"] },
+        "hostName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "guestName": { "type": ["string", "null"], "maxLength": 80 },
+        "status": {
+          "type": "string",
+          "enum": [
+            "waiting_for_opponent",
+            "selecting_categories",
+            "ready",
+            "playing",
+            "lobby",
+            "waiting",
+            "in_game"
+          ]
+        },
+        "hasOpenPlayerSlot": { "type": "boolean" },
+        "playersCount": { "type": "number" },
+        "maxPlayers": { "type": "number" },
+        "spectatorsCount": { "type": "number" },
+        "timerDuration": { "type": "number" },
+        "categoriesPickedCount": { "type": "number" },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" },
+        "expireAt": { "type": ["string", "null"], "format": "date-time" }
+      },
+      "required": [
+        "code",
+        "visibility",
+        "hostName",
+        "guestName",
+        "status",
+        "hasOpenPlayerSlot",
+        "playersCount",
+        "maxPlayers",
+        "spectatorsCount",
+        "timerDuration",
+        "categoriesPickedCount",
+        "createdAt",
+        "updatedAt"
+      ]
     },
     "UserQuestionList": {
       "title": "UserQuestionList",
@@ -857,6 +932,10 @@
     "/gameRooms/{roomId}": {
       "schema": { "$ref": "#/entities/GameSession" },
       "description": "Realtime multiplayer game rooms and state synchronization."
+    },
+    "/publicRooms/{roomCode}": {
+      "schema": { "$ref": "#/entities/PublicRoomListing" },
+      "description": "Publicly discoverable non-PII multiplayer room summaries for public matchmaking."
     },
     "/userGameMatches/{matchId}": {
       "schema": { "$ref": "#/entities/GameSession" },

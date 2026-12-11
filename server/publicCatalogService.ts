@@ -1,4 +1,7 @@
 import crypto from 'node:crypto';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import type { ServerResponse } from 'node:http';
 import {
   checkIsAdminUser,
@@ -13,7 +16,10 @@ import {
   firestoreRunStructuredQuery,
   getServerFirestoreDiagnostics,
 } from './firestoreRestClient.ts';
-import { getPublicWalaKalimaConfig } from './walaKalimaEngine.ts';
+import {
+  getPublicWalaKalimaConfig,
+  registerWalaKalimaCatalogReader,
+} from './walaKalimaEngine.ts';
 import {
   DELETED_BUILTIN_MANIFEST_DOC_ID,
   isDeletedBuiltinManifestDoc,
@@ -65,14 +71,73 @@ interface CachedBucket<T> {
   staleUntil: number;
 }
 
-const SERVER_CATALOG_FRESH_MS = 15 * 60 * 1000; // 15 minutes fresh in server memory
-const SERVER_CATALOG_STALE_MS = 6 * 60 * 60 * 1000; // 6 hours stale-while-revalidate / 429 fallback window
+const SERVER_CATALOG_FRESH_MS = 10 * 60 * 1000; // 10 minutes fresh in server memory/disk
+const SERVER_CATALOG_STALE_MS = 24 * 60 * 60 * 1000; // 24 hours stale-while-revalidate / 429 fallback window
 
 let liteCache: CachedBucket<PublicCatalogLitePayload> | null = null;
 let fullCache: CachedBucket<PublicCatalogFullPayload> | null = null;
 let inFlightLitePromise: Promise<CachedBucket<PublicCatalogLitePayload>> | null = null;
 let inFlightFullPromise: Promise<CachedBucket<PublicCatalogFullPayload>> | null = null;
 let catalogEpoch = 1;
+let diskPersistenceEnabled = process.env.NODE_ENV !== 'test';
+
+function getDiskCatalogPath(scope: PublicCatalogScope): string {
+  return path.join(os.tmpdir(), `nizal-public-catalog-${scope}-v1.json`);
+}
+
+function readDiskCatalogBucket<T extends PublicCatalogLitePayload>(
+  scope: PublicCatalogScope
+): CachedBucket<T> | null {
+  if (!diskPersistenceEnabled) return null;
+  try {
+    const filePath = getDiskCatalogPath(scope);
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const parsed = JSON.parse(raw) as CachedBucket<T>;
+    if (
+      !parsed ||
+      typeof parsed !== 'object' ||
+      !parsed.payload ||
+      typeof parsed.staleUntil !== 'number' ||
+      Date.now() >= parsed.staleUntil
+    ) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+function writeDiskCatalogBucket<T extends PublicCatalogLitePayload>(
+  scope: PublicCatalogScope,
+  bucket: CachedBucket<T>
+): void {
+  if (!diskPersistenceEnabled) return;
+  try {
+    const filePath = getDiskCatalogPath(scope);
+    fs.writeFileSync(filePath, JSON.stringify(bucket), 'utf8');
+  } catch {
+    // ignore readonly/tmp errors
+  }
+}
+
+function markDiskCatalogBucketsInvalidated(): void {
+  if (!diskPersistenceEnabled) return;
+  for (const scope of ['lite', 'full'] as const) {
+    try {
+      const filePath = getDiskCatalogPath(scope);
+      if (!fs.existsSync(filePath)) continue;
+      const parsed = JSON.parse(fs.readFileSync(filePath, 'utf8')) as CachedBucket<PublicCatalogLitePayload>;
+      if (parsed && typeof parsed === 'object') {
+        parsed.freshUntil = 0;
+        fs.writeFileSync(filePath, JSON.stringify(parsed), 'utf8');
+      }
+    } catch {
+      // ignore
+    }
+  }
+}
 
 function computePayloadEtag(payload: PublicCatalogLitePayload): string {
   const digest = crypto
@@ -213,6 +278,9 @@ async function getOrLoadLiteBucket(
   forceRefresh = false
 ): Promise<CachedBucket<PublicCatalogLitePayload>> {
   const now = Date.now();
+  if (!liteCache) {
+    liteCache = readDiskCatalogBucket<PublicCatalogLitePayload>('lite');
+  }
   if (!forceRefresh && liteCache && now < liteCache.freshUntil) {
     return liteCache;
   }
@@ -223,6 +291,7 @@ async function getOrLoadLiteBucket(
       inFlightLitePromise = fetchPublicLiteFromFirestore()
         .then((fresh) => {
           liteCache = fresh;
+          writeDiskCatalogBucket('lite', fresh);
           return fresh;
         })
         .catch(() => liteCache!)
@@ -247,14 +316,18 @@ async function getOrLoadLiteBucket(
   const run = fetchPublicLiteFromFirestore()
     .then((fresh) => {
       liteCache = fresh;
+      writeDiskCatalogBucket('lite', fresh);
       return fresh;
     })
     .catch((err) => {
-      if (liteCache) {
+      const fallbackBucket =
+        liteCache || readDiskCatalogBucket<PublicCatalogLitePayload>('lite');
+      if (fallbackBucket) {
+        liteCache = fallbackBucket;
         return {
-          ...liteCache,
+          ...fallbackBucket,
           payload: {
-            ...liteCache.payload,
+            ...fallbackBucket.payload,
             walaKalimaConfig: getPublicWalaKalimaConfig(),
             stale: true,
           },
@@ -274,6 +347,9 @@ async function getOrLoadFullBucket(
   forceRefresh = false
 ): Promise<CachedBucket<PublicCatalogFullPayload>> {
   const now = Date.now();
+  if (!fullCache) {
+    fullCache = readDiskCatalogBucket<PublicCatalogFullPayload>('full');
+  }
   if (!forceRefresh && fullCache && now < fullCache.freshUntil) {
     return fullCache;
   }
@@ -284,6 +360,7 @@ async function getOrLoadFullBucket(
       inFlightFullPromise = fetchPublicFullFromFirestore()
         .then((fresh) => {
           fullCache = fresh;
+          writeDiskCatalogBucket('full', fresh);
           return fresh;
         })
         .catch(() => fullCache!)
@@ -308,14 +385,18 @@ async function getOrLoadFullBucket(
   const run = fetchPublicFullFromFirestore()
     .then((fresh) => {
       fullCache = fresh;
+      writeDiskCatalogBucket('full', fresh);
       return fresh;
     })
     .catch((err) => {
-      if (fullCache) {
+      const fallbackBucket =
+        fullCache || readDiskCatalogBucket<PublicCatalogFullPayload>('full');
+      if (fallbackBucket) {
+        fullCache = fallbackBucket;
         return {
-          ...fullCache,
+          ...fallbackBucket,
           payload: {
-            ...fullCache.payload,
+            ...fallbackBucket.payload,
             walaKalimaConfig: getPublicWalaKalimaConfig(),
             stale: true,
           },
@@ -388,15 +469,19 @@ export function peekWarmPublicCategoryMeta(): {
   };
 }
 
+registerWalaKalimaCatalogReader(peekWarmPublicCategoryMeta);
+
 export function invalidatePublicCatalogCache(): void {
   catalogEpoch += 1;
   liteCache = null;
   fullCache = null;
   warmFullQuestionIndex = null;
   warmCategoryMetaIndex = null;
+  markDiskCatalogBucketsInvalidated();
 }
 
 export function resetPublicCatalogCacheForTest(): void {
+  diskPersistenceEnabled = false;
   catalogEpoch = 1;
   liteCache = null;
   fullCache = null;
@@ -476,7 +561,7 @@ export async function handlePublicCatalogRequest(
     const ifNoneMatch = String(req.headers['if-none-match'] || '').trim();
     const cacheHeader = wantsBypass
       ? 'no-store'
-      : 'public, max-age=120, s-maxage=900, stale-while-revalidate=21600';
+      : 'public, max-age=0, must-revalidate';
 
     if (!wantsBypass && ifNoneMatch && ifNoneMatch === etag) {
       res.statusCode = 304;
@@ -536,7 +621,8 @@ export async function handlePublicCatalogInvalidateRequest(
     return;
   }
 
-  const authHeader = String(req.headers.authorization || '');
+  const rawAuth = req.headers['x-firebase-auth'] ?? req.headers.authorization ?? '';
+  const authHeader = Array.isArray(rawAuth) ? rawAuth[0] || '' : String(rawAuth);
   const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!tokenMatch?.[1]) {
     sendJsonResponse(res, 401, {

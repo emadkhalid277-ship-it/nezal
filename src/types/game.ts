@@ -20,7 +20,20 @@ export type DifficultyLevel = 'سهل' | 'متوسط' | 'صعب' | 'صعب جد�
 
 export type PointValue = 100 | 200 | 300 | 400 | 500;
 
-export type QuestionType = 'direct' | 'mcq';
+export type QuestionType = 'direct' | 'mcq' | 'top10';
+
+export interface Top10Entry {
+  rank: number; // 1 (most obvious = 1 pt) to 10 (least obvious = 10 pts)
+  answer: string;
+  acceptedAnswers?: string[];
+}
+
+export interface Top10TiebreakerPrompt {
+  id: string;
+  prompt: string;
+  correctAnswer: string;
+  acceptedAnswers?: string[];
+}
 
 export type QuestionMediaType = 'text' | 'image' | 'audio';
 
@@ -66,6 +79,7 @@ export interface MainCategoryMeta {
   isDeleted?: boolean;
   iconName: MainCategoryIconName;
   updatedBy?: string;
+  createdAt?: string;
   updatedAt?: string;
 }
 
@@ -126,6 +140,10 @@ export interface TriviaQuestion {
   options: string[];
   correctAnswer: string;
   acceptedAnswers?: string[];
+  top10Entries?: Top10Entry[];
+  top10Criteria?: string;
+  top10RelevantDate?: string;
+  top10Tiebreakers?: Top10TiebreakerPrompt[];
   explanation: string;
   source: string;
   status: ApprovalStatus;

@@ -2,6 +2,12 @@ import {createRoot} from 'react-dom/client';
 import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
+import {attemptControlledChunkReload} from './utils/lazyWithRetry.ts';
+
+window.addEventListener('vite:preloadError', (event) => {
+  event.preventDefault();
+  attemptControlledChunkReload();
+});
 
 if ('serviceWorker' in navigator) {
   registerSW({

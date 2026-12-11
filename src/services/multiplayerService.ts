@@ -1,12 +1,15 @@
-import { doc, getDoc, onSnapshot } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, limit, onSnapshot, query } from 'firebase/firestore';
 import { User } from 'firebase/auth';
 import { auth, db } from '../lib/firebase';
 import {
   ActiveQuestionState,
   OnlineGameRoom,
+  PublicRoomListing,
   RoomPlayer,
   RoomSpectator,
+  RoomStatus,
   RoomTeam,
+  RoomVisibility,
 } from '../types/multiplayer';
 import {
   FIRESTORE_QUOTA_EXCEEDED_MESSAGE,
@@ -212,7 +215,8 @@ function sanitizeRoomEndpointForLog(rawPath: string): string {
 function mapRoomApiErrorMessage(
   status: number,
   code: string,
-  serverMsg: string | undefined
+  serverMsg: string | undefined,
+  endpoint?: string
 ): string {
   const lowerCode = String(code || '').toLowerCase();
   const rawMsg = String(serverMsg || '').trim();
@@ -227,9 +231,13 @@ function mapRoomApiErrorMessage(
     lowerCode.includes('permission-denied') ||
     lowerMsg.includes('missing or insufficient permissions')
   ) {
-    return rawMsg && /[\u0600-\u06FF]/.test(rawMsg)
-      ? rawMsg
-      : 'تعذر تنفيذ الإجراء بسبب قيود الصلاحيات (Permission Denied). يرجى التأكد من أنك عضو في الغرفة أو إعادة الدخول.';
+    if (rawMsg && /[\u0600-\u06FF]/.test(rawMsg)) {
+      return rawMsg;
+    }
+    if (endpoint === '/api/online-rooms/public') {
+      return 'تعذر الوصول إلى قائمة الغرف العامة بسبب قيود الصلاحيات. يرجى تحديث الصفحة أو إعادة تسجيل الدخول.';
+    }
+    return 'تعذر تنفيذ الإجراء بسبب قيود الصلاحيات (Permission Denied). يرجى التأكد من أنك عضو في الغرفة أو إعادة الدخول.';
   }
   if (status === 0 || lowerCode === 'network/offline') {
     return 'تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت ثم المحاولة مجدداً.';
@@ -249,10 +257,11 @@ async function callRoomApi<T>(
   path: string,
   body: Record<string, unknown> = {},
   user?: User | null,
-  meta?: { actorRole?: RoomApiActorRole; bypassQuotaCooldown?: boolean }
+  meta?: { actorRole?: RoomApiActorRole; bypassQuotaCooldown?: boolean; method?: 'GET' | 'POST' }
 ): Promise<T> {
   const endpoint = sanitizeRoomEndpointForLog(path);
   const actorRole: RoomApiActorRole = meta?.actorRole || 'unknown';
+  const method = meta?.method || 'POST';
 
   if (!meta?.bypassQuotaCooldown && isFirestoreQuotaPaused('online')) {
     trackFirestoreOp('online_api', 'dedup_skip', 1, `quota_paused:${path}`);
@@ -274,16 +283,18 @@ async function callRoomApi<T>(
   const doFetchWithToken = async (token: string): Promise<Response> => {
     try {
       const headers: Record<string, string> = {
-        'Content-Type': 'application/json',
-        Authorization: `Bearer ${token}`,
+        'X-Firebase-Auth': `Bearer ${token}`,
       };
+      if (method === 'POST') {
+        headers['Content-Type'] = 'application/json';
+      }
       if (meta?.bypassQuotaCooldown) {
         headers['X-Nizal-Retry'] = '1';
       }
       return await fetch(path, {
-        method: 'POST',
+        method,
         headers,
-        body: JSON.stringify(body),
+        ...(method === 'POST' ? { body: JSON.stringify(body) } : {}),
       });
     } catch {
       console.warn('[NIZAL RoomApi Trace]', {
@@ -329,10 +340,15 @@ async function callRoomApi<T>(
 
   if (!res.ok) {
     const resolvedCode = payload?.code || `HTTP_${res.status}`;
+    const lowerResolvedCode = String(resolvedCode).toLowerCase();
+    const isAppRateLimit =
+      lowerResolvedCode.includes('rate-limit') ||
+      lowerResolvedCode.includes('too-many-requests');
     const isQuota =
-      res.status === 429 ||
-      isFirestoreQuotaExceededError(payload?.code) ||
-      isFirestoreQuotaExceededError(payload?.error);
+      !isAppRateLimit &&
+      (res.status === 429 ||
+        isFirestoreQuotaExceededError(payload?.code) ||
+        isFirestoreQuotaExceededError(payload?.error));
     if (isQuota) {
       triggerFirestoreQuotaCooldown('online_api', payload?.error, payload?.retryAfterMs);
       console.warn('[NIZAL RoomApi Trace]', {
@@ -349,14 +365,18 @@ async function callRoomApi<T>(
         payload?.retryAfterMs
       );
     }
-    const friendlyMessage = mapRoomApiErrorMessage(res.status, resolvedCode, payload?.error);
+    const friendlyMessage = isAppRateLimit
+      ? (payload?.error || 'الرجاء التمهل قليلاً قبل المحاولة مجدداً.')
+      : mapRoomApiErrorMessage(res.status, resolvedCode, payload?.error, endpoint);
     console.warn('[NIZAL RoomApi Trace]', {
       endpoint,
       actorRole,
       status: res.status,
       code: resolvedCode,
       reason:
-        res.status === 403
+        isAppRateLimit
+          ? 'rate_limited'
+          : res.status === 403
           ? 'permission_denied'
           : res.status === 404
           ? 'room_not_found'
@@ -366,7 +386,7 @@ async function callRoomApi<T>(
           ? 'server_error'
           : 'invalid_room_action',
     });
-    throw new RoomApiError(res.status, resolvedCode, friendlyMessage);
+    throw new RoomApiError(res.status, resolvedCode, friendlyMessage, payload?.retryAfterMs);
   }
   return payload as unknown as T;
 }
@@ -377,21 +397,119 @@ export interface CreateRoomParams {
   teamCount?: number;
   timerDuration?: number;
   customTeams?: { name: string; color: string }[];
+  visibility?: RoomVisibility;
 }
 
 export async function createOnlineRoom(params: CreateRoomParams): Promise<OnlineGameRoom> {
   getOrCreatePlayerProfile(params.user, params.hostName);
+  const visibility: RoomVisibility = params.visibility === 'public' ? 'public' : 'private';
   const res = await callRoomApi<{ room: OnlineGameRoom }>(
     '/api/online-rooms',
     {
       hostName: params.hostName,
       timerDuration: normalizeQuestionTimerDuration(params.timerDuration, 60),
       customTeams: params.customTeams,
+      visibility,
     },
     params.user
   );
   saveActiveOnlineRoomCode(res.room.code, 'player', params.user?.uid);
   return res.room;
+}
+
+const PUBLIC_ROOMS_COLLECTION = 'publicRooms';
+const PUBLIC_ROOM_CLIENT_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+
+function sanitizeClientPublicRoomListing(
+  raw: Record<string, unknown>,
+  docId: string
+): PublicRoomListing | null {
+  const code = String(raw.code || docId || '').trim().toUpperCase();
+  if (!code || code.length < 4 || code.length > 16) return null;
+  if (raw.visibility !== 'public') return null;
+  const status = String(raw.status || '') as RoomStatus;
+  if (status === 'finished' || status === 'completed') return null;
+
+  const updatedAt = Number(raw.updatedAt || raw.createdAt || 0);
+  if (!Number.isFinite(updatedAt) || Date.now() - updatedAt > PUBLIC_ROOM_CLIENT_MAX_AGE_MS) {
+    return null;
+  }
+
+  const playersCount = Math.max(1, Math.min(2, Math.round(Number(raw.playersCount || 1))));
+  const maxPlayers = 2;
+  const isPlaying = status === 'playing' || status === 'in_game';
+  const hasOpenPlayerSlot =
+    Boolean(raw.hasOpenPlayerSlot) && playersCount < maxPlayers && !isPlaying;
+
+  return {
+    code,
+    visibility: 'public',
+    hostName: String(raw.hostName || 'المضيف').trim().slice(0, 80) || 'المضيف',
+    guestName: raw.guestName ? String(raw.guestName).trim().slice(0, 80) : null,
+    status,
+    hasOpenPlayerSlot,
+    playersCount,
+    maxPlayers,
+    spectatorsCount: Math.max(0, Math.min(50, Math.round(Number(raw.spectatorsCount || 0)))),
+    timerDuration: normalizeQuestionTimerDuration(raw.timerDuration, 60),
+    categoriesPickedCount: Math.max(0, Math.min(6, Math.round(Number(raw.categoriesPickedCount || 0)))),
+    createdAt: Number(raw.createdAt || updatedAt),
+    updatedAt,
+  };
+}
+
+export async function fetchPublicOnlineRooms(user?: User | null): Promise<PublicRoomListing[]> {
+  try {
+    const res = await callRoomApi<{ rooms?: PublicRoomListing[] }>(
+      '/api/online-rooms/public',
+      {},
+      user,
+      { method: 'GET', actorRole: 'unknown' }
+    );
+    return Array.isArray(res.rooms) ? res.rooms : [];
+  } catch (apiErr) {
+    if (
+      apiErr instanceof RoomApiError &&
+      (apiErr.status === 401 || apiErr.status === 429)
+    ) {
+      throw apiErr;
+    }
+
+    const effectiveUser = user || auth.currentUser;
+    if (!effectiveUser || isFirestoreQuotaPaused('online')) {
+      throw apiErr;
+    }
+
+    // Fallback to direct authenticated Firestore query on publicRooms (allow list: if isSignedIn())
+    try {
+      trackFirestoreOp('online_public_rooms', 'read', 1, 'publicRooms_client_fallback');
+      const snap = await getDocs(
+        query(collection(db, PUBLIC_ROOMS_COLLECTION), limit(50))
+      );
+      return snap.docs
+        .map((d) =>
+          sanitizeClientPublicRoomListing((d.data() || {}) as Record<string, unknown>, d.id)
+        )
+        .filter((item): item is PublicRoomListing => item !== null)
+        .sort((a, b) => {
+          if (a.hasOpenPlayerSlot !== b.hasOpenPlayerSlot) {
+            return a.hasOpenPlayerSlot ? -1 : 1;
+          }
+          return b.createdAt - a.createdAt;
+        })
+        .slice(0, 30);
+    } catch (fsErr) {
+      if (isFirestoreQuotaExceededError(fsErr)) {
+        triggerFirestoreQuotaCooldown('online_public_rooms', fsErr);
+        throw new RoomApiError(
+          429,
+          'firestore/quota-exceeded',
+          FIRESTORE_QUOTA_EXCEEDED_MESSAGE
+        );
+      }
+      throw apiErr;
+    }
+  }
 }
 
 export async function fetchOnlineRoom(
@@ -456,6 +574,7 @@ export async function joinOnlineRoom(params: {
   code: string;
   playerName: string;
   user?: User | null;
+  source?: 'manual' | 'public_browser' | 'invite';
 }): Promise<{ room: OnlineGameRoom; player: RoomPlayer }> {
   const cleanCode = params.code.trim().toUpperCase();
   const profile = getOrCreatePlayerProfile(params.user, params.playerName);
@@ -464,6 +583,7 @@ export async function joinOnlineRoom(params: {
     {
       playerName: params.playerName,
       role: 'player',
+      ...(params.source ? { source: params.source } : {}),
     },
     params.user
   );
@@ -488,6 +608,7 @@ export async function joinOnlineRoomAsSpectator(params: {
   code: string;
   spectatorName: string;
   user?: User | null;
+  source?: 'manual' | 'public_browser' | 'invite';
 }): Promise<{ room: OnlineGameRoom; spectator: RoomSpectator }> {
   const cleanCode = params.code.trim().toUpperCase();
   const profile = getOrCreatePlayerProfile(params.user, params.spectatorName);
@@ -496,6 +617,7 @@ export async function joinOnlineRoomAsSpectator(params: {
     {
       playerName: params.spectatorName,
       role: 'spectator',
+      ...(params.source ? { source: params.source } : {}),
     },
     params.user
   );
@@ -636,6 +758,15 @@ export async function timeoutOrSkipOnlineQuestion(
   return res.room;
 }
 
+export async function endTop10OnlineQuestion(code: string): Promise<OnlineGameRoom> {
+  const cleanCode = code.trim().toUpperCase();
+  const res = await callRoomApi<{ room: OnlineGameRoom }>(
+    `/api/online-rooms/${encodeURIComponent(cleanCode)}/end-top10`,
+    {}
+  );
+  return res.room;
+}
+
 export async function dismissResolvedOnlineQuestion(code: string): Promise<OnlineGameRoom> {
   const cleanCode = code.trim().toUpperCase();
   const res = await callRoomApi<{ room: OnlineGameRoom }>(
@@ -689,6 +820,22 @@ export async function hostRestartGame(code: string): Promise<OnlineGameRoom> {
   const res = await callRoomApi<{ room: OnlineGameRoom }>(
     `/api/online-rooms/${encodeURIComponent(cleanCode)}/restart`,
     {}
+  );
+  return res.room;
+}
+
+export async function sendRoomReaction(
+  code: string,
+  reactionId: string,
+  user?: User | null,
+  actorRole: RoomApiActorRole = 'unknown'
+): Promise<OnlineGameRoom> {
+  const cleanCode = code.trim().toUpperCase();
+  const res = await callRoomApi<{ room: OnlineGameRoom }>(
+    `/api/online-rooms/${encodeURIComponent(cleanCode)}/react`,
+    { reactionId },
+    user,
+    { actorRole }
   );
   return res.room;
 }

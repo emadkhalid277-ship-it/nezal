@@ -39,6 +39,8 @@ import {
   QuestionMediaType,
   QuestionType,
   SubcategoryItem,
+  Top10Entry,
+  Top10TiebreakerPrompt,
   TriviaQuestion,
 } from '../types/game';
 import {
@@ -78,6 +80,11 @@ import {
   triggerFirestoreQuotaCooldown,
 } from '../utils/firestoreDiagnostics';
 import { invalidateSharedPublicCatalogBestEffort } from '../utils/publicCatalogInvalidation';
+import {
+  deletePersistentCatalogBlobFromIdb,
+  readPersistentCatalogBlobFromIdb,
+  writePersistentCatalogBlobToIdb,
+} from './offlineStore';
 
 export {
   ALLOWED_QUESTION_AUDIO_TYPES,
@@ -272,11 +279,29 @@ class ServiceCache {
 export const serviceCache = new ServiceCache();
 
 const PERSISTENT_MAIN_CATS_KEY = 'nizal_persistent_main_categories_v1';
-const PERSISTENT_ACTIVE_SUBS_KEY = 'nizal_persistent_active_subcategories_v1';
-const PERSISTENT_ADMIN_SUBS_KEY = 'nizal_persistent_admin_subcategories_v1';
+const PERSISTENT_ACTIVE_SUBS_KEY = 'nizal_persistent_active_subcategories_v2';
+const PERSISTENT_ADMIN_SUBS_KEY = 'nizal_persistent_admin_subcategories_v2';
+const LEGACY_POISONED_SUBS_KEYS = [
+  'nizal_persistent_active_subcategories_v1',
+  'nizal_persistent_admin_subcategories_v1',
+];
 const PERSISTENT_CONTACT_SETTINGS_KEY = 'nizal_persistent_contact_settings_v1';
 const PERSISTENT_DELETED_BUILTIN_KEY = 'nizal_persistent_deleted_builtin_ids_v1';
 const QUESTIONS_MUTATED_AT_KEY = 'nizal_questions_mutated_at_v1';
+
+let legacyPoisonedKeysCleaned = false;
+function cleanupLegacyPoisonedSubcategoryKeys(): void {
+  if (legacyPoisonedKeysCleaned) return;
+  legacyPoisonedKeysCleaned = true;
+  try {
+    if (typeof localStorage === 'undefined') return;
+    LEGACY_POISONED_SUBS_KEYS.forEach((legacyKey) => {
+      localStorage.removeItem(legacyKey);
+    });
+  } catch {
+    // ignore storage access issues
+  }
+}
 
 export function markQuestionsCacheInvalidatedByAdmin(): void {
   try {
@@ -383,15 +408,21 @@ function readPersistentEntry<T>(
 }
 
 function invalidatePersistentKeys(keys: string[]): void {
+  cleanupLegacyPoisonedSubcategoryKeys();
   try {
-    if (typeof localStorage === 'undefined') return;
-    keys.forEach((k) => localStorage.removeItem(k));
+    if (typeof localStorage !== 'undefined') {
+      keys.forEach((k) => localStorage.removeItem(k));
+    }
   } catch {
     // ignore
   }
+  keys.forEach((k) => {
+    void deletePersistentCatalogBlobFromIdb(k);
+  });
 }
 
 function readPersistentCatalogSnapshot<T>(key: string, maxAgeMs?: number): T[] | null {
+  cleanupLegacyPoisonedSubcategoryKeys();
   try {
     if (typeof localStorage === 'undefined') return null;
     const raw = localStorage.getItem(key);
@@ -416,37 +447,107 @@ function readPersistentCatalogSnapshot<T>(key: string, maxAgeMs?: number): T[] |
   return null;
 }
 
+async function readPersistentCatalogSnapshotWithSwrAsync<T>(
+  key: string,
+  freshWindowMs: number,
+  staleWindowMs: number
+): Promise<{ data: T[]; timestamp: number; isFresh: boolean; isStaleValid: boolean } | null> {
+  cleanupLegacyPoisonedSubcategoryKeys();
+  const localHit = readPersistentCatalogSnapshotWithSwr<T>(
+    key,
+    freshWindowMs,
+    staleWindowMs
+  );
+  if (localHit) {
+    return localHit;
+  }
+
+  const idbBlob = await readPersistentCatalogBlobFromIdb<T>(key);
+  if (!idbBlob || !Array.isArray(idbBlob.data) || idbBlob.data.length === 0) {
+    return null;
+  }
+  const ts = Number(idbBlob.timestamp || 0);
+  if (!Number.isFinite(ts) || ts <= 0) return null;
+  if (isQuestionsCacheInvalidatedSince(ts)) {
+    return null;
+  }
+  const age = Date.now() - ts;
+  return {
+    data: idbBlob.data,
+    timestamp: ts,
+    isFresh: age < freshWindowMs,
+    isStaleValid: age >= freshWindowMs && age < staleWindowMs,
+  };
+}
+
+async function readPersistentCatalogSnapshotAsync<T>(
+  key: string,
+  maxAgeMs?: number
+): Promise<T[] | null> {
+  cleanupLegacyPoisonedSubcategoryKeys();
+  const localHit = readPersistentCatalogSnapshot<T>(key, maxAgeMs);
+  if (localHit) {
+    return localHit;
+  }
+
+  const idbBlob = await readPersistentCatalogBlobFromIdb<T>(key);
+  if (!idbBlob || !Array.isArray(idbBlob.data) || idbBlob.data.length === 0) {
+    return null;
+  }
+  if (maxAgeMs !== undefined) {
+    const ts = Number(idbBlob.timestamp || 0);
+    if (!Number.isFinite(ts) || Date.now() - ts >= maxAgeMs || isQuestionsCacheInvalidatedSince(ts)) {
+      return null;
+    }
+  }
+  return idbBlob.data;
+}
+
 function writePersistentCatalogSnapshot<T extends { imageUrl?: string }>(
   key: string,
   items: T[]
 ): void {
+  cleanupLegacyPoisonedSubcategoryKeys();
+  const now = Date.now();
   try {
-    localStorage.setItem(key, JSON.stringify({ timestamp: Date.now(), data: items }));
+    if (typeof localStorage !== 'undefined') {
+      localStorage.setItem(key, JSON.stringify({ timestamp: now, data: items }));
+      void deletePersistentCatalogBlobFromIdb(key);
+      return;
+    }
   } catch {
-    // Retry stripping bulky inline data URIs if storage quota is tight
+    // localStorage quota exceeded (e.g. inline subcategory images > 5MB):
+    // NEVER strip imageUrl and write crippled data to localStorage.
+    // Remove any stale localStorage copy and persist the complete unstripped payload in IndexedDB.
     try {
-      const compact = items.map((item) =>
-        item.imageUrl && item.imageUrl.startsWith('data:') && item.imageUrl.length > 4096
-          ? { ...item, imageUrl: '' }
-          : item
-      );
-      localStorage.setItem(key, JSON.stringify({ timestamp: Date.now(), data: compact }));
+      if (typeof localStorage !== 'undefined') {
+        localStorage.removeItem(key);
+      }
     } catch {
-      // ignore storage access issues
+      // ignore storage cleanup issues
     }
   }
+  void writePersistentCatalogBlobToIdb(key, items, now);
 }
 
 function removeIdsFromPersistentSnapshot(key: string, idsToRemove: Set<string>): void {
   if (idsToRemove.size === 0) return;
   try {
     const existing = readPersistentCatalogSnapshot<{ id: string; imageUrl?: string }>(key);
-    if (!existing) return;
-    const filtered = existing.filter((item) => !idsToRemove.has(item.id));
-    localStorage.setItem(key, JSON.stringify({ timestamp: Date.now(), data: filtered }));
+    if (existing) {
+      const filtered = existing.filter((item) => !idsToRemove.has(item.id));
+      localStorage.setItem(key, JSON.stringify({ timestamp: Date.now(), data: filtered }));
+    }
   } catch {
     // ignore
   }
+  void (async () => {
+    const idbBlob = await readPersistentCatalogBlobFromIdb<{ id: string; imageUrl?: string }>(key);
+    if (idbBlob && Array.isArray(idbBlob.data)) {
+      const filtered = idbBlob.data.filter((item) => !idsToRemove.has(item.id));
+      await writePersistentCatalogBlobToIdb(key, filtered, Date.now());
+    }
+  })();
 }
 
 export function readPersistentMainCategories(): MainCategoryMeta[] | null {
@@ -457,8 +558,16 @@ export function readPersistentActiveSubcategories(): SubcategoryItem[] | null {
   return readPersistentCatalogSnapshot<SubcategoryItem>(PERSISTENT_ACTIVE_SUBS_KEY);
 }
 
+export async function readPersistentActiveSubcategoriesAsync(): Promise<SubcategoryItem[] | null> {
+  return readPersistentCatalogSnapshotAsync<SubcategoryItem>(PERSISTENT_ACTIVE_SUBS_KEY);
+}
+
 export function readPersistentAdminSubcategories(): SubcategoryItem[] | null {
   return readPersistentCatalogSnapshot<SubcategoryItem>(PERSISTENT_ADMIN_SUBS_KEY);
+}
+
+export async function readPersistentAdminSubcategoriesAsync(): Promise<SubcategoryItem[] | null> {
+  return readPersistentCatalogSnapshotAsync<SubcategoryItem>(PERSISTENT_ADMIN_SUBS_KEY);
 }
 
 export function readPersistentContactSettings(): ContactSettings | null {
@@ -507,31 +616,45 @@ export function hydrateDeletedBuiltinIdsCache(ids: string[]): string[] {
   return ids;
 }
 
+export function readPersistentDeletedBuiltinIdsFallback(): Set<string> {
+  const cached = serviceCache.get<string[]>('deleted_builtin_ids');
+  if (Array.isArray(cached) && cached.length > 0) {
+    return new Set(cached);
+  }
+  const entry = readPersistentEntry<string[]>(PERSISTENT_DELETED_BUILTIN_KEY);
+  if (entry?.data && Array.isArray(entry.data)) {
+    return new Set(entry.data);
+  }
+  return new Set<string>();
+}
+
 export function hydrateApprovedQuestionsCache(items: TriviaQuestion[]): TriviaQuestion[] {
   serviceCache.set('approved_questions', items);
   return items;
 }
 
-export function readPublicLiteClientCacheState(): {
+export async function readPublicLiteClientCacheStateAsync(): Promise<{
   fresh: boolean;
   staleValid: boolean;
   mainCategories: MainCategoryMeta[] | null;
   subcategories: SubcategoryItem[] | null;
   contactSettings: ContactSettings | null;
   deletedBuiltinIds: string[] | null;
-} {
+}> {
   const jitter = getClientCatalogJitterMs();
   const freshMs = PUBLIC_CATALOG_FRESH_MS + jitter;
-  const mains = readPersistentCatalogSnapshotWithSwr<MainCategoryMeta>(
-    PERSISTENT_MAIN_CATS_KEY,
-    freshMs,
-    PUBLIC_CATALOG_STALE_MS
-  );
-  const subs = readPersistentCatalogSnapshotWithSwr<SubcategoryItem>(
-    PERSISTENT_ACTIVE_SUBS_KEY,
-    freshMs,
-    PUBLIC_CATALOG_STALE_MS
-  );
+  const [mains, subs] = await Promise.all([
+    readPersistentCatalogSnapshotWithSwrAsync<MainCategoryMeta>(
+      PERSISTENT_MAIN_CATS_KEY,
+      freshMs,
+      PUBLIC_CATALOG_STALE_MS
+    ),
+    readPersistentCatalogSnapshotWithSwrAsync<SubcategoryItem>(
+      PERSISTENT_ACTIVE_SUBS_KEY,
+      freshMs,
+      PUBLIC_CATALOG_STALE_MS
+    ),
+  ]);
   const contact = readPersistentEntryWithSwr<ContactSettings>(
     PERSISTENT_CONTACT_SETTINGS_KEY,
     SETTINGS_FRESH_MS + jitter,
@@ -571,14 +694,19 @@ function sanitizeId(rawId: string): string {
   return cleaned || `item-${Date.now()}`;
 }
 
-function formatTimestamp(val: unknown): string {
+function formatOptionalTimestamp(val: unknown): string | undefined {
   if (val instanceof Timestamp) {
     return val.toDate().toISOString();
   }
-  if (typeof val === 'string') {
-    return val;
+  if (typeof val === 'string' && val.trim()) {
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? val : undefined;
   }
-  return new Date().toISOString();
+  return undefined;
+}
+
+function formatTimestamp(val: unknown): string {
+  return formatOptionalTimestamp(val) || new Date().toISOString();
 }
 
 function resolveMainCategoryIdByName(
@@ -595,9 +723,13 @@ function resolveMainCategoryIdByName(
 
 export function requiresMcqOptionsToMakeSense(
   questionText: string,
-  correctAnswer: string
+  correctAnswer: string,
+  questionType?: string
 ): boolean {
   const qText = (questionText || '').trim();
+  if (questionType === 'top10') {
+    return qText.length < 3;
+  }
   const cAns = (correctAnswer || '').trim();
   if (!cAns || qText.length < 3) return true;
   return /(أي مما يلي|أيٌّ مما يلي|أي من التالي|من بين الخيارات|اختر من الخيارات|من الخيارات التالية|أي من الخيارات|أيّ من التالي)/.test(
@@ -614,7 +746,8 @@ function mapDocToQuestion(
   const rawStatus = (data.status || 'approved') as ApprovalStatus;
   const needsReview = requiresMcqOptionsToMakeSense(
     questionText,
-    correctAnswer
+    correctAnswer,
+    typeof data.questionType === 'string' ? data.questionType : undefined
   );
   const effectiveStatus: ApprovalStatus =
     rawStatus === 'approved' && needsReview ? 'pending' : rawStatus;
@@ -658,13 +791,60 @@ function mapDocToQuestion(
         .map((v) => v.trim())
     : undefined;
 
+  const parsedTop10Entries = Array.isArray(data.top10Entries)
+    ? data.top10Entries
+        .filter(
+          (item): item is Record<string, unknown> =>
+            Boolean(item) && typeof item === 'object'
+        )
+        .map((item) => ({
+          rank: Number(item.rank),
+          answer: String(item.answer || '').trim(),
+          ...(Array.isArray(item.acceptedAnswers)
+            ? {
+                acceptedAnswers: item.acceptedAnswers
+                  .filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+                  .map((a) => a.trim()),
+              }
+            : {}),
+        }))
+        .filter((item) => Number.isInteger(item.rank) && item.rank >= 1 && item.rank <= 10 && item.answer.length > 0)
+        .sort((a, b) => a.rank - b.rank)
+    : undefined;
+
+  const isTop10Type =
+    data.questionType === 'top10' &&
+    Boolean(parsedTop10Entries && parsedTop10Entries.length === 10);
+
+  const parsedTop10Tiebreakers =
+    isTop10Type && Array.isArray(data.top10Tiebreakers)
+      ? data.top10Tiebreakers
+          .filter(
+            (item): item is Record<string, unknown> =>
+              Boolean(item) && typeof item === 'object'
+          )
+          .map((item, idx) => ({
+            id: String(item.id || `tb-${idx + 1}`).trim(),
+            prompt: String(item.prompt || '').trim(),
+            correctAnswer: String(item.correctAnswer || '').trim(),
+            ...(Array.isArray(item.acceptedAnswers)
+              ? {
+                  acceptedAnswers: item.acceptedAnswers
+                    .filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+                    .map((a) => a.trim()),
+                }
+              : {}),
+          }))
+          .filter((item) => item.prompt.length > 0 && item.correctAnswer.length > 0)
+      : undefined;
+
   return {
     id: data.id || id,
     subcategoryId:
       typeof data.subcategoryId === 'string' ? data.subcategoryId : undefined,
     category: String(data.category || ''),
     questionText,
-    questionType: 'direct',
+    questionType: isTop10Type ? 'top10' : 'direct',
     mediaType: resolvedMediaType,
     difficulty: data.difficulty as DifficultyLevel,
     points: Number(data.points || 100) as PointValue,
@@ -672,6 +852,20 @@ function mapDocToQuestion(
     correctAnswer,
     ...(rawAcceptedAnswers && rawAcceptedAnswers.length > 0
       ? { acceptedAnswers: rawAcceptedAnswers }
+      : {}),
+    ...(isTop10Type && parsedTop10Entries
+      ? {
+          top10Entries: parsedTop10Entries,
+          ...(typeof data.top10Criteria === 'string' && data.top10Criteria.trim()
+            ? { top10Criteria: data.top10Criteria.trim() }
+            : {}),
+          ...(typeof data.top10RelevantDate === 'string' && data.top10RelevantDate.trim()
+            ? { top10RelevantDate: data.top10RelevantDate.trim() }
+            : {}),
+          ...(parsedTop10Tiebreakers && parsedTop10Tiebreakers.length > 0
+            ? { top10Tiebreakers: parsedTop10Tiebreakers }
+            : {}),
+        }
       : {}),
     explanation: String(data.explanation || ''),
     source: String(data.source || ''),
@@ -710,8 +904,8 @@ function mapDocToSubcategory(
     isDeleted: data.isDeleted === true,
     imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
     authorId: String(data.authorId || ''),
-    createdAt: formatTimestamp(data.createdAt),
-    updatedAt: formatTimestamp(data.updatedAt),
+    createdAt: formatOptionalTimestamp(data.createdAt),
+    updatedAt: formatOptionalTimestamp(data.updatedAt),
   };
 }
 
@@ -727,6 +921,7 @@ export function normalizeArabicCategoryName(text: string): string {
     .replace(/[أإآ]/g, 'ا')
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
+    .replace(/(^|\s)و\s+/g, '$1و')
     .replace(/\s+/g, ' ');
 }
 
@@ -748,6 +943,12 @@ const PRIMARY_CATEGORY_ALIASES: [string, string][] = [
   ['فورملا ون', 'الفورمولا 1 والسباقات'],
   ['فيفا', 'فيفا والألعاب التنافسية'],
   ['كرة السلة', 'الرياضات الأولمبية والعالمية'],
+  ['توب 10 كرة قدم', 'توب 10 كرة القدم'],
+  ['توب 10 انمي', 'توب 10 الأنمي'],
+  ['توب 10 دول وعواصم', 'توب 10 الدول والعواصم'],
+  ['توب 10 العاب', 'توب 10 الألعاب'],
+  ['توب 10 مشاهير ويوتيوبرز', 'توب 10 المشاهير واليوتيوبرز'],
+  ['توب 10 تاريخ', 'توب 10 التاريخ'],
 ];
 
 const NORMALIZED_ALIAS_PARTNERS = new Map<string, string[]>();
@@ -761,6 +962,16 @@ for (const [a, b] of PRIMARY_CATEGORY_ALIASES) {
   const listB = NORMALIZED_ALIAS_PARTNERS.get(bNorm) || [];
   listB.push(aNorm);
   NORMALIZED_ALIAS_PARTNERS.set(bNorm, listB);
+}
+
+export function getNormalizedCategoryAliasPartners(
+  categoryName: string
+): string[] {
+  const norm = normalizeArabicCategoryName(categoryName || '');
+  if (!norm) return [];
+  const partners = NORMALIZED_ALIAS_PARTNERS.get(norm);
+  if (!partners || partners.length === 0) return [norm];
+  return Array.from(new Set([norm, ...partners]));
 }
 
 export function matchesSubcategoryQuestion(
@@ -1117,7 +1328,7 @@ export async function fetchMainCategoriesFromFirestore(
                 : existingDef?.borderTint || '#C5DDD1',
             iconName: resolvedIcon,
             updatedBy: String(data.updatedBy || ''),
-            updatedAt: formatTimestamp(data.updatedAt),
+            updatedAt: formatOptionalTimestamp(data.updatedAt),
           });
         });
 
@@ -1763,7 +1974,7 @@ export async function fetchActiveSubcategories(
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'active_subcategories');
       return cached;
     }
-    const swrPersistent = readPersistentCatalogSnapshotWithSwr<SubcategoryItem>(
+    const swrPersistent = await readPersistentCatalogSnapshotWithSwrAsync<SubcategoryItem>(
       PERSISTENT_ACTIVE_SUBS_KEY,
       PUBLIC_CATALOG_FRESH_MS + getClientCatalogJitterMs(),
       PUBLIC_CATALOG_STALE_MS
@@ -1786,7 +1997,7 @@ export async function fetchActiveSubcategories(
   if (isFirestoreQuotaPaused()) {
     const stale = serviceCache.get<SubcategoryItem[]>('active_subcategories');
     if (stale && Array.isArray(stale) && stale.length > 0) return stale;
-    return readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
+    return (await readPersistentActiveSubcategoriesAsync()) || DEFAULT_SUBCATEGORIES;
   }
 
   return coalesceCatalogRequest(
@@ -1807,7 +2018,7 @@ export async function fetchActiveSubcategories(
           triggerFirestoreQuotaCooldown('questions_bootstrap', error);
           const stale = serviceCache.get<SubcategoryItem[]>('active_subcategories');
           if (stale && Array.isArray(stale) && stale.length > 0) return stale;
-          return readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
+          return (await readPersistentActiveSubcategoriesAsync()) || DEFAULT_SUBCATEGORIES;
         }
         handleFirestoreError(error, OperationType.LIST, SUBCATEGORIES_COLLECTION);
       }
@@ -1825,7 +2036,7 @@ export async function fetchAllSubcategoriesForAdmin(
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'admin_subcategories');
       return cached;
     }
-    const freshPersistent = readPersistentCatalogSnapshot<SubcategoryItem>(
+    const freshPersistent = await readPersistentCatalogSnapshotAsync<SubcategoryItem>(
       PERSISTENT_ADMIN_SUBS_KEY,
       ADMIN_CATALOG_FRESH_MS
     );
@@ -1838,7 +2049,11 @@ export async function fetchAllSubcategoriesForAdmin(
   if (isFirestoreQuotaPaused()) {
     const stale = serviceCache.get<SubcategoryItem[]>('admin_subcategories');
     if (stale && Array.isArray(stale) && stale.length > 0) return stale;
-    return readPersistentAdminSubcategories() || readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
+    return (
+      (await readPersistentAdminSubcategoriesAsync()) ||
+      (await readPersistentActiveSubcategoriesAsync()) ||
+      DEFAULT_SUBCATEGORIES
+    );
   }
 
   return coalesceCatalogRequest(
@@ -1861,7 +2076,11 @@ export async function fetchAllSubcategoriesForAdmin(
           triggerFirestoreQuotaCooldown('questions_bootstrap', error);
           const stale = serviceCache.get<SubcategoryItem[]>('admin_subcategories');
           if (stale && Array.isArray(stale) && stale.length > 0) return stale;
-          return readPersistentAdminSubcategories() || readPersistentActiveSubcategories() || DEFAULT_SUBCATEGORIES;
+          return (
+            (await readPersistentAdminSubcategoriesAsync()) ||
+            (await readPersistentActiveSubcategoriesAsync()) ||
+            DEFAULT_SUBCATEGORIES
+          );
         }
         handleFirestoreError(error, OperationType.LIST, SUBCATEGORIES_COLLECTION);
       }
@@ -2317,11 +2536,23 @@ export function mergeActiveQuestionsWithManifest(params: {
         Array.isArray(builtin.acceptedAnswers) &&
         builtin.acceptedAnswers.length > 0 &&
         normalizeAnswerText(matchedFs.correctAnswer) === normalizeAnswerText(builtin.correctAnswer);
-      mergedList.push(
-        shouldAttachBuiltinAccepted
-          ? { ...matchedFs, acceptedAnswers: builtin.acceptedAnswers }
-          : matchedFs
-      );
+      const shouldAttachBuiltinTop10 =
+        matchedFs.questionType === 'top10' &&
+        (!Array.isArray(matchedFs.top10Entries) || matchedFs.top10Entries.length !== 10) &&
+        Array.isArray(builtin.top10Entries) &&
+        builtin.top10Entries.length === 10;
+      mergedList.push({
+        ...matchedFs,
+        ...(shouldAttachBuiltinAccepted ? { acceptedAnswers: builtin.acceptedAnswers } : {}),
+        ...(shouldAttachBuiltinTop10
+          ? {
+              top10Entries: builtin.top10Entries,
+              top10Criteria: matchedFs.top10Criteria || builtin.top10Criteria,
+              top10RelevantDate: matchedFs.top10RelevantDate || builtin.top10RelevantDate,
+              top10Tiebreakers: matchedFs.top10Tiebreakers || builtin.top10Tiebreakers,
+            }
+          : {}),
+      });
     } else {
       mergedList.push(builtin);
     }
@@ -2402,12 +2633,10 @@ export async function fetchQuestionsForSubcategories(
   // Check if we already have the full approved questions in cache
   const cachedFull = serviceCache.get<TriviaQuestion[]>('approved_questions');
   if (cachedFull && cachedFull.length > 0) {
-    const subNames = new Set(subcategories.map((s) => s.name));
-    const subIds = new Set(subcategories.map((s) => s.id));
-    return cachedFull.filter(
-      (q) =>
-        (q.subcategoryId && subIds.has(q.subcategoryId)) ||
-        subNames.has(q.category)
+    return cachedFull.filter((q) =>
+      subcategories.some((sub) =>
+        matchesSubcategoryQuestion(q.category, sub.name, q.subcategoryId, sub.id)
+      )
     );
   }
 
@@ -2715,6 +2944,11 @@ export interface CreateQuestionPayload {
   points: PointValue;
   options: string[];
   correctAnswer: string;
+  acceptedAnswers?: string[];
+  top10Entries?: Top10Entry[];
+  top10Criteria?: string;
+  top10RelevantDate?: string;
+  top10Tiebreakers?: Top10TiebreakerPrompt[];
   explanation: string;
   source: string;
   status: ApprovalStatus;
@@ -2724,6 +2958,87 @@ export interface CreateQuestionPayload {
   audioUrl?: string;
   audioStoragePath?: string;
   audioMaxPlays?: number | null;
+}
+
+function sanitizeTop10PayloadFields(
+  payload: Pick<
+    CreateQuestionPayload,
+    'questionType' | 'top10Entries' | 'top10Criteria' | 'top10RelevantDate' | 'top10Tiebreakers' | 'correctAnswer'
+  >
+): {
+  resolvedQuestionType: 'direct' | 'top10';
+  resolvedCorrectAnswer: string;
+  extraFields: Record<string, unknown>;
+} {
+  if (payload.questionType !== 'top10') {
+    return {
+      resolvedQuestionType: 'direct',
+      resolvedCorrectAnswer: payload.correctAnswer.trim().slice(0, 300),
+      extraFields: {},
+    };
+  }
+
+  const cleanEntries = Array.isArray(payload.top10Entries)
+    ? payload.top10Entries
+        .filter((e) => e && Number.isInteger(Number(e.rank)) && String(e.answer || '').trim().length > 0)
+        .map((e) => ({
+          rank: Number(e.rank),
+          answer: String(e.answer).trim().slice(0, 120),
+          ...(Array.isArray(e.acceptedAnswers) && e.acceptedAnswers.length > 0
+            ? {
+                acceptedAnswers: e.acceptedAnswers
+                  .map((a) => String(a).trim().slice(0, 120))
+                  .filter(Boolean)
+                  .slice(0, 12),
+              }
+            : {}),
+        }))
+        .sort((a, b) => a.rank - b.rank)
+    : [];
+
+  if (cleanEntries.length !== 10 || cleanEntries.some((e, i) => e.rank !== i + 1)) {
+    throw new Error('يجب أن يحتوي سؤال Top 10 على 10 إجابات مرتبة من المركز 1 إلى المركز 10.');
+  }
+
+  const summaryAnswer =
+    payload.correctAnswer.trim().slice(0, 300) ||
+    cleanEntries.map((e) => e.answer).join('، ').slice(0, 300);
+
+  const cleanTiebreakers = Array.isArray(payload.top10Tiebreakers)
+    ? payload.top10Tiebreakers
+        .filter((t) => t && String(t.prompt || '').trim() && String(t.correctAnswer || '').trim())
+        .slice(0, 8)
+        .map((t, idx) => ({
+          id: String(t.id || `tb-${idx + 1}`).trim().slice(0, 64),
+          prompt: String(t.prompt).trim().slice(0, 300),
+          correctAnswer: String(t.correctAnswer).trim().slice(0, 160),
+          ...(Array.isArray(t.acceptedAnswers) && t.acceptedAnswers.length > 0
+            ? {
+                acceptedAnswers: t.acceptedAnswers
+                  .map((a) => String(a).trim().slice(0, 120))
+                  .filter(Boolean)
+                  .slice(0, 12),
+              }
+            : {}),
+        }))
+    : [];
+
+  const extraFields: Record<string, unknown> = {
+    top10Entries: cleanEntries,
+    ...(payload.top10Criteria && payload.top10Criteria.trim()
+      ? { top10Criteria: payload.top10Criteria.trim().slice(0, 300) }
+      : {}),
+    ...(payload.top10RelevantDate && payload.top10RelevantDate.trim()
+      ? { top10RelevantDate: payload.top10RelevantDate.trim().slice(0, 80) }
+      : {}),
+    ...(cleanTiebreakers.length > 0 ? { top10Tiebreakers: cleanTiebreakers } : {}),
+  };
+
+  return {
+    resolvedQuestionType: 'top10',
+    resolvedCorrectAnswer: summaryAnswer,
+    extraFields,
+  };
 }
 
 export function sanitizeMediaFieldsForWrite(
@@ -2829,17 +3144,27 @@ export async function createQuestionInFirestore(
     payload.status === 'approved' && needsReview ? 'pending' : payload.status;
 
   const mediaFields = sanitizeMediaFieldsForWrite(payload);
+  const top10Sanitized = sanitizeTop10PayloadFields(payload);
 
   const docData: Record<string, any> = {
     id: docId,
     category: payload.category.trim().slice(0, 80),
     questionText: cleanQuestionText,
-    questionType: 'direct',
+    questionType: top10Sanitized.resolvedQuestionType,
     mediaType: mediaFields.mediaType,
     difficulty: payload.difficulty,
     points: Number(payload.points),
     options: [],
-    correctAnswer: cleanCorrectAnswer,
+    correctAnswer: top10Sanitized.resolvedCorrectAnswer,
+    ...(Array.isArray(payload.acceptedAnswers) && payload.acceptedAnswers.length > 0
+      ? {
+          acceptedAnswers: payload.acceptedAnswers
+            .map((a) => String(a).trim().slice(0, 120))
+            .filter(Boolean)
+            .slice(0, 16),
+        }
+      : {}),
+    ...top10Sanitized.extraFields,
     explanation: (payload.explanation || '').trim().slice(0, 800),
     source: (payload.source || '').trim().slice(0, 300),
     status: resolvedStatus,
@@ -2890,16 +3215,26 @@ export async function updateQuestionInFirestore(
     payload.status === 'approved' && needsReview ? 'pending' : payload.status;
 
   const mediaFields = sanitizeMediaFieldsForWrite(payload);
+  const top10Sanitized = sanitizeTop10PayloadFields(payload);
 
   const updateData: Record<string, any> = {
     category: payload.category.trim().slice(0, 80),
     questionText: cleanQuestionText,
-    questionType: 'direct',
+    questionType: top10Sanitized.resolvedQuestionType,
     mediaType: mediaFields.mediaType,
     difficulty: payload.difficulty,
     points: Number(payload.points),
     options: [],
-    correctAnswer: cleanCorrectAnswer,
+    correctAnswer: top10Sanitized.resolvedCorrectAnswer,
+    ...(Array.isArray(payload.acceptedAnswers) && payload.acceptedAnswers.length > 0
+      ? {
+          acceptedAnswers: payload.acceptedAnswers
+            .map((a) => String(a).trim().slice(0, 120))
+            .filter(Boolean)
+            .slice(0, 16),
+        }
+      : {}),
+    ...top10Sanitized.extraFields,
     explanation: (payload.explanation || '').trim().slice(0, 800),
     source: (payload.source || '').trim().slice(0, 300),
     status: resolvedStatus,
@@ -2945,6 +3280,64 @@ export async function updateQuestionInFirestore(
   }
 }
 
+type BuiltinQuestionLike = Omit<
+  TriviaQuestion,
+  'status' | 'authorId' | 'createdAt' | 'reviewedAt'
+> &
+  Partial<Pick<TriviaQuestion, 'status' | 'authorId' | 'createdAt' | 'reviewedAt'>>;
+
+function buildBuiltinQuestionFirestorePayload(
+  fallback: BuiltinQuestionLike,
+  cleanDocId: string,
+  status: ApprovalStatus
+): Record<string, unknown> {
+  const isTop10 =
+    fallback.questionType === 'top10' &&
+    Array.isArray(fallback.top10Entries) &&
+    fallback.top10Entries.length === 10;
+
+  const payload: Record<string, unknown> = {
+    id: cleanDocId,
+    category: (fallback.category || 'معلومات عامة').trim().slice(0, 80) || 'معلومات عامة',
+    questionText: (fallback.questionText || '').trim().slice(0, 600),
+    questionType: isTop10 ? 'top10' : 'direct',
+    difficulty: fallback.difficulty,
+    points: fallback.points,
+    options: [],
+    correctAnswer: (fallback.correctAnswer || '').trim().slice(0, 300),
+    ...(isTop10 && fallback.top10Entries
+      ? {
+          top10Entries: fallback.top10Entries,
+          ...(fallback.top10Criteria ? { top10Criteria: fallback.top10Criteria.slice(0, 300) } : {}),
+          ...(fallback.top10RelevantDate ? { top10RelevantDate: fallback.top10RelevantDate.slice(0, 80) } : {}),
+          ...(Array.isArray(fallback.top10Tiebreakers) && fallback.top10Tiebreakers.length > 0
+            ? { top10Tiebreakers: fallback.top10Tiebreakers.slice(0, 8) }
+            : {}),
+        }
+      : {}),
+    explanation: (fallback.explanation || '').trim().slice(0, 800),
+    source: (fallback.source || 'بنك أسئلة نِزال المعتمد').trim().slice(0, 300),
+    status,
+    imageUrl: fallback.imageUrl || '',
+    imageDescription: fallback.imageDescription || '',
+    authorId: fallback.authorId || 'system',
+    createdAt: serverTimestamp(),
+    reviewedAt: serverTimestamp(),
+  };
+
+  if (fallback.subcategoryId && fallback.subcategoryId.trim()) {
+    payload.subcategoryId = sanitizeId(fallback.subcategoryId);
+  }
+  if (fallback.audioUrl) {
+    payload.audioUrl = fallback.audioUrl;
+  }
+  if (fallback.mediaType) {
+    payload.mediaType = fallback.mediaType;
+  }
+
+  return payload;
+}
+
 export async function updateQuestionStatusInFirestore(
   questionId: string,
   status: ApprovalStatus
@@ -2959,29 +3352,20 @@ export async function updateQuestionStatusInFirestore(
         reviewedAt: serverTimestamp(),
       });
     } else {
-      // Document from expanded question bank being approved/reviewed for the first time
+      // Document from expanded/seed question bank being approved/reviewed for the first time
       const expandedQuestions = await loadExpandedQuestionsBank();
-      const fallback = expandedQuestions.find((q) => q.id === questionId);
+      const seedMatch = INITIAL_SEED_QUESTIONS.find(
+        (q) => q.id === questionId || sanitizeId(q.id) === cleanDocId
+      );
+      const fallback: BuiltinQuestionLike | undefined =
+        expandedQuestions.find((q) => q.id === questionId || sanitizeId(q.id) === cleanDocId) ||
+        (seedMatch ? { ...seedMatch, status: 'approved', authorId: 'system' } : undefined);
       if (fallback) {
-        await setDoc(docRef, {
-          id: cleanDocId,
-          subcategoryId: fallback.subcategoryId ? sanitizeId(fallback.subcategoryId) : undefined,
-          category: fallback.category.trim().slice(0, 80),
-          questionText: fallback.questionText.trim().slice(0, 600),
-          questionType: 'direct',
-          difficulty: fallback.difficulty,
-          points: fallback.points,
-          options: [],
-          correctAnswer: fallback.correctAnswer.trim().slice(0, 300),
-          explanation: (fallback.explanation || '').trim().slice(0, 800),
-          source: (fallback.source || 'بنك أسئلة نِزال المعتمد').trim().slice(0, 300),
-          status,
-          imageUrl: fallback.imageUrl || '',
-          imageDescription: fallback.imageDescription || '',
-          authorId: 'system',
-          createdAt: serverTimestamp(),
-          reviewedAt: serverTimestamp(),
-        });
+        await setDoc(
+          docRef,
+          buildBuiltinQuestionFirestorePayload(fallback, cleanDocId, status),
+          { merge: true }
+        );
       }
     }
     serviceCache.invalidate('approved_questions');
@@ -3048,29 +3432,106 @@ export async function deleteQuestionFromFirestore(
 export async function bulkUpdateStatusInFirestore(
   questionIds: string[],
   status: ApprovalStatus
-): Promise<void> {
+): Promise<{
+  processedCount: number;
+  writtenCount: number;
+  skippedAlreadyTargetCount: number;
+}> {
   const uniqueIds = Array.from(
     new Set(questionIds.map((id) => sanitizeId(id)).filter(Boolean))
   ).filter((id) => id !== DELETED_BUILTIN_MANIFEST_DOC_ID);
-  if (uniqueIds.length === 0) return;
+  if (uniqueIds.length === 0) {
+    return { processedCount: 0, writtenCount: 0, skippedAlreadyTargetCount: 0 };
+  }
+
+  if (isFirestoreQuotaPaused()) {
+    throw new Error(
+      'تم إيقاف عمليات الكتابة مؤقتاً بسبب تجاوز حصة Firestore اليومية. حاول مرة أخرى بعد قليل.'
+    );
+  }
 
   try {
-    for (let i = 0; i < uniqueIds.length; i += FIRESTORE_BATCH_LIMIT) {
-      const chunk = uniqueIds.slice(i, i + FIRESTORE_BATCH_LIMIT);
+    const [existingDocs, expandedQuestions] = await Promise.all([
+      fetchAllQuestionsForAdmin(false),
+      loadExpandedQuestionsBank(),
+    ]);
+
+    const existingStatusById = new Map<string, ApprovalStatus>();
+    for (const q of existingDocs) {
+      existingStatusById.set(q.id, q.status);
+      existingStatusById.set(sanitizeId(q.id), q.status);
+    }
+
+    const builtinById = new Map<string, BuiltinQuestionLike>();
+    for (const q of INITIAL_SEED_QUESTIONS) {
+      const normalizedSeed: BuiltinQuestionLike = {
+        ...q,
+        status: 'approved',
+        authorId: 'system',
+      };
+      builtinById.set(q.id, normalizedSeed);
+      builtinById.set(sanitizeId(q.id), normalizedSeed);
+    }
+    for (const q of expandedQuestions) {
+      builtinById.set(q.id, q);
+      builtinById.set(sanitizeId(q.id), q);
+    }
+
+    type BulkWriteOp =
+      | { kind: 'update'; id: string }
+      | { kind: 'set'; id: string; fallback: BuiltinQuestionLike };
+
+    const ops: BulkWriteOp[] = [];
+    for (const id of uniqueIds) {
+      const existingStatus = existingStatusById.get(id);
+      if (existingStatus !== undefined) {
+        if (existingStatus !== status) {
+          ops.push({ kind: 'update', id });
+        }
+        continue;
+      }
+
+      const fallback = builtinById.get(id);
+      if (fallback && fallback.status !== status) {
+        ops.push({ kind: 'set', id, fallback });
+      }
+    }
+
+    for (let i = 0; i < ops.length; i += FIRESTORE_BATCH_LIMIT) {
+      const chunk = ops.slice(i, i + FIRESTORE_BATCH_LIMIT);
       const batch = writeBatch(db);
-      chunk.forEach((id) => {
-        batch.update(doc(db, QUESTIONS_COLLECTION, id), {
-          status,
-          reviewedAt: serverTimestamp(),
-        });
+      chunk.forEach((op) => {
+        const docRef = doc(db, QUESTIONS_COLLECTION, op.id);
+        if (op.kind === 'update') {
+          batch.update(docRef, {
+            status,
+            reviewedAt: serverTimestamp(),
+          });
+        } else {
+          batch.set(
+            docRef,
+            buildBuiltinQuestionFirestorePayload(op.fallback, op.id, status),
+            { merge: true }
+          );
+        }
       });
       await batch.commit();
     }
+
     serviceCache.invalidate('approved_questions');
     serviceCache.invalidate('admin_questions');
     markQuestionsCacheInvalidatedByAdmin();
     void invalidateSharedPublicCatalogBestEffort();
+
+    return {
+      processedCount: uniqueIds.length,
+      writtenCount: ops.length,
+      skippedAlreadyTargetCount: uniqueIds.length - ops.length,
+    };
   } catch (error) {
+    if (isFirestoreQuotaExceededError(error)) {
+      triggerFirestoreQuotaCooldown('questions_bulk_status', error);
+    }
     handleFirestoreError(error, OperationType.WRITE, QUESTIONS_COLLECTION);
   }
 }
@@ -3090,10 +3551,29 @@ export async function bulkDeleteFromFirestore(
     return { deletedCount: 0, batchCount: 0, suppressedBuiltinCount: 0 };
   }
 
+  if (isFirestoreQuotaPaused()) {
+    throw new Error(
+      'تم إيقاف عمليات الحذف مؤقتاً بسبب تجاوز حصة Firestore اليومية. حاول مرة أخرى بعد قليل.'
+    );
+  }
+
   let batchCount = 0;
   try {
-    for (let i = 0; i < uniqueIds.length; i += FIRESTORE_BATCH_LIMIT) {
-      const chunk = uniqueIds.slice(i, i + FIRESTORE_BATCH_LIMIT);
+    let firestoreDeleteIds = uniqueIds;
+    try {
+      const existingDocs = await fetchAllQuestionsForAdmin(false);
+      const existingIdSet = new Set<string>();
+      existingDocs.forEach((q) => {
+        existingIdSet.add(q.id);
+        existingIdSet.add(sanitizeId(q.id));
+      });
+      firestoreDeleteIds = uniqueIds.filter((id) => existingIdSet.has(id));
+    } catch {
+      firestoreDeleteIds = uniqueIds;
+    }
+
+    for (let i = 0; i < firestoreDeleteIds.length; i += FIRESTORE_BATCH_LIMIT) {
+      const chunk = firestoreDeleteIds.slice(i, i + FIRESTORE_BATCH_LIMIT);
       const batch = writeBatch(db);
       chunk.forEach((id) => {
         batch.delete(doc(db, QUESTIONS_COLLECTION, id));
@@ -3278,16 +3758,31 @@ export async function seedInitialQuestionsToFirestore(
         ? sanitizeId(item.subcategoryId)
         : undefined;
 
+      const isTop10Seed =
+        item.questionType === 'top10' &&
+        Array.isArray(item.top10Entries) &&
+        item.top10Entries.length === 10;
+
       chunkBatch.set(docRef, {
         id: cleanId,
         ...(cleanSubcategoryId ? { subcategoryId: cleanSubcategoryId } : {}),
         category: item.category.trim().slice(0, 80),
         questionText: item.questionText.trim().slice(0, 600),
-        questionType: 'direct',
+        questionType: isTop10Seed ? 'top10' : 'direct',
         difficulty: item.difficulty,
         points: item.points,
         options: [],
         correctAnswer: item.correctAnswer.trim().slice(0, 300),
+        ...(isTop10Seed && item.top10Entries
+          ? {
+              top10Entries: item.top10Entries,
+              ...(item.top10Criteria ? { top10Criteria: item.top10Criteria.slice(0, 300) } : {}),
+              ...(item.top10RelevantDate ? { top10RelevantDate: item.top10RelevantDate.slice(0, 80) } : {}),
+              ...(Array.isArray(item.top10Tiebreakers) && item.top10Tiebreakers.length > 0
+                ? { top10Tiebreakers: item.top10Tiebreakers.slice(0, 8) }
+                : {}),
+            }
+          : {}),
         explanation: (item.explanation || '').trim().slice(0, 800),
         source: (item.source || 'بنك أسئلة نِزال المعتمد').trim().slice(0, 300),
         status: item.status || 'pending',
@@ -3375,12 +3870,13 @@ export async function convertExistingQuestionsToDirectInFirestore(): Promise<{
       const qText = String(data.questionText || '').trim();
       const cAns = String(data.correctAnswer || '').trim();
       const currentType = String(data.questionType || '');
+      if (currentType === 'top10') return;
       const currentOptions = Array.isArray(data.options) ? data.options : [];
       const currentStatus = (data.status || 'approved') as ApprovalStatus;
       const needsReview = requiresMcqOptionsToMakeSense(qText, cAns);
 
       const needsTypeOrOptionsUpdate =
-        currentType !== 'direct' || currentOptions.length > 0;
+        currentType === 'mcq' || currentType !== 'direct' || currentOptions.length > 0;
       const needsPendingStatusUpdate =
         currentStatus === 'approved' && needsReview;
 

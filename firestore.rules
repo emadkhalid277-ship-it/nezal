@@ -268,7 +268,7 @@ service cloud.firestore {
 
     function isValidOptionsList(opts, qType) {
       return opts is list &&
-        qType == 'direct' &&
+        (qType == 'direct' || qType == 'top10') &&
         opts.size() == 0;
     }
 
@@ -301,6 +301,11 @@ service cloud.firestore {
           'points',
           'options',
           'correctAnswer',
+          'acceptedAnswers',
+          'top10Entries',
+          'top10Criteria',
+          'top10RelevantDate',
+          'top10Tiebreakers',
           'explanation',
           'source',
           'status',
@@ -321,12 +326,18 @@ service cloud.firestore {
         (!('mainCategory' in data) || isValidMainCategoryName(data.mainCategory)) &&
         isValidSubcategoryName(data.category) &&
         data.questionText is string && data.questionText.size() >= 3 && data.questionText.size() <= 600 &&
-        data.questionType is string && data.questionType.size() == 6 &&
-        data.questionType == 'direct' &&
+        data.questionType is string && data.questionType.size() >= 5 && data.questionType.size() <= 10 &&
+        data.questionType in ['direct', 'top10'] &&
         isValidDifficulty(data.difficulty) &&
         data.points is int && data.points in [100, 200, 300, 400, 500] &&
         isValidOptionsList(data.options, data.questionType) &&
         data.correctAnswer is string && data.correctAnswer.size() >= 1 && data.correctAnswer.size() <= 300 &&
+        (!('acceptedAnswers' in data) || (data.acceptedAnswers is list && data.acceptedAnswers.size() <= 20)) &&
+        (!('top10Criteria' in data) || (data.top10Criteria is string && data.top10Criteria.size() <= 300)) &&
+        (!('top10RelevantDate' in data) || (data.top10RelevantDate is string && data.top10RelevantDate.size() <= 80)) &&
+        (!('top10Entries' in data) || (data.top10Entries is list && data.top10Entries.size() == 10)) &&
+        (!('top10Tiebreakers' in data) || (data.top10Tiebreakers is list && data.top10Tiebreakers.size() <= 10)) &&
+        (data.questionType != 'top10' || ('top10Entries' in data && data.top10Entries is list && data.top10Entries.size() == 10)) &&
         data.explanation is string && data.explanation.size() <= 800 &&
         data.source is string && data.source.size() <= 300 &&
         data.status is string && data.status.size() >= 6 && data.status.size() <= 12 &&
@@ -434,6 +445,7 @@ service cloud.firestore {
           'id',
           'code',
           'mode',
+          'visibility',
           'hostId',
           'hostUid',
           'hostName',
@@ -458,6 +470,7 @@ service cloud.firestore {
           'activeQuestion',
           'lastResolvedTurn',
           'eventLog',
+          'reactions',
           'winnerTeamId',
           'winnerTeamName',
           'winnerScore',
@@ -473,6 +486,7 @@ service cloud.firestore {
         data.code is string && data.code == data.id &&
         roomDocId == 'room_' + data.code &&
         data.mode == 'host_vs_guest' &&
+        (!('visibility' in data) || data.visibility == null || (data.visibility is string && data.visibility in ['private', 'public'])) &&
         isValidId(data.hostId) &&
         data.hostUid == data.hostId &&
         data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 80 &&
@@ -509,6 +523,7 @@ service cloud.firestore {
         (!('activeQuestion' in data) || data.activeQuestion == null || data.activeQuestion is map) &&
         (!('lastResolvedTurn' in data) || data.lastResolvedTurn == null || data.lastResolvedTurn is map) &&
         (!('eventLog' in data) || data.eventLog == null || (data.eventLog is list && data.eventLog.size() <= 85)) &&
+        (!('reactions' in data) || data.reactions == null || (data.reactions is list && data.reactions.size() <= 12)) &&
         (!('winnerTeamId' in data) || data.winnerTeamId == null || (data.winnerTeamId is string && data.winnerTeamId.size() <= 64)) &&
         (!('winnerTeamName' in data) || data.winnerTeamName == null || (data.winnerTeamName is string && data.winnerTeamName.size() <= 80)) &&
         (!('winnerScore' in data) || data.winnerScore == null || (isNumberVal(data.winnerScore) && data.winnerScore >= 0 && data.winnerScore <= 50000)) &&
@@ -536,6 +551,21 @@ service cloud.firestore {
         (roomData.activeTurnRole == 'host' && request.auth.uid == roomData.hostUid) ||
         (roomData.activeTurnRole == 'guest' && roomData.guestUid != null && request.auth.uid == roomData.guestUid)
       );
+    }
+
+    function hasValidLatestReaction(roomData, uid) {
+      return roomData.reactions is list &&
+        roomData.reactions.size() >= 1 &&
+        roomData.reactions.size() <= 12 &&
+        roomData.reactions[roomData.reactions.size() - 1] is map &&
+        roomData.reactions[roomData.reactions.size() - 1].senderUid == uid &&
+        roomData.reactions[roomData.reactions.size() - 1].text is string &&
+        roomData.reactions[roomData.reactions.size() - 1].text.size() >= 1 &&
+        roomData.reactions[roomData.reactions.size() - 1].text.size() <= 60 &&
+        roomData.reactions[roomData.reactions.size() - 1].reactionId is string &&
+        roomData.reactions[roomData.reactions.size() - 1].reactionId.size() >= 1 &&
+        roomData.reactions[roomData.reactions.size() - 1].reactionId.size() <= 40 &&
+        roomData.reactions[roomData.reactions.size() - 1].senderRole in ['host', 'guest', 'spectator'];
     }
 
     function canCreateOnlineDuelRoom(roomDocId) {
@@ -699,9 +729,23 @@ service cloud.firestore {
                       'activeQuestion', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
                     ])
                   ) ||
-                  // 6b. Submit Answer or Wala Kalima Commit (Active Turn Owner ONLY, atomic score + turn flip)
+                  // 6b. Submit Answer, Top 10 Resolution, or Wala Kalima Commit (atomic score + turn flip)
                   (
-                    isActiveTurnOwner(existing()) &&
+                    (
+                      isActiveTurnOwner(existing()) ||
+                      (
+                        existing().activeQuestion != null &&
+                        existing().activeQuestion.get('isTop10', false) == true &&
+                        existing().activeQuestion.top10State != null &&
+                        existing().activeQuestion.top10State.phase in ['playing', 'tiebreaker'] &&
+                        isRoomParticipant(existing()) &&
+                        incoming().activeQuestion != null &&
+                        incoming().activeQuestion.get('isTop10', false) == true &&
+                        incoming().activeQuestion.top10State != null &&
+                        incoming().activeQuestion.top10State.phase == 'completed' &&
+                        incoming().activeQuestion.submissionStatus == 'resolved'
+                      )
+                    ) &&
                     incoming().activeTurnRole != existing().activeTurnRole &&
                     incoming().turnNumber == existing().turnNumber + 1 &&
                     incoming().usedTileKeys.size() == existing().usedTileKeys.size() + 1 &&
@@ -714,6 +758,23 @@ service cloud.firestore {
                       'activeTurnRole', 'activeTeamIndex', 'turnNumber', 'lastResolvedTurn',
                       'eventLog', 'status', 'winnerTeamId', 'winnerTeamName', 'winnerScore',
                       'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
+                    ])
+                  ) ||
+                  // 6f. Top 10 Mid-Round Alternating Turn (either participant during open Top 10 / tiebreaker, zero main-score or tile mutation)
+                  (
+                    existing().activeQuestion != null &&
+                    existing().activeQuestion.get('isTop10', false) == true &&
+                    existing().activeQuestion.top10State != null &&
+                    existing().activeQuestion.top10State.phase in ['playing', 'tiebreaker'] &&
+                    isRoomParticipant(existing()) &&
+                    incoming().activeQuestion != null &&
+                    incoming().activeQuestion.get('isTop10', false) == true &&
+                    incoming().activeQuestion.top10State != null &&
+                    incoming().activeQuestion.top10State.phase in ['playing', 'tiebreaker'] &&
+                    incoming().activeQuestion.tileKey == existing().activeQuestion.tileKey &&
+                    incoming().activeQuestion.questionId == existing().activeQuestion.questionId &&
+                    incoming().diff(existing()).affectedKeys().hasOnly([
+                      'activeQuestion', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
                     ])
                   ) ||
                   // 6c. Timeout / Skip Question (Either participant if timer expired or active player skipping, 0 score change)
@@ -766,7 +827,7 @@ service cloud.firestore {
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'status', 'teams', 'usedTileKeys', 'roundUsedQuestionIds',
                   'selectedSubcategoryIds', 'categoryConfirmations', 'activeQuestion',
-                  'lastResolvedTurn', 'activeTurnRole', 'activeTeamIndex', 'turnNumber',
+                  'lastResolvedTurn', 'reactions', 'activeTurnRole', 'activeTeamIndex', 'turnNumber',
                   'winnerTeamId', 'winnerTeamName', 'winnerScore', 'eventLog',
                   'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
                 ])
@@ -784,6 +845,18 @@ service cloud.firestore {
                   'activeTurnRole', 'activeTeamIndex', 'hostLastSeen', 'players',
                   'lastActionMessage', 'lastActionAt', 'updatedAt'
                 ])
+              ) ||
+              // 9. Predefined Match Reactions (Participant or joined Spectator, non-finished room)
+              (
+                !(existing().status in ['finished', 'completed']) &&
+                (
+                  isRoomParticipant(existing()) ||
+                  ('spectators' in existing() && existing().spectators is map && request.auth.uid in existing().spectators)
+                ) &&
+                incoming().hostUid == existing().hostUid &&
+                incoming().guestUid == existing().guestUid &&
+                incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'updatedAt']) &&
+                hasValidLatestReaction(incoming(), request.auth.uid)
               )
             )
           )
@@ -811,7 +884,8 @@ service cloud.firestore {
           ('socialReqToUid' in resource.data && (resource.data.socialReqToUid == request.auth.uid || resource.data.socialReqFromUid == request.auth.uid)) ||
           ('socialInvToUid' in resource.data && (resource.data.socialInvToUid == request.auth.uid || resource.data.socialInvFromUid == request.auth.uid)) ||
           ('socialFriendUsers' in resource.data && resource.data.socialFriendUsers is list && request.auth.uid in resource.data.socialFriendUsers) ||
-          ('socialNotifUserId' in resource.data && resource.data.socialNotifUserId == request.auth.uid)
+          ('socialNotifUserId' in resource.data && resource.data.socialNotifUserId == request.auth.uid) ||
+          ('socialBlockOwnerUid' in resource.data && resource.data.socialBlockOwnerUid == request.auth.uid)
         )
       );
 
@@ -1021,6 +1095,98 @@ service cloud.firestore {
       allow update: if isValidId(roomId) && canUpdateOnlineDuelRoom(roomId);
 
       allow delete: if isValidId(roomId) && isAdmin();
+    }
+
+    function isValidPublicRoomListing(data, roomCode) {
+      return data.keys().hasAll([
+          'code',
+          'visibility',
+          'hostName',
+          'guestName',
+          'status',
+          'hasOpenPlayerSlot',
+          'playersCount',
+          'maxPlayers',
+          'spectatorsCount',
+          'timerDuration',
+          'categoriesPickedCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'code',
+          'visibility',
+          'hostName',
+          'guestName',
+          'status',
+          'hasOpenPlayerSlot',
+          'playersCount',
+          'maxPlayers',
+          'spectatorsCount',
+          'timerDuration',
+          'categoriesPickedCount',
+          'createdAt',
+          'updatedAt',
+          'expireAt'
+        ]) &&
+        data.code is string && data.code.size() >= 4 && data.code.size() <= 16 &&
+        data.code == roomCode &&
+        data.visibility is string && data.visibility == 'public' &&
+        data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 80 &&
+        (data.guestName == null || (data.guestName is string && data.guestName.size() >= 1 && data.guestName.size() <= 80)) &&
+        data.status is string && data.status.size() >= 2 && data.status.size() <= 32 &&
+        data.status in ['waiting_for_opponent', 'selecting_categories', 'ready', 'playing', 'lobby', 'waiting', 'in_game'] &&
+        data.hasOpenPlayerSlot is bool &&
+        data.playersCount is int && data.playersCount >= 1 && data.playersCount <= 2 &&
+        data.maxPlayers is int && data.maxPlayers == 2 &&
+        data.spectatorsCount is int && data.spectatorsCount >= 0 && data.spectatorsCount <= 50 &&
+        data.timerDuration is int && data.timerDuration >= 15 && data.timerDuration <= 180 &&
+        data.categoriesPickedCount is int && data.categoriesPickedCount >= 0 && data.categoriesPickedCount <= 6 &&
+        isNumberVal(data.createdAt) &&
+        isNumberVal(data.updatedAt) &&
+        data.updatedAt >= data.createdAt &&
+        (!('expireAt' in data) || data.expireAt == null || data.expireAt is timestamp || (data.expireAt is string && data.expireAt.size() <= 64) || isNumberVal(data.expireAt));
+    }
+
+    function matchesBackingRoomData(listing, backing) {
+      return backing.get('visibility', 'private') == 'public' &&
+        !(backing.status in ['finished', 'completed']) &&
+        listing.status == backing.status &&
+        listing.hostName == backing.hostName &&
+        listing.timerDuration == backing.timerDuration &&
+        listing.createdAt == backing.createdAt &&
+        listing.updatedAt == backing.updatedAt &&
+        (
+          (backing.get('guestUid', null) == null &&
+            listing.guestName == null &&
+            listing.playersCount == 1 &&
+            listing.hasOpenPlayerSlot == !(backing.status in ['playing', 'in_game', 'finished', 'completed'])) ||
+          (backing.get('guestUid', null) != null &&
+            listing.playersCount == 2 &&
+            listing.hasOpenPlayerSlot == false &&
+            (backing.get('guestName', null) == null || listing.guestName == backing.guestName))
+        );
+    }
+
+    // Public non-PII room summaries for public matchmaking browser
+    match /publicRooms/{roomCode} {
+      allow get: if isSignedIn() && isValidId(roomCode);
+      allow list: if isSignedIn();
+      allow create, update: if isSignedIn() &&
+        isValidId(roomCode) &&
+        isValidPublicRoomListing(incoming(), roomCode) &&
+        exists(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)) &&
+        matchesBackingRoomData(incoming(), get(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)).data);
+      allow delete: if isAdmin() || (
+        isSignedIn() &&
+        isValidId(roomCode) &&
+        (
+          !exists(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)) ||
+          get(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)).data.status in ['finished', 'completed'] ||
+          get(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)).data.get('visibility', 'private') != 'public' ||
+          get(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)).data.hostUid == request.auth.uid
+        )
+      );
     }
 
     // User Game Matches collection (Personal match progress and match history)

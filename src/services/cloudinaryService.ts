@@ -174,7 +174,7 @@ export async function uploadQuestionImageToCloudinarySigned(
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
-          Authorization: `Bearer ${tokenToUse}`,
+          'X-Firebase-Auth': `Bearer ${tokenToUse}`,
         },
         body: JSON.stringify({
           scope: options.scope,

@@ -308,14 +308,17 @@ export async function deleteMatchRecord(
 
   try {
     const docRef = doc(db, MATCHES_COLLECTION, matchId);
-    await deleteDoc(docRef);
-  } catch (error) {
-    // Might be in gameSessions
-    try {
-      const legacyRef = doc(db, 'gameSessions', matchId);
-      await deleteDoc(legacyRef);
-    } catch (e) {
-      console.warn('Error deleting match record:', e);
+    const matchSnap = await getDoc(docRef);
+    if (matchSnap.exists()) {
+      await deleteDoc(docRef);
+      return;
     }
+    const legacyRef = doc(db, 'gameSessions', matchId);
+    const legacySnap = await getDoc(legacyRef);
+    if (legacySnap.exists()) {
+      await deleteDoc(legacyRef);
+    }
+  } catch (error) {
+    console.warn('Error deleting match record:', error);
   }
 }

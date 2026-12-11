@@ -135,6 +135,7 @@ const VALID_ROOM_KEYS = [
   'id',
   'code',
   'mode',
+  'visibility',
   'hostId',
   'hostUid',
   'hostName',
@@ -159,6 +160,7 @@ const VALID_ROOM_KEYS = [
   'activeQuestion',
   'lastResolvedTurn',
   'eventLog',
+  'reactions',
   'winnerTeamId',
   'winnerTeamName',
   'winnerScore',
@@ -247,6 +249,9 @@ export function validateGameRoomsRuleMirror(params: {
     incoming.code !== incoming.id ||
     docId !== `room_${incoming.code}` ||
     incoming.mode !== 'host_vs_guest' ||
+    (incoming.visibility !== undefined &&
+      incoming.visibility !== null &&
+      !['private', 'public'].includes(String(incoming.visibility))) ||
     incoming.hostUid !== incoming.hostId ||
     typeof incoming.hostName !== 'string' ||
     incoming.hostName.length < 1 ||
@@ -280,6 +285,7 @@ export function validateGameRoomsRuleMirror(params: {
     !Array.isArray(incoming.roundUsedQuestionIds) ||
     incoming.roundUsedQuestionIds.length > 60 ||
     (incoming.eventLog != null && (!Array.isArray(incoming.eventLog) || incoming.eventLog.length > 85)) ||
+    (incoming.reactions != null && (!Array.isArray(incoming.reactions) || incoming.reactions.length > 12)) ||
     (incoming.winnerScore != null &&
       (typeof incoming.winnerScore !== 'number' || incoming.winnerScore < 0 || incoming.winnerScore > 50000)) ||
     (incoming.lastActionMessage != null &&
@@ -562,7 +568,7 @@ export function validateGameRoomsRuleMirror(params: {
     onlyAffected([
       'status', 'teams', 'usedTileKeys', 'roundUsedQuestionIds',
       'selectedSubcategoryIds', 'categoryConfirmations', 'activeQuestion',
-      'lastResolvedTurn', 'activeTurnRole', 'activeTeamIndex', 'turnNumber',
+      'lastResolvedTurn', 'reactions', 'activeTurnRole', 'activeTeamIndex', 'turnNumber',
       'winnerTeamId', 'winnerTeamName', 'winnerScore', 'eventLog',
       'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt',
     ])
@@ -585,6 +591,39 @@ export function validateGameRoomsRuleMirror(params: {
     ])
   ) {
     return { allowed: true, reason: 'ok_branch8_claim_host' };
+  }
+
+  // Branch 9: Predefined Match Reactions (Participant or joined Spectator, non-finished room)
+  const isMemberOrSpectator =
+    isParticipant ||
+    (existing.spectators != null &&
+      typeof existing.spectators === 'object' &&
+      Object.prototype.hasOwnProperty.call(existing.spectators, uid));
+  const latestReaction =
+    Array.isArray(incoming.reactions) && incoming.reactions.length > 0
+      ? incoming.reactions[incoming.reactions.length - 1]
+      : null;
+  if (
+    !['finished', 'completed'].includes(existing.status) &&
+    isMemberOrSpectator &&
+    incoming.hostUid === existing.hostUid &&
+    incoming.guestUid === existing.guestUid &&
+    onlyAffected(['reactions', 'updatedAt']) &&
+    Array.isArray(incoming.reactions) &&
+    incoming.reactions.length >= 1 &&
+    incoming.reactions.length <= 12 &&
+    latestReaction != null &&
+    typeof latestReaction === 'object' &&
+    latestReaction.senderUid === uid &&
+    typeof latestReaction.text === 'string' &&
+    latestReaction.text.length >= 1 &&
+    latestReaction.text.length <= 60 &&
+    typeof latestReaction.reactionId === 'string' &&
+    latestReaction.reactionId.length >= 1 &&
+    latestReaction.reactionId.length <= 40 &&
+    ['host', 'guest', 'spectator'].includes(String(latestReaction.senderRole))
+  ) {
+    return { allowed: true, reason: 'ok_branch9_reaction' };
   }
 
   return { allowed: false, reason: `no_matching_update_branch(${affectedKeys.join(',')})` };

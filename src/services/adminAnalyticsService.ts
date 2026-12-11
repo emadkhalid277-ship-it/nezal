@@ -5,6 +5,8 @@ import {
 import { db } from '../lib/firebase';
 import { DEFAULT_SUBCATEGORIES } from '../data/categoriesAndSeed';
 import { SubcategoryItem } from '../types/game';
+import { PresenceStatus } from '../types/social';
+import { resolveEffectivePresence } from './presenceService';
 import {
   isFirestoreQuotaExceededError,
   isFirestoreQuotaPaused,
@@ -17,10 +19,35 @@ export type MatchModeFilter = 'all' | 'local' | 'online';
 export type TimelineGranularity = 'daily' | 'weekly' | 'monthly';
 
 export interface AdminUserProfile {
+  uid?: string;
   email?: string;
   displayName?: string;
+  photoURL?: string;
+  role?: 'admin' | 'user';
   createdAt?: any;
   lastLoginAt?: any;
+}
+
+export interface AdminPlayerPresenceInfo {
+  uid: string;
+  presenceStatus: PresenceStatus;
+  isExplicitlyOnline: boolean;
+  lastHeartbeat: number;
+  currentRoomCode: string | null;
+  acceptsInvites: boolean;
+}
+
+export interface AdminPlayerContributionStat {
+  total: number;
+  approved: number;
+  pending: number;
+  rejected: number;
+}
+
+export interface AdminPlayerExtras {
+  presenceByUid: Map<string, AdminPlayerPresenceInfo>;
+  contributionsByUid: Map<string, AdminPlayerContributionStat>;
+  customListsCountByUid: Map<string, number>;
 }
 
 export interface CanonicalParticipant {
@@ -32,6 +59,14 @@ export interface CanonicalParticipant {
   teamId: string | null;
   teamName: string | null;
   isHost: boolean;
+  role: 'host' | 'guest' | 'local';
+  teamScore: number;
+  opponentScore: number;
+  questionsAnswered: number;
+  correctAnswers: number;
+  wrongAnswers: number;
+  timeoutsCount: number;
+  earnedPointsFromEvents: number;
   pickedCategories: string[];
 }
 
@@ -56,6 +91,11 @@ export interface CanonicalMatch {
   status: 'completed' | 'incomplete';
   rawStatus: string;
   roomCode?: string;
+  visibility?: 'public' | 'private';
+  timerDuration?: number;
+  totalQuestionsPlayed: number;
+  spectatorUids: string[];
+  reactionsCount: number;
   createdAt: number;
   updatedAt: number;
   teams: CanonicalTeam[];
@@ -70,18 +110,44 @@ export interface CanonicalMatch {
   isUnclassified: boolean;
 }
 
+export interface AdminPlayerMatchRecord {
+  matchKey: string;
+  date: number;
+  mode: 'local' | 'online';
+  status: 'completed' | 'incomplete';
+  roomCode?: string;
+  visibility?: 'public' | 'private';
+  teamName: string;
+  playerScore: number;
+  opponentScore: number;
+  opponentLabel: string;
+  outcome: 'win' | 'loss' | 'draw' | 'incomplete';
+  categories: string[];
+  questionsPlayed: number;
+  correctAnswers: number;
+  wrongAnswers: number;
+  timeoutsCount: number;
+}
+
 export interface AdminPlayerSummary {
   userId: string;
   isRegisteredAccount: boolean;
   userName: string;
   userEmail: string;
+  photoURL: string | null;
+  role: 'admin' | 'user' | 'guest';
   registeredAt: number | null;
+  lastLoginAt: number | null;
+  lastSeenAt: number;
+  presenceStatus: PresenceStatus;
+  currentRoomCode: string | null;
   firstActivityAt: number;
   totalMatches: number;
   localMatches: number;
   onlineMatches: number;
   completedMatches: number;
   incompleteMatches: number;
+  completionRate: number;
   winsCount: number;
   lossesCount: number;
   drawsCount: number;
@@ -89,7 +155,24 @@ export interface AdminPlayerSummary {
   lastPlayedAt: number;
   mostPlayedCategory: string;
   mostPlayedCategoryCount: number;
+  topCategories: { categoryName: string; count: number }[];
+  matchesLast7d: number;
   matchesLast30d: number;
+  totalPointsScored: number;
+  avgPointsPerMatch: number;
+  highestMatchScore: number;
+  currentWinStreak: number;
+  bestWinStreak: number;
+  onlineQuestionsAnswered: number;
+  onlineCorrectAnswers: number;
+  onlineWrongAnswers: number;
+  onlineTimeouts: number;
+  onlineAccuracyRate: number | null;
+  spectatedMatchesCount: number;
+  contributionsCount: number;
+  approvedContributionsCount: number;
+  customListsCount: number;
+  matchHistory: AdminPlayerMatchRecord[];
 }
 
 export interface AdminCategoryStat {
@@ -113,9 +196,22 @@ export interface TimelineBucket {
   completedCount: number;
 }
 
+export interface PlayerEngagementBucket {
+  bucketLabel: string;
+  count: number;
+  fill: string;
+}
+
+export interface PlayerModeSplitBucket {
+  name: string;
+  value: number;
+  fill: string;
+}
+
 export interface AdminAnalyticsData {
   players: AdminPlayerSummary[];
   registeredPlayersOnly: AdminPlayerSummary[];
+  registeredAccountsAll: AdminPlayerSummary[];
   categoryStats: AdminCategoryStat[];
   topCategoriesAll: AdminCategoryStat[];
   topCategoriesLocal: AdminCategoryStat[];
@@ -132,13 +228,27 @@ export interface AdminAnalyticsData {
     localPlayersCount: number;
     onlinePlayersCount: number;
     registeredAccountsCount: number;
+    totalRegisteredAccounts: number;
+    zeroMatchRegisteredCount: number;
+    activePlayersLast7d: number;
+    activePlayersLast30d: number;
+    returningPlayersCount: number;
+    returningPlayersRate: number;
+    currentlyOnlineCount: number;
+    overallAvgPointsPerMatch: number;
+    overallOnlineAccuracyRate: number | null;
+    overallOnlineQuestionsAnswered: number;
+    totalSpectatorsJoins: number;
     unclassifiedMatchesCount: number;
     avgMatchesPerPlayer: number;
   };
   leaderboards: {
     mostPlayed: AdminPlayerSummary[];
+    mostPoints: AdminPlayerSummary[];
     mostWins: AdminPlayerSummary[];
     highestWinRate: AdminPlayerSummary[];
+    bestWinStreak: AdminPlayerSummary[];
+    highestAccuracy: AdminPlayerSummary[];
     mostLocal: AdminPlayerSummary[];
     mostOnline: AdminPlayerSummary[];
     mostActiveLast30d: AdminPlayerSummary[];
@@ -151,6 +261,8 @@ export interface AdminAnalyticsData {
     newPlayers: number;
     cumulativePlayers: number;
   }[];
+  playerEngagementDistribution: PlayerEngagementBucket[];
+  playerModeSplit: PlayerModeSplitBucket[];
   localVsOnlineChartData: {
     metric: string;
     local: number;
@@ -162,13 +274,32 @@ export interface AdminAnalyticsData {
     fill: string;
   }[];
   topActivePlayersChartData: {
+    userId: string;
     name: string;
     localMatches: number;
     onlineMatches: number;
     totalMatches: number;
     winsCount: number;
+    totalPointsScored: number;
   }[];
   rawMatchesCount: number;
+}
+
+const ADMIN_CACHE_TTL_MS = 45_000;
+
+let cachedRawMatches: { data: RawMatchCollections; expiresAt: number } | null = null;
+let inflightRawMatches: Promise<RawMatchCollections> | null = null;
+
+let cachedUsersMap: { data: Map<string, AdminUserProfile>; expiresAt: number } | null = null;
+let inflightUsersMap: Promise<Map<string, AdminUserProfile>> | null = null;
+
+let cachedPlayerExtras: { data: AdminPlayerExtras; expiresAt: number } | null = null;
+let inflightPlayerExtras: Promise<AdminPlayerExtras> | null = null;
+
+export function clearAdminAnalyticsCache(): void {
+  cachedRawMatches = null;
+  cachedUsersMap = null;
+  cachedPlayerExtras = null;
 }
 
 // Convert Firestore Timestamp, seconds object, ISO string, or number to Unix millis
@@ -199,7 +330,6 @@ export function isTestOrDummyMatchDoc(docId: string, data: Record<string, any>):
     (Array.isArray(data.selectedSubcategoryIds) && data.selectedSubcategoryIds.length > 0);
   const hasRoomSignals = Boolean(data.code || data.roomCode || data.hostId);
 
-  // Pure empty probe docs like { ok: true } or { test: 1 }
   if (!hasTeams && !hasPlayers && !hasSubcats && !hasRoomSignals) {
     return true;
   }
@@ -240,7 +370,6 @@ export function buildSubcategoryResolver(
     if (idToName.has(clean.toLowerCase())) return idToName.get(clean.toLowerCase())!;
     if (nameToCanonical.has(clean)) return nameToCanonical.get(clean)!;
 
-    // Preserve unknown legacy ID cleanly as unclassified rather than silently dropping
     if (/^sub[-_]/i.test(clean)) {
       return `فئة غير مصنفة (${clean.slice(-4)})`;
     }
@@ -330,101 +459,300 @@ export interface RawMatchCollections {
   gameSessions: { id: string; data: Record<string, any> }[];
   gameRooms: { id: string; data: Record<string, any> }[];
   subcategories: SubcategoryItem[];
+  fallbackPresenceProfiles?: AdminPlayerPresenceInfo[];
 }
 
-// Fetch raw documents across all Firestore collections safely
-export async function fetchRawMatchCollectionsForAdmin(): Promise<RawMatchCollections> {
-  const result: RawMatchCollections = {
-    userGameMatches: [],
-    gameSessions: [],
-    gameRooms: [],
-    subcategories: [],
-  };
+// Fetch raw documents across all Firestore collections safely with 45s cache + dedup
+export async function fetchRawMatchCollectionsForAdmin(
+  forceRefresh = false
+): Promise<RawMatchCollections> {
+  if (!forceRefresh && cachedRawMatches && cachedRawMatches.expiresAt > Date.now()) {
+    trackFirestoreOp('match_sync', 'cache_hit', 1, 'admin_raw_matches');
+    return cachedRawMatches.data;
+  }
 
   if (isFirestoreQuotaPaused()) {
     trackFirestoreOp('match_sync', 'dedup_skip', 1, 'quota_paused_admin_matches');
-    return result;
+    if (cachedRawMatches) return cachedRawMatches.data;
+    return {
+      userGameMatches: [],
+      gameSessions: [],
+      gameRooms: [],
+      subcategories: [],
+      fallbackPresenceProfiles: [],
+    };
   }
 
-  await Promise.all([
-    getDocs(collection(db, 'userGameMatches'))
-      .then((snap) => {
-        trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_userGameMatches');
-        snap.forEach((d) => result.userGameMatches.push({ id: d.id, data: d.data() }));
-      })
-      .catch((err) => {
-        if (isFirestoreQuotaExceededError(err)) {
-          triggerFirestoreQuotaCooldown('match_sync', err);
-        }
-        console.warn('Admin analytics: could not read userGameMatches:', err);
-      }),
+  if (!forceRefresh && inflightRawMatches) {
+    return inflightRawMatches;
+  }
 
-    getDocs(collection(db, 'gameSessions'))
-      .then((snap) => {
-        trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_gameSessions');
-        snap.forEach((d) => {
-          const data = d.data();
-          if (d.id.startsWith('soc_') || data?.socialDocType) return;
-          result.gameSessions.push({ id: d.id, data });
-        });
-      })
-      .catch((err) => {
-        if (isFirestoreQuotaExceededError(err)) {
-          triggerFirestoreQuotaCooldown('match_sync', err);
-        }
-        console.warn('Admin analytics: could not read gameSessions:', err);
-      }),
+  inflightRawMatches = (async () => {
+    const result: RawMatchCollections = {
+      userGameMatches: [],
+      gameSessions: [],
+      gameRooms: [],
+      subcategories: [],
+      fallbackPresenceProfiles: [],
+    };
 
-    getDocs(collection(db, 'gameRooms'))
-      .then((snap) => {
-        trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_gameRooms');
-        snap.forEach((d) => result.gameRooms.push({ id: d.id, data: d.data() }));
-      })
-      .catch((err) => {
-        if (isFirestoreQuotaExceededError(err)) {
-          triggerFirestoreQuotaCooldown('match_sync', err);
-        }
-        // legacy optional collection
-      }),
+    await Promise.all([
+      getDocs(collection(db, 'userGameMatches'))
+        .then((snap) => {
+          trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_userGameMatches');
+          snap.forEach((d) => result.userGameMatches.push({ id: d.id, data: d.data() }));
+        })
+        .catch((err) => {
+          if (isFirestoreQuotaExceededError(err)) {
+            triggerFirestoreQuotaCooldown('match_sync', err);
+          }
+          console.warn('Admin analytics: could not read userGameMatches:', err);
+        }),
 
-    getDocs(collection(db, 'subcategories'))
-      .then((snap) => {
-        trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_subcategories_raw');
-        snap.forEach((d) =>
-          result.subcategories.push({ id: d.id, ...d.data() } as SubcategoryItem)
-        );
-      })
-      .catch((err) => {
-        if (isFirestoreQuotaExceededError(err)) {
-          triggerFirestoreQuotaCooldown('match_sync', err);
-        }
-        // fallback to passed subcategories & defaults
-      }),
-  ]);
+      getDocs(collection(db, 'gameSessions'))
+        .then((snap) => {
+          trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_gameSessions');
+          snap.forEach((d) => {
+            const data = d.data();
+            if (d.id.startsWith('soc_prof_') || data?.socialDocType === 'playerProfile') {
+              if (!data?._deleted) {
+                const uid = String(data.uid || d.id.replace(/^soc_prof_/, '')).trim();
+                if (uid) {
+                  result.fallbackPresenceProfiles!.push({
+                    uid,
+                    presenceStatus: (data.presenceStatus || 'offline') as PresenceStatus,
+                    isExplicitlyOnline: Boolean(data.isExplicitlyOnline),
+                    lastHeartbeat: Number(data.lastHeartbeat) || 0,
+                    currentRoomCode: data.currentRoomCode || null,
+                    acceptsInvites: data.acceptsInvites !== false,
+                  });
+                }
+              }
+              return;
+            }
+            if (d.id.startsWith('soc_') || data?.socialDocType) return;
+            result.gameSessions.push({ id: d.id, data });
+          });
+        })
+        .catch((err) => {
+          if (isFirestoreQuotaExceededError(err)) {
+            triggerFirestoreQuotaCooldown('match_sync', err);
+          }
+          console.warn('Admin analytics: could not read gameSessions:', err);
+        }),
 
-  return result;
+      getDocs(collection(db, 'gameRooms'))
+        .then((snap) => {
+          trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_gameRooms');
+          snap.forEach((d) => result.gameRooms.push({ id: d.id, data: d.data() }));
+        })
+        .catch((err) => {
+          if (isFirestoreQuotaExceededError(err)) {
+            triggerFirestoreQuotaCooldown('match_sync', err);
+          }
+        }),
+
+      getDocs(collection(db, 'subcategories'))
+        .then((snap) => {
+          trackFirestoreOp('match_sync', 'read', Math.max(1, snap.size), 'admin_subcategories_raw');
+          snap.forEach((d) =>
+            result.subcategories.push({ id: d.id, ...d.data() } as SubcategoryItem)
+          );
+        })
+        .catch((err) => {
+          if (isFirestoreQuotaExceededError(err)) {
+            triggerFirestoreQuotaCooldown('match_sync', err);
+          }
+        }),
+    ]);
+
+    cachedRawMatches = {
+      data: result,
+      expiresAt: Date.now() + ADMIN_CACHE_TTL_MS,
+    };
+    return result;
+  })().finally(() => {
+    inflightRawMatches = null;
+  });
+
+  return inflightRawMatches;
 }
 
 // Fetch all registered user profiles (admin-protected in Firestore Rules)
-export async function fetchAllUsersMapForAdmin(): Promise<Map<string, AdminUserProfile>> {
-  const usersMap = new Map<string, AdminUserProfile>();
+export async function fetchAllUsersMapForAdmin(
+  forceRefresh = false
+): Promise<Map<string, AdminUserProfile>> {
+  if (!forceRefresh && cachedUsersMap && cachedUsersMap.expiresAt > Date.now()) {
+    trackFirestoreOp('auth_profile', 'cache_hit', 1, 'admin_users_map');
+    return cachedUsersMap.data;
+  }
+
   if (isFirestoreQuotaPaused()) {
     trackFirestoreOp('auth_profile', 'dedup_skip', 1, 'quota_paused_admin_users');
-    return usersMap;
+    return cachedUsersMap?.data || new Map<string, AdminUserProfile>();
   }
-  try {
-    const snap = await getDocs(collection(db, 'users'));
-    trackFirestoreOp('auth_profile', 'read', Math.max(1, snap.size), 'admin_users_map');
-    snap.forEach((docSnap) => {
-      usersMap.set(docSnap.id, docSnap.data() as AdminUserProfile);
-    });
-  } catch (e) {
-    if (isFirestoreQuotaExceededError(e)) {
-      triggerFirestoreQuotaCooldown('auth_profile', e);
+
+  if (!forceRefresh && inflightUsersMap) {
+    return inflightUsersMap;
+  }
+
+  inflightUsersMap = (async () => {
+    const usersMap = new Map<string, AdminUserProfile>();
+    try {
+      const snap = await getDocs(collection(db, 'users'));
+      trackFirestoreOp('auth_profile', 'read', Math.max(1, snap.size), 'admin_users_map');
+      snap.forEach((docSnap) => {
+        usersMap.set(docSnap.id, {
+          uid: docSnap.id,
+          ...(docSnap.data() as AdminUserProfile),
+        });
+      });
+      cachedUsersMap = {
+        data: usersMap,
+        expiresAt: Date.now() + ADMIN_CACHE_TTL_MS,
+      };
+    } catch (e) {
+      if (isFirestoreQuotaExceededError(e)) {
+        triggerFirestoreQuotaCooldown('auth_profile', e);
+      }
+      console.warn('Could not list users collection for admin:', e);
     }
-    console.warn('Could not list users collection for admin:', e);
+    return usersMap;
+  })().finally(() => {
+    inflightUsersMap = null;
+  });
+
+  return inflightUsersMap;
+}
+
+// Fetch optional admin enrichment (live presence, contributions, custom question lists)
+export async function fetchAdminPlayerExtrasForAdmin(
+  forceRefresh = false,
+  fallbackPresenceProfiles: AdminPlayerPresenceInfo[] = []
+): Promise<AdminPlayerExtras> {
+  if (!forceRefresh && cachedPlayerExtras && cachedPlayerExtras.expiresAt > Date.now()) {
+    trackFirestoreOp('match_sync', 'cache_hit', 1, 'admin_player_extras');
+    return cachedPlayerExtras.data;
   }
-  return usersMap;
+
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('match_sync', 'dedup_skip', 1, 'quota_paused_admin_extras');
+    if (cachedPlayerExtras) return cachedPlayerExtras.data;
+  }
+
+  if (!forceRefresh && inflightPlayerExtras) {
+    return inflightPlayerExtras;
+  }
+
+  inflightPlayerExtras = (async () => {
+    const presenceByUid = new Map<string, AdminPlayerPresenceInfo>();
+    const contributionsByUid = new Map<string, AdminPlayerContributionStat>();
+    const customListsCountByUid = new Map<string, number>();
+
+    for (const fp of fallbackPresenceProfiles) {
+      if (fp.uid) {
+        presenceByUid.set(fp.uid, fp);
+      }
+    }
+
+    if (!isFirestoreQuotaPaused()) {
+      await Promise.all([
+        getDocs(collection(db, 'playerProfiles'))
+          .then((snap) => {
+            trackFirestoreOp('presence', 'read', Math.max(1, snap.size), 'admin_playerProfiles');
+            snap.forEach((d) => {
+              const data = d.data();
+              if (data?._deleted) return;
+              const uid = String(data.uid || d.id).trim();
+              if (!uid) return;
+              const nextHeartbeat = Number(data.lastHeartbeat) || 0;
+              const prev = presenceByUid.get(uid);
+              if (!prev || nextHeartbeat >= prev.lastHeartbeat) {
+                presenceByUid.set(uid, {
+                  uid,
+                  presenceStatus: (data.presenceStatus || 'offline') as PresenceStatus,
+                  isExplicitlyOnline: Boolean(data.isExplicitlyOnline),
+                  lastHeartbeat: nextHeartbeat,
+                  currentRoomCode: data.currentRoomCode || null,
+                  acceptsInvites: data.acceptsInvites !== false,
+                });
+              }
+            });
+          })
+          .catch((err) => {
+            if (isFirestoreQuotaExceededError(err)) {
+              triggerFirestoreQuotaCooldown('presence', err);
+            }
+          }),
+
+        getDocs(collection(db, 'contributions'))
+          .then((snap) => {
+            trackFirestoreOp(
+              'questions_bootstrap',
+              'read',
+              Math.max(1, snap.size),
+              'admin_player_contributions'
+            );
+            snap.forEach((d) => {
+              const data = d.data();
+              const uid = String(data.userId || '').trim();
+              if (!uid) return;
+              const cur = contributionsByUid.get(uid) || {
+                total: 0,
+                approved: 0,
+                pending: 0,
+                rejected: 0,
+              };
+              cur.total += 1;
+              if (data.status === 'approved') cur.approved += 1;
+              else if (data.status === 'rejected') cur.rejected += 1;
+              else cur.pending += 1;
+              contributionsByUid.set(uid, cur);
+            });
+          })
+          .catch((err) => {
+            if (isFirestoreQuotaExceededError(err)) {
+              triggerFirestoreQuotaCooldown('questions_bootstrap', err);
+            }
+          }),
+
+        getDocs(collection(db, 'userQuestionLists'))
+          .then((snap) => {
+            trackFirestoreOp(
+              'questions_bootstrap',
+              'read',
+              Math.max(1, snap.size),
+              'admin_player_custom_lists'
+            );
+            snap.forEach((d) => {
+              const uid = String(d.data()?.userId || '').trim();
+              if (!uid) return;
+              customListsCountByUid.set(uid, (customListsCountByUid.get(uid) || 0) + 1);
+            });
+          })
+          .catch((err) => {
+            if (isFirestoreQuotaExceededError(err)) {
+              triggerFirestoreQuotaCooldown('questions_bootstrap', err);
+            }
+          }),
+      ]);
+    }
+
+    const result: AdminPlayerExtras = {
+      presenceByUid,
+      contributionsByUid,
+      customListsCountByUid,
+    };
+    cachedPlayerExtras = {
+      data: result,
+      expiresAt: Date.now() + ADMIN_CACHE_TTL_MS,
+    };
+    return result;
+  })().finally(() => {
+    inflightPlayerExtras = null;
+  });
+
+  return inflightPlayerExtras;
 }
 
 // Build deduplicated, unified CanonicalMatch[] from ALL Firestore collections
@@ -435,7 +763,11 @@ export function buildCanonicalMatches(
 ): CanonicalMatch[] {
   const resolveCategory = buildSubcategoryResolver(passedSubcategories, raw.subcategories);
 
-  type RawDoc = { source: 'userGameMatches' | 'gameSessions' | 'gameRooms'; id: string; data: Record<string, any> };
+  type RawDoc = {
+    source: 'userGameMatches' | 'gameSessions' | 'gameRooms';
+    id: string;
+    data: Record<string, any>;
+  };
   const onlineGroups = new Map<string, RawDoc[]>();
   const localUserMatches: RawDoc[] = [];
   const localSessionDocs: RawDoc[] = [];
@@ -488,7 +820,6 @@ export function buildCanonicalMatches(
 
   // 1. Canonicalize Online Matches (deduplicated 1 match per roomCode)
   onlineGroups.forEach((docs, roomCode) => {
-    // Prefer gameRooms doc (active online rooms collection), falling back to legacy gameSessions
     const roomDoc =
       docs.find((d) => d.source === 'gameRooms') ||
       docs.find((d) => d.source === 'gameSessions') ||
@@ -498,7 +829,6 @@ export function buildCanonicalMatches(
     const primaryData = roomDoc.data;
     const allSourceIds = docs.map((d) => `${d.source}:${d.id}`);
 
-    // Determine completion status accurately
     const rawRoomStatus = String(primaryData.status || 'lobby').toLowerCase();
     const anyCompleted =
       rawRoomStatus === 'finished' ||
@@ -507,12 +837,17 @@ export function buildCanonicalMatches(
 
     const status: 'completed' | 'incomplete' = anyCompleted ? 'completed' : 'incomplete';
 
-    // Best teams array (prefer the source that has non-zero scores or roomDoc)
     let rawTeams: any[] = Array.isArray(primaryData.teams) ? primaryData.teams : [];
     for (const md of matchDocs) {
       if (Array.isArray(md.data.teams) && md.data.teams.length >= rawTeams.length) {
-        const mdScoreSum = md.data.teams.reduce((s: number, t: any) => s + (Number(t.score) || 0), 0);
-        const curScoreSum = rawTeams.reduce((s: number, t: any) => s + (Number(t.score) || 0), 0);
+        const mdScoreSum = md.data.teams.reduce(
+          (s: number, t: any) => s + (Number(t.score) || 0),
+          0
+        );
+        const curScoreSum = rawTeams.reduce(
+          (s: number, t: any) => s + (Number(t.score) || 0),
+          0
+        );
         if (mdScoreSum > curScoreSum || rawTeams.length === 0) {
           rawTeams = md.data.teams;
         }
@@ -527,7 +862,58 @@ export function buildCanonicalMatches(
       players: Array.isArray(t.players) ? t.players : undefined,
     }));
 
-    // Timestamps
+    // Extract per-role answer stats from room eventLog
+    const roleEventStats: Record<
+      'host' | 'guest',
+      {
+        answered: number;
+        correct: number;
+        wrong: number;
+        timeouts: number;
+        earnedPoints: number;
+      }
+    > = {
+      host: { answered: 0, correct: 0, wrong: 0, timeouts: 0, earnedPoints: 0 },
+      guest: { answered: 0, correct: 0, wrong: 0, timeouts: 0, earnedPoints: 0 },
+    };
+
+    const eventLogArr = Array.isArray(primaryData.eventLog) ? primaryData.eventLog : [];
+    for (const evt of eventLogArr) {
+      if (!evt || typeof evt !== 'object') continue;
+      const role: 'host' | 'guest' | null =
+        evt.actorRole === 'host'
+          ? 'host'
+          : evt.actorRole === 'guest'
+          ? 'guest'
+          : null;
+      if (!role) continue;
+      if (evt.type === 'answer_submitted' && typeof evt.isCorrect === 'boolean') {
+        roleEventStats[role].answered += 1;
+        if (evt.isCorrect) {
+          roleEventStats[role].correct += 1;
+          roleEventStats[role].earnedPoints += Number(evt.earnedPoints) || 0;
+        } else {
+          roleEventStats[role].wrong += 1;
+        }
+      } else if (evt.type === 'question_timeout') {
+        roleEventStats[role].answered += 1;
+        roleEventStats[role].timeouts += 1;
+      }
+    }
+
+    const totalQuestionsPlayed = Math.max(
+      Array.isArray(primaryData.usedTileKeys) ? primaryData.usedTileKeys.length : 0,
+      matchDocs.reduce(
+        (mx, md) =>
+          Math.max(
+            mx,
+            Array.isArray(md.data.usedTileKeys) ? md.data.usedTileKeys.length : 0,
+            Number(md.data.totalQuestionsPlayed) || 0
+          ),
+        0
+      )
+    );
+
     const createdTimes = docs
       .map((d) => getMillis(d.data.createdAt || d.data.updatedAt))
       .filter((t) => t > 0);
@@ -537,7 +923,6 @@ export function buildCanonicalMatches(
     const createdAt = createdTimes.length > 0 ? Math.min(...createdTimes) : Date.now();
     const updatedAt = updatedTimes.length > 0 ? Math.max(...updatedTimes) : createdAt;
 
-    // Categories resolution (teamSubcategoryIds + selectedSubcategoryIds + selectedSubcategories)
     const teamSubcategoryNames: Record<string, string[]> = {};
     const teamSubIdsMap: Record<string, string[]> = primaryData.teamSubcategoryIds || {};
 
@@ -572,7 +957,6 @@ export function buildCanonicalMatches(
       new Set(rawCatPool.map((x) => resolveCategory(String(x))).filter(Boolean))
     );
 
-    // Collect & deduplicate ALL participants in this online room
     const participantMap = new Map<string, CanonicalParticipant>();
 
     const upsertParticipant = (p: {
@@ -599,7 +983,12 @@ export function buildCanonicalMatches(
         usersMap
       );
 
-      // Infer teamId if missing
+      const isHostRole = Boolean(
+        p.isHost ||
+          (uid && primaryData.hostUid && uid === primaryData.hostUid) ||
+          (p.rawId && primaryData.hostId && p.rawId === primaryData.hostId)
+      );
+
       let resolvedTeamId = p.teamId || null;
       if (!resolvedTeamId && teams.length > 0) {
         const matchedTeamByPlayerName = teams.find(
@@ -607,22 +996,35 @@ export function buildCanonicalMatches(
         );
         if (matchedTeamByPlayerName) {
           resolvedTeamId = matchedTeamByPlayerName.id;
-        } else if (p.isHost) {
-          resolvedTeamId = teams[0].id;
+        } else if (isHostRole) {
+          resolvedTeamId = teams[0]?.id || null;
+        } else if (teams.length >= 2) {
+          resolvedTeamId = teams[1]?.id || null;
         }
       }
 
       const teamObj = resolvedTeamId ? teams.find((t) => t.id === resolvedTeamId) : undefined;
+      const otherTeams = teams.filter((t) => t.id !== resolvedTeamId);
+      const teamScore = teamObj ? Number(teamObj.score) || 0 : 0;
+      const opponentScore =
+        otherTeams.length > 0
+          ? Math.max(...otherTeams.map((t) => Number(t.score) || 0))
+          : 0;
+
       const pickedCats =
         resolvedTeamId && teamSubcategoryNames[resolvedTeamId]?.length
           ? teamSubcategoryNames[resolvedTeamId]
           : subcategoryNames;
 
+      const roleKey: 'host' | 'guest' = isHostRole ? 'host' : 'guest';
+      const evStats = roleEventStats[roleKey];
+
       const existing = participantMap.get(playerKey);
       if (existing) {
         if (!existing.email && email) existing.email = email;
         if (
-          (existing.displayName.startsWith('مستخدم (') || existing.displayName === 'لاعب غير مصنف') &&
+          (existing.displayName.startsWith('مستخدم (') ||
+            existing.displayName === 'لاعب غير مصنف') &&
           displayName
         ) {
           existing.displayName = displayName;
@@ -630,9 +1032,19 @@ export function buildCanonicalMatches(
         if (!existing.teamId && resolvedTeamId) {
           existing.teamId = resolvedTeamId;
           existing.teamName = teamObj?.name || existing.teamName;
+          existing.teamScore = teamScore;
+          existing.opponentScore = opponentScore;
           existing.pickedCategories = pickedCats;
         }
-        if (p.isHost) existing.isHost = true;
+        if (isHostRole && !existing.isHost) {
+          existing.isHost = true;
+          existing.role = 'host';
+          existing.questionsAnswered = roleEventStats.host.answered;
+          existing.correctAnswers = roleEventStats.host.correct;
+          existing.wrongAnswers = roleEventStats.host.wrong;
+          existing.timeoutsCount = roleEventStats.host.timeouts;
+          existing.earnedPointsFromEvents = roleEventStats.host.earnedPoints;
+        }
       } else {
         participantMap.set(playerKey, {
           playerKey,
@@ -642,13 +1054,20 @@ export function buildCanonicalMatches(
           email,
           teamId: resolvedTeamId,
           teamName: teamObj?.name || null,
-          isHost: Boolean(p.isHost),
+          isHost: isHostRole,
+          role: roleKey,
+          teamScore,
+          opponentScore,
+          questionsAnswered: evStats.answered,
+          correctAnswers: evStats.correct,
+          wrongAnswers: evStats.wrong,
+          timeoutsCount: evStats.timeouts,
+          earnedPointsFromEvents: evStats.earnedPoints,
           pickedCategories: pickedCats,
         });
       }
     };
 
-    // From room.players map
     const playersObj = primaryData.players;
     if (playersObj && typeof playersObj === 'object') {
       Object.values(playersObj).forEach((rp: any) => {
@@ -671,7 +1090,6 @@ export function buildCanonicalMatches(
       });
     }
 
-    // Also merge every userGameMatches doc tied to this roomCode (guarantees signed-in email & UID capture)
     matchDocs.forEach((md) => {
       const d = md.data;
       if (d.userId || d.userEmail || d.userName) {
@@ -686,8 +1104,24 @@ export function buildCanonicalMatches(
     });
 
     const participants = Array.from(participantMap.values());
+    const participantUidSet = new Set(participants.map((p) => p.userId).filter(Boolean));
 
-    // Build category selection events (attributed by team if teamSubcategoryNames present, else match-wide)
+    // Extract unique spectator UIDs (excluding host/guest participants)
+    const spectatorUidsSet = new Set<string>();
+    if (primaryData.spectators && typeof primaryData.spectators === 'object') {
+      Object.values(primaryData.spectators).forEach((sp: any) => {
+        if (!sp || typeof sp !== 'object') return;
+        const sUid = isLikelyFirebaseUid(sp.userId)
+          ? String(sp.userId).trim()
+          : isLikelyFirebaseUid(sp.id)
+          ? String(sp.id).trim()
+          : null;
+        if (sUid && !participantUidSet.has(sUid)) {
+          spectatorUidsSet.add(sUid);
+        }
+      });
+    }
+
     const categorySelections: CategorySelectionEvent[] = [];
     const teamIdsWithPicks = Object.keys(teamSubcategoryNames);
     if (teamIdsWithPicks.length > 0) {
@@ -699,7 +1133,8 @@ export function buildCanonicalMatches(
           categorySelections.push({
             categoryName: catName,
             teamId: tId,
-            playerKeys: teamPlayers.length > 0 ? teamPlayers : participants.map((p) => p.playerKey),
+            playerKeys:
+              teamPlayers.length > 0 ? teamPlayers : participants.map((p) => p.playerKey),
           });
         });
       });
@@ -733,6 +1168,12 @@ export function buildCanonicalMatches(
       status,
       rawStatus: rawRoomStatus,
       roomCode,
+      visibility: primaryData.visibility === 'public' ? 'public' : 'private',
+      timerDuration:
+        typeof primaryData.timerDuration === 'number' ? primaryData.timerDuration : undefined,
+      totalQuestionsPlayed,
+      spectatorUids: Array.from(spectatorUidsSet),
+      reactionsCount: Array.isArray(primaryData.reactions) ? primaryData.reactions.length : 0,
       createdAt,
       updatedAt,
       teams,
@@ -764,7 +1205,9 @@ export function buildCanonicalMatches(
     id: string,
     data: Record<string, any>
   ) => {
-    const rawStatus = String(data.status || (source === 'gameSessions' ? 'completed' : 'in_progress')).toLowerCase();
+    const rawStatus = String(
+      data.status || (source === 'gameSessions' ? 'completed' : 'in_progress')
+    ).toLowerCase();
     const status: 'completed' | 'incomplete' =
       rawStatus === 'completed' || rawStatus === 'finished' ? 'completed' : 'incomplete';
 
@@ -797,6 +1240,10 @@ export function buildCanonicalMatches(
       new Set(rawCats.map((c) => resolveCategory(String(c))).filter(Boolean))
     );
 
+    const firstTeamScore = teams[0] ? Number(teams[0].score) || 0 : Number(data.winnerScore) || 0;
+    const otherLocalScores = teams.slice(1).map((t) => Number(t.score) || 0);
+    const opponentScore = otherLocalScores.length > 0 ? Math.max(...otherLocalScores) : 0;
+
     const participant: CanonicalParticipant = {
       playerKey,
       userId: uid,
@@ -806,6 +1253,14 @@ export function buildCanonicalMatches(
       teamId: teams[0]?.id || null,
       teamName: teams[0]?.name || null,
       isHost: true,
+      role: 'local',
+      teamScore: firstTeamScore,
+      opponentScore,
+      questionsAnswered: 0,
+      correctAnswers: 0,
+      wrongAnswers: 0,
+      timeoutsCount: 0,
+      earnedPointsFromEvents: 0,
       pickedCategories: subcategoryNames,
     };
 
@@ -822,6 +1277,11 @@ export function buildCanonicalMatches(
       data.winnerScore
     );
 
+    const totalQuestionsPlayed = Math.max(
+      Array.isArray(data.usedTileKeys) ? data.usedTileKeys.length : 0,
+      Number(data.totalQuestionsPlayed) || 0
+    );
+
     const isUnclassified = !isRegistered || subcategoryNames.length === 0;
 
     canonicalMatches.push({
@@ -830,6 +1290,10 @@ export function buildCanonicalMatches(
       mode: 'local',
       status,
       rawStatus,
+      timerDuration: typeof data.timerDuration === 'number' ? data.timerDuration : undefined,
+      totalQuestionsPlayed,
+      spectatorUids: [],
+      reactionsCount: 0,
       createdAt,
       updatedAt,
       teams,
@@ -865,7 +1329,6 @@ export function buildCanonicalMatches(
     const teams: CanonicalTeam[] = Array.isArray(data.teams) ? data.teams : [];
     const outcome = normalizeTeamOutcome(teams, null, data.winnerTeamName, data.winnerScore);
 
-    // Check if App.tsx already wrote a userGameMatches completed record for this exact local match
     const isDuplicateOfUserMatch = seenLocalSignatures.some((sig) => {
       if (sig.id === d.id) return true;
       if (!uid || sig.userId !== uid) return false;
@@ -892,26 +1355,27 @@ export function buildCanonicalMatches(
   return canonicalMatches;
 }
 
-// Compute full AdminAnalyticsData with Mode Filter & Time Filter
+// Compute full AdminAnalyticsData with Mode Filter, Time Filter & Optional Player Extras
 export function computeAdminAnalytics(
   canonicalMatches: CanonicalMatch[],
   usersMap: Map<string, AdminUserProfile>,
   timeFilter: TimeFilterOption,
-  modeFilter: MatchModeFilter = 'all'
+  modeFilter: MatchModeFilter = 'all',
+  extras?: AdminPlayerExtras
 ): AdminAnalyticsData {
   const now = Date.now();
+  const sevenDaysAgo = now - 7 * 24 * 60 * 60 * 1000;
   const thirtyDaysAgo = now - 30 * 24 * 60 * 60 * 1000;
   let minTimestamp = 0;
 
   if (timeFilter === '7d') {
-    minTimestamp = now - 7 * 24 * 60 * 60 * 1000;
+    minTimestamp = sevenDaysAgo;
   } else if (timeFilter === '30d') {
     minTimestamp = thirtyDaysAgo;
   } else if (timeFilter === '90d') {
     minTimestamp = now - 90 * 24 * 60 * 60 * 1000;
   }
 
-  // Time-windowed matches (both modes kept here for Local vs Online comparison chart when modeFilter==='all', and filtered for active mode)
   const timeWindowMatches = canonicalMatches.filter((m) => {
     if (minTimestamp === 0) return true;
     const matchTime = m.createdAt || m.updatedAt;
@@ -923,13 +1387,18 @@ export function computeAdminAnalytics(
       ? timeWindowMatches
       : timeWindowMatches.filter((m) => m.mode === modeFilter);
 
-  // Aggregation maps
   interface MutablePlayerAgg {
     userId: string;
     isRegisteredAccount: boolean;
     userName: string;
     userEmail: string;
+    photoURL: string | null;
+    role: 'admin' | 'user' | 'guest';
     registeredAt: number | null;
+    lastLoginAt: number | null;
+    presenceStatus: PresenceStatus;
+    presenceHeartbeat: number;
+    currentRoomCode: string | null;
     firstActivityAt: number;
     totalMatches: number;
     localMatches: number;
@@ -940,22 +1409,127 @@ export function computeAdminAnalytics(
     lossesCount: number;
     drawsCount: number;
     lastPlayedAt: number;
+    matchesLast7d: number;
     matchesLast30d: number;
+    totalPointsScored: number;
+    highestMatchScore: number;
+    onlineQuestionsAnswered: number;
+    onlineCorrectAnswers: number;
+    onlineWrongAnswers: number;
+    onlineTimeouts: number;
+    spectatedMatchesCount: number;
+    contributionsCount: number;
+    approvedContributionsCount: number;
+    customListsCount: number;
     categoryCounts: Map<string, number>;
+    matchHistory: AdminPlayerMatchRecord[];
   }
 
   const playerMap = new Map<string, MutablePlayerAgg>();
   const localPlayerKeys = new Set<string>();
   const onlinePlayerKeys = new Set<string>();
 
+  const getPresenceForUid = (uid: string | null) => {
+    if (!uid || !extras?.presenceByUid) {
+      return {
+        presenceStatus: 'offline' as PresenceStatus,
+        lastHeartbeat: 0,
+        currentRoomCode: null as string | null,
+      };
+    }
+    const rawP = extras.presenceByUid.get(uid);
+    if (!rawP) {
+      return {
+        presenceStatus: 'offline' as PresenceStatus,
+        lastHeartbeat: 0,
+        currentRoomCode: null as string | null,
+      };
+    }
+    return {
+      presenceStatus: resolveEffectivePresence({
+        presenceStatus: rawP.presenceStatus,
+        isExplicitlyOnline: rawP.isExplicitlyOnline,
+        lastHeartbeat: rawP.lastHeartbeat,
+      }),
+      lastHeartbeat: rawP.lastHeartbeat || 0,
+      currentRoomCode: rawP.currentRoomCode || null,
+    };
+  };
+
+  const initAggFromUser = (
+    playerKey: string,
+    isRegistered: boolean,
+    displayName: string,
+    email: string | null,
+    uid: string | null,
+    initialMatchTime: number
+  ): MutablePlayerAgg => {
+    const userProfile = uid ? usersMap.get(uid) : undefined;
+    const regAt = userProfile?.createdAt ? getMillis(userProfile.createdAt) : null;
+    const loginAt = userProfile?.lastLoginAt ? getMillis(userProfile.lastLoginAt) : null;
+    const presence = getPresenceForUid(uid);
+    const contribStat = uid ? extras?.contributionsByUid.get(uid) : undefined;
+    const listsCount = uid ? extras?.customListsCountByUid.get(uid) || 0 : 0;
+
+    const emailDisplay =
+      email ||
+      userProfile?.email ||
+      (isRegistered ? 'غير مسجل البريد' : 'جلسة زائر / غير مصنف');
+
+    const role: 'admin' | 'user' | 'guest' = isRegistered
+      ? userProfile?.role === 'admin'
+        ? 'admin'
+        : 'user'
+      : 'guest';
+
+    const agg: MutablePlayerAgg = {
+      userId: playerKey,
+      isRegisteredAccount: isRegistered,
+      userName: displayName,
+      userEmail: emailDisplay,
+      photoURL: userProfile?.photoURL || null,
+      role,
+      registeredAt: regAt,
+      lastLoginAt: loginAt,
+      presenceStatus: presence.presenceStatus,
+      presenceHeartbeat: presence.lastHeartbeat,
+      currentRoomCode: presence.currentRoomCode,
+      firstActivityAt: initialMatchTime || regAt || loginAt || 0,
+      totalMatches: 0,
+      localMatches: 0,
+      onlineMatches: 0,
+      completedMatches: 0,
+      incompleteMatches: 0,
+      winsCount: 0,
+      lossesCount: 0,
+      drawsCount: 0,
+      lastPlayedAt: 0,
+      matchesLast7d: 0,
+      matchesLast30d: 0,
+      totalPointsScored: 0,
+      highestMatchScore: 0,
+      onlineQuestionsAnswered: 0,
+      onlineCorrectAnswers: 0,
+      onlineWrongAnswers: 0,
+      onlineTimeouts: 0,
+      spectatedMatchesCount: 0,
+      contributionsCount: contribStat?.total || 0,
+      approvedContributionsCount: contribStat?.approved || 0,
+      customListsCount: listsCount,
+      categoryCounts: new Map(),
+      matchHistory: [],
+    };
+    playerMap.set(playerKey, agg);
+    return agg;
+  };
+
   const getOrInitPlayer = (p: CanonicalParticipant, matchTime: number): MutablePlayerAgg => {
     const existing = playerMap.get(p.playerKey);
-    const userProfile = p.userId ? usersMap.get(p.userId) : undefined;
-    const regAt = userProfile?.createdAt ? getMillis(userProfile.createdAt) : null;
-
     if (existing) {
       if (
-        (existing.userEmail === 'غير متوفر' || existing.userEmail === 'حساب مسجل') &&
+        (existing.userEmail === 'غير متوفر' ||
+          existing.userEmail === 'غير مسجل البريد' ||
+          existing.userEmail === 'حساب مسجل') &&
         p.email
       ) {
         existing.userEmail = p.email;
@@ -966,32 +1540,14 @@ export function computeAdminAnalytics(
       return existing;
     }
 
-    const emailDisplay =
-      p.email ||
-      userProfile?.email ||
-      (p.isRegisteredAccount ? 'غير مسجل البريد' : 'جلسة زائر / غير مصنف');
-
-    const agg: MutablePlayerAgg = {
-      userId: p.playerKey,
-      isRegisteredAccount: p.isRegisteredAccount,
-      userName: p.displayName,
-      userEmail: emailDisplay,
-      registeredAt: regAt,
-      firstActivityAt: matchTime || regAt || 0,
-      totalMatches: 0,
-      localMatches: 0,
-      onlineMatches: 0,
-      completedMatches: 0,
-      incompleteMatches: 0,
-      winsCount: 0,
-      lossesCount: 0,
-      drawsCount: 0,
-      lastPlayedAt: 0,
-      matchesLast30d: 0,
-      categoryCounts: new Map(),
-    };
-    playerMap.set(p.playerKey, agg);
-    return agg;
+    return initAggFromUser(
+      p.playerKey,
+      p.isRegisteredAccount,
+      p.displayName,
+      p.email,
+      p.userId,
+      matchTime
+    );
   };
 
   interface MutableCategoryAgg {
@@ -1024,7 +1580,6 @@ export function computeAdminAnalytics(
     return categoryMap.get(catName)!;
   };
 
-  // Process every active match ONCE
   let totalLocalMatches = 0;
   let totalOnlineMatches = 0;
   let completedMatches = 0;
@@ -1035,6 +1590,12 @@ export function computeAdminAnalytics(
   let localIncomplete = 0;
   let onlineCompleted = 0;
   let onlineIncomplete = 0;
+
+  let totalTeamScoreSum = 0;
+  let totalTeamScoreEntries = 0;
+  let overallOnlineQuestionsAnswered = 0;
+  let overallOnlineCorrectAnswers = 0;
+  let totalSpectatorsJoins = 0;
 
   activeMatches.forEach((m) => {
     const matchTime = m.updatedAt || m.createdAt;
@@ -1055,7 +1616,17 @@ export function computeAdminAnalytics(
 
     if (m.isUnclassified) unclassifiedMatchesCount += 1;
 
-    // 1. Attribute match stats to each unique participant
+    totalSpectatorsJoins += m.spectatorUids.length;
+    m.spectatorUids.forEach((sUid) => {
+      if (usersMap.has(sUid) || playerMap.has(sUid)) {
+        const info = resolveUserDisplayInfo(sUid, null, null, usersMap);
+        const sAgg =
+          playerMap.get(sUid) ||
+          initAggFromUser(sUid, true, info.displayName, info.email, sUid, matchTime);
+        sAgg.spectatedMatchesCount += 1;
+      }
+    });
+
     m.participants.forEach((p) => {
       const agg = getOrInitPlayer(p, m.createdAt || matchTime);
       agg.totalMatches += 1;
@@ -1076,45 +1647,106 @@ export function computeAdminAnalytics(
       if (matchTime > agg.lastPlayedAt) {
         agg.lastPlayedAt = matchTime;
       }
+      if (matchTime >= sevenDaysAgo) {
+        agg.matchesLast7d += 1;
+      }
       if (matchTime >= thirtyDaysAgo) {
         agg.matchesLast30d += 1;
       }
 
-      // Outcome attribution ONLY for completed matches (Rule #5: never count incomplete as win/loss)
+      const pScore = Number(p.teamScore) || 0;
+      agg.totalPointsScored += pScore;
+      if (pScore > agg.highestMatchScore) {
+        agg.highestMatchScore = pScore;
+      }
+      if (m.teams.length > 0) {
+        totalTeamScoreSum += pScore;
+        totalTeamScoreEntries += 1;
+      }
+
+      if (p.questionsAnswered > 0) {
+        agg.onlineQuestionsAnswered += p.questionsAnswered;
+        agg.onlineCorrectAnswers += p.correctAnswers;
+        agg.onlineWrongAnswers += p.wrongAnswers;
+        agg.onlineTimeouts += p.timeoutsCount;
+        overallOnlineQuestionsAnswered += p.questionsAnswered;
+        overallOnlineCorrectAnswers += p.correctAnswers;
+      }
+
+      let outcome: AdminPlayerMatchRecord['outcome'] = 'incomplete';
       if (isCompleted) {
         if (m.isTie) {
           agg.drawsCount += 1;
+          outcome = 'draw';
         } else if (m.mode === 'online') {
           if (p.teamId && m.winnerTeamId) {
-            if (p.teamId === m.winnerTeamId) agg.winsCount += 1;
-            else agg.lossesCount += 1;
+            if (p.teamId === m.winnerTeamId) {
+              agg.winsCount += 1;
+              outcome = 'win';
+            } else {
+              agg.lossesCount += 1;
+              outcome = 'loss';
+            }
           } else if (p.teamName && m.winnerTeamName) {
-            if (p.teamName === m.winnerTeamName) agg.winsCount += 1;
-            else agg.lossesCount += 1;
+            if (p.teamName === m.winnerTeamName) {
+              agg.winsCount += 1;
+              outcome = 'win';
+            } else {
+              agg.lossesCount += 1;
+              outcome = 'loss';
+            }
           }
         } else {
-          // Local match completed on single account: Team 1 vs Team 2+
           if (m.teams.length >= 2) {
             const firstTeam = m.teams[0];
             if (firstTeam.id === m.winnerTeamId || firstTeam.name === m.winnerTeamName) {
               agg.winsCount += 1;
+              outcome = 'win';
             } else {
               agg.lossesCount += 1;
+              outcome = 'loss';
             }
           } else if (m.winnerTeamName) {
             agg.winsCount += 1;
+            outcome = 'win';
           }
         }
       }
 
-      // Player's per-category frequency
+      const otherParticipants = m.participants.filter((op) => op.playerKey !== p.playerKey);
+      const opponentLabel =
+        otherParticipants.length > 0
+          ? otherParticipants.map((op) => op.displayName).join('، ')
+          : m.teams
+              .filter((t) => t.id !== p.teamId && t.name !== p.teamName)
+              .map((t) => t.name)
+              .join('، ') || '—';
+
+      agg.matchHistory.push({
+        matchKey: m.matchKey,
+        date: matchTime,
+        mode: m.mode,
+        status: m.status,
+        roomCode: m.roomCode,
+        visibility: m.visibility,
+        teamName: p.teamName || m.teams[0]?.name || 'الفريق 1',
+        playerScore: pScore,
+        opponentScore: p.opponentScore,
+        opponentLabel,
+        outcome,
+        categories: m.subcategoryNames,
+        questionsPlayed: m.totalQuestionsPlayed,
+        correctAnswers: p.correctAnswers,
+        wrongAnswers: p.wrongAnswers,
+        timeoutsCount: p.timeoutsCount,
+      });
+
       p.pickedCategories.forEach((catName) => {
         if (!catName) return;
         agg.categoryCounts.set(catName, (agg.categoryCounts.get(catName) || 0) + 1);
       });
     });
 
-    // 2. Category statistics
     m.categorySelections.forEach((evt) => {
       const cleanName = evt.categoryName.trim();
       if (!cleanName) return;
@@ -1134,43 +1766,98 @@ export function computeAdminAnalytics(
     });
   });
 
-  // Also ensure 30-day activity across ALL matches (respecting modeFilter) so "Most Active Last 30d" stays accurate even if timeFilter is '7d'
+  // Always compute 7d & 30d activity across all canonicalMatches (filtered by mode) so recency remains true under 7d filter
+  const last7dMap = new Map<string, number>();
   const last30dMap = new Map<string, number>();
+  const allTimeMatchCountByUid = new Map<string, number>();
   canonicalMatches
     .filter((m) => (modeFilter === 'all' ? true : m.mode === modeFilter))
-    .filter((m) => (m.updatedAt || m.createdAt) >= thirtyDaysAgo)
     .forEach((m) => {
+      const ts = m.updatedAt || m.createdAt;
       m.participants.forEach((p) => {
-        last30dMap.set(p.playerKey, (last30dMap.get(p.playerKey) || 0) + 1);
+        if (ts >= sevenDaysAgo) {
+          last7dMap.set(p.playerKey, (last7dMap.get(p.playerKey) || 0) + 1);
+        }
+        if (ts >= thirtyDaysAgo) {
+          last30dMap.set(p.playerKey, (last30dMap.get(p.playerKey) || 0) + 1);
+        }
       });
     });
 
-  // Finalize Players List
-  const allPlayers: AdminPlayerSummary[] = Array.from(playerMap.values()).map((agg) => {
-    const decided = agg.winsCount + agg.lossesCount + agg.drawsCount;
-    const winRate = decided > 0 ? Math.round((agg.winsCount / decided) * 1000) / 10 : 0;
-
-    let topCat = '—';
-    let topCatCount = 0;
-    agg.categoryCounts.forEach((cnt, name) => {
-      if (cnt > topCatCount) {
-        topCat = name;
-        topCatCount = cnt;
+  canonicalMatches.forEach((m) => {
+    m.participants.forEach((p) => {
+      if (p.userId) {
+        allTimeMatchCountByUid.set(
+          p.userId,
+          (allTimeMatchCountByUid.get(p.userId) || 0) + 1
+        );
       }
     });
+  });
+
+  const finalizePlayer = (agg: MutablePlayerAgg): AdminPlayerSummary => {
+    const decided = agg.winsCount + agg.lossesCount + agg.drawsCount;
+    const winRate = decided > 0 ? Math.round((agg.winsCount / decided) * 1000) / 10 : 0;
+    const completionRate =
+      agg.totalMatches > 0
+        ? Math.round((agg.completedMatches / agg.totalMatches) * 1000) / 10
+        : 0;
+    const avgPointsPerMatch =
+      agg.totalMatches > 0 ? Math.round(agg.totalPointsScored / agg.totalMatches) : 0;
+
+    // Chronological streak over completed matches
+    const completedHistory = [...agg.matchHistory]
+      .filter((h) => h.status === 'completed')
+      .sort((a, b) => a.date - b.date);
+    let runningStreak = 0;
+    let bestWinStreak = 0;
+    for (const h of completedHistory) {
+      if (h.outcome === 'win') {
+        runningStreak += 1;
+        if (runningStreak > bestWinStreak) bestWinStreak = runningStreak;
+      } else {
+        runningStreak = 0;
+      }
+    }
+
+    const sortedCategories = Array.from(agg.categoryCounts.entries())
+      .map(([categoryName, count]) => ({ categoryName, count }))
+      .sort((a, b) => b.count - a.count || a.categoryName.localeCompare(b.categoryName, 'ar'));
+    const topCat = sortedCategories[0]?.categoryName || '—';
+    const topCatCount = sortedCategories[0]?.count || 0;
+
+    const onlineAccuracyRate =
+      agg.onlineQuestionsAnswered > 0
+        ? Math.round((agg.onlineCorrectAnswers / agg.onlineQuestionsAnswered) * 1000) / 10
+        : null;
+
+    const lastSeenAt = Math.max(
+      agg.lastPlayedAt || 0,
+      agg.lastLoginAt || 0,
+      agg.presenceHeartbeat || 0
+    );
+
+    const sortedHistory = [...agg.matchHistory].sort((a, b) => b.date - a.date);
 
     return {
       userId: agg.userId,
       isRegisteredAccount: agg.isRegisteredAccount,
       userName: agg.userName,
       userEmail: agg.userEmail,
+      photoURL: agg.photoURL,
+      role: agg.role,
       registeredAt: agg.registeredAt,
+      lastLoginAt: agg.lastLoginAt,
+      lastSeenAt,
+      presenceStatus: agg.presenceStatus,
+      currentRoomCode: agg.currentRoomCode,
       firstActivityAt: agg.firstActivityAt,
       totalMatches: agg.totalMatches,
       localMatches: agg.localMatches,
       onlineMatches: agg.onlineMatches,
       completedMatches: agg.completedMatches,
       incompleteMatches: agg.incompleteMatches,
+      completionRate,
       winsCount: agg.winsCount,
       lossesCount: agg.lossesCount,
       drawsCount: agg.drawsCount,
@@ -1178,22 +1865,87 @@ export function computeAdminAnalytics(
       lastPlayedAt: agg.lastPlayedAt,
       mostPlayedCategory: topCat,
       mostPlayedCategoryCount: topCatCount,
+      topCategories: sortedCategories.slice(0, 5),
+      matchesLast7d:
+        timeFilter === '7d' ? agg.matchesLast7d : last7dMap.get(agg.userId) || agg.matchesLast7d,
       matchesLast30d:
         timeFilter === 'all' || timeFilter === '90d' || timeFilter === '30d'
           ? agg.matchesLast30d
           : last30dMap.get(agg.userId) || agg.matchesLast30d,
+      totalPointsScored: agg.totalPointsScored,
+      avgPointsPerMatch,
+      highestMatchScore: agg.highestMatchScore,
+      currentWinStreak: runningStreak,
+      bestWinStreak,
+      onlineQuestionsAnswered: agg.onlineQuestionsAnswered,
+      onlineCorrectAnswers: agg.onlineCorrectAnswers,
+      onlineWrongAnswers: agg.onlineWrongAnswers,
+      onlineTimeouts: agg.onlineTimeouts,
+      onlineAccuracyRate,
+      spectatedMatchesCount: agg.spectatedMatchesCount,
+      contributionsCount: agg.contributionsCount,
+      approvedContributionsCount: agg.approvedContributionsCount,
+      customListsCount: agg.customListsCount,
+      matchHistory: sortedHistory,
     };
-  });
+  };
 
-  allPlayers.sort((a, b) => b.totalMatches - a.totalMatches || b.lastPlayedAt - a.lastPlayedAt);
+  // Active players who participated in at least 1 match (or spectated) in the current filter
+  const allPlayers: AdminPlayerSummary[] = Array.from(playerMap.values())
+    .filter((agg) => agg.totalMatches > 0)
+    .map(finalizePlayer);
+
+  allPlayers.sort(
+    (a, b) =>
+      b.totalMatches - a.totalMatches ||
+      b.totalPointsScored - a.totalPointsScored ||
+      b.lastPlayedAt - a.lastPlayedAt
+  );
   const registeredPlayersOnly = allPlayers.filter((p) => p.isRegisteredAccount);
 
+  // Ensure every registered user in `usersMap` is represented in `registeredAccountsAll`
+  const registeredAllMap = new Map<string, AdminPlayerSummary>();
+  registeredPlayersOnly.forEach((p) => registeredAllMap.set(p.userId, p));
+
+  usersMap.forEach((profile, uid) => {
+    if (registeredAllMap.has(uid)) return;
+    const existingSpectatorAgg = playerMap.get(uid);
+    if (existingSpectatorAgg) {
+      registeredAllMap.set(uid, finalizePlayer(existingSpectatorAgg));
+      return;
+    }
+    const { displayName, email } = resolveUserDisplayInfo(
+      uid,
+      profile.displayName,
+      profile.email,
+      usersMap
+    );
+    const agg = initAggFromUser(uid, true, displayName, email, uid, 0);
+    registeredAllMap.set(uid, finalizePlayer(agg));
+  });
+
+  const registeredAccountsAll = Array.from(registeredAllMap.values()).sort(
+    (a, b) =>
+      b.totalMatches - a.totalMatches ||
+      b.lastSeenAt - a.lastSeenAt ||
+      (b.registeredAt || 0) - (a.registeredAt || 0)
+  );
+
   // Leaderboards (prefer registered accounts; fallback to allPlayers if empty)
-  const leaderboardBase = registeredPlayersOnly.length > 0 ? registeredPlayersOnly : allPlayers;
+  const leaderboardBase =
+    registeredPlayersOnly.length > 0 ? registeredPlayersOnly : allPlayers;
 
   const leaderboards = {
     mostPlayed: [...leaderboardBase]
       .sort((a, b) => b.totalMatches - a.totalMatches || b.winsCount - a.winsCount)
+      .slice(0, 10),
+    mostPoints: [...leaderboardBase]
+      .filter((p) => p.totalPointsScored > 0)
+      .sort(
+        (a, b) =>
+          b.totalPointsScored - a.totalPointsScored ||
+          b.avgPointsPerMatch - a.avgPointsPerMatch
+      )
       .slice(0, 10),
     mostWins: [...leaderboardBase]
       .filter((p) => p.winsCount > 0)
@@ -1206,6 +1958,23 @@ export function computeAdminAnalytics(
           b.winRate - a.winRate ||
           b.winsCount - a.winsCount ||
           b.completedMatches - a.completedMatches
+      )
+      .slice(0, 10),
+    bestWinStreak: [...leaderboardBase]
+      .filter((p) => p.bestWinStreak > 0)
+      .sort(
+        (a, b) =>
+          b.bestWinStreak - a.bestWinStreak ||
+          b.currentWinStreak - a.currentWinStreak ||
+          b.winsCount - a.winsCount
+      )
+      .slice(0, 10),
+    highestAccuracy: [...leaderboardBase]
+      .filter((p) => p.onlineQuestionsAnswered >= 3 && p.onlineAccuracyRate !== null)
+      .sort(
+        (a, b) =>
+          (b.onlineAccuracyRate || 0) - (a.onlineAccuracyRate || 0) ||
+          b.onlineCorrectAnswers - a.onlineCorrectAnswers
       )
       .slice(0, 10),
     mostLocal: [...leaderboardBase]
@@ -1238,7 +2007,11 @@ export function computeAdminAnalytics(
       localMatchesCount: c.localMatchKeys.size,
       onlineMatchesCount: c.onlineMatchKeys.size,
     }))
-    .sort((a, b) => b.selectionCount - a.selectionCount || b.matchesAppearedCount - a.matchesAppearedCount);
+    .sort(
+      (a, b) =>
+        b.selectionCount - a.selectionCount ||
+        b.matchesAppearedCount - a.matchesAppearedCount
+    );
 
   const topCategoriesAll = categoryStats.slice(0, 10);
   const topCategoriesLocal = [...categoryStats]
@@ -1255,11 +2028,11 @@ export function computeAdminAnalytics(
   const totalMatches = activeMatches.length;
   const totalUniquePlayers =
     registeredPlayersOnly.length > 0 ? registeredPlayersOnly.length : allPlayers.length;
-  const registeredLocalCount = Array.from(localPlayerKeys).filter((k) =>
-    playerMap.get(k)?.isRegisteredAccount
+  const registeredLocalCount = Array.from(localPlayerKeys).filter(
+    (k) => playerMap.get(k)?.isRegisteredAccount && (playerMap.get(k)?.localMatches || 0) > 0
   ).length;
-  const registeredOnlineCount = Array.from(onlinePlayerKeys).filter((k) =>
-    playerMap.get(k)?.isRegisteredAccount
+  const registeredOnlineCount = Array.from(onlinePlayerKeys).filter(
+    (k) => playerMap.get(k)?.isRegisteredAccount && (playerMap.get(k)?.onlineMatches || 0) > 0
   ).length;
 
   const localPlayersCount =
@@ -1273,6 +2046,88 @@ export function computeAdminAnalytics(
     totalUniquePlayers > 0
       ? Math.round((totalMatches / totalUniquePlayers) * 10) / 10
       : 0;
+
+  const totalRegisteredAccounts =
+    usersMap.size > 0 ? usersMap.size : registeredPlayersOnly.length;
+
+  let zeroMatchRegisteredCount = 0;
+  if (usersMap.size > 0) {
+    usersMap.forEach((_profile, uid) => {
+      if ((allTimeMatchCountByUid.get(uid) || 0) === 0) {
+        zeroMatchRegisteredCount += 1;
+      }
+    });
+  }
+
+  const activePlayersLast7d = registeredAccountsAll.filter(
+    (p) => p.matchesLast7d > 0 || (p.lastSeenAt > 0 && p.lastSeenAt >= sevenDaysAgo)
+  ).length;
+  const activePlayersLast30d = registeredAccountsAll.filter(
+    (p) => p.matchesLast30d > 0 || (p.lastSeenAt > 0 && p.lastSeenAt >= thirtyDaysAgo)
+  ).length;
+
+  const returningBase = registeredPlayersOnly.length > 0 ? registeredPlayersOnly : allPlayers;
+  const returningPlayersCount = returningBase.filter((p) => p.totalMatches >= 2).length;
+  const returningPlayersRate =
+    returningBase.length > 0
+      ? Math.round((returningPlayersCount / returningBase.length) * 1000) / 10
+      : 0;
+
+  const currentlyOnlineCount = registeredAccountsAll.filter(
+    (p) => p.presenceStatus !== 'offline'
+  ).length;
+
+  const overallAvgPointsPerMatch =
+    totalTeamScoreEntries > 0 ? Math.round(totalTeamScoreSum / totalTeamScoreEntries) : 0;
+
+  const overallOnlineAccuracyRate =
+    overallOnlineQuestionsAnswered > 0
+      ? Math.round((overallOnlineCorrectAnswers / overallOnlineQuestionsAnswered) * 1000) / 10
+      : null;
+
+  // Player Engagement Distribution (Registered Accounts All or All Players fallback)
+  const distributionSource =
+    registeredAccountsAll.length > 0 ? registeredAccountsAll : allPlayers;
+  let b0 = 0;
+  let b1 = 0;
+  let b2to5 = 0;
+  let b6to15 = 0;
+  let b16plus = 0;
+  let onlyLocal = 0;
+  let onlyOnline = 0;
+  let bothModes = 0;
+  let noMatchesInFilter = 0;
+
+  distributionSource.forEach((p) => {
+    if (p.totalMatches === 0) {
+      b0 += 1;
+      noMatchesInFilter += 1;
+    } else {
+      if (p.totalMatches === 1) b1 += 1;
+      else if (p.totalMatches <= 5) b2to5 += 1;
+      else if (p.totalMatches <= 15) b6to15 += 1;
+      else b16plus += 1;
+
+      if (p.localMatches > 0 && p.onlineMatches > 0) bothModes += 1;
+      else if (p.onlineMatches > 0) onlyOnline += 1;
+      else if (p.localMatches > 0) onlyLocal += 1;
+    }
+  });
+
+  const playerEngagementDistribution: PlayerEngagementBucket[] = [
+    { bucketLabel: '0 مباريات', count: b0, fill: '#9CA3AF' },
+    { bucketLabel: 'مباراة واحدة', count: b1, fill: '#D97706' },
+    { bucketLabel: '2–5 مباريات', count: b2to5, fill: '#F07842' },
+    { bucketLabel: '6–15 مباراة', count: b6to15, fill: '#14543D' },
+    { bucketLabel: '16+ مباراة', count: b16plus, fill: '#0E3F2D' },
+  ];
+
+  const playerModeSplit: PlayerModeSplitBucket[] = [
+    { name: 'محلي فقط', value: onlyLocal, fill: '#14543D' },
+    { name: 'أونلاين فقط', value: onlyOnline, fill: '#F07842' },
+    { name: 'محلي + أونلاين', value: bothModes, fill: '#16A34A' },
+    { name: 'بدون مباريات', value: noMatchesInFilter, fill: '#CBD5E1' },
+  ].filter((d) => d.value > 0);
 
   // Timeline Builders (Daily, Weekly, Monthly)
   const buildTimeline = (granularity: TimelineGranularity): TimelineBucket[] => {
@@ -1293,7 +2148,6 @@ export function computeAdminAnalytics(
         sortKey = `${y}-${mo}-${day}`;
         dateLabel = `${d.getDate()}/${d.getMonth() + 1}`;
       } else if (granularity === 'weekly') {
-        // Align to start of week (Saturday/Sunday)
         const weekStart = new Date(d);
         weekStart.setHours(0, 0, 0, 0);
         weekStart.setDate(d.getDate() - d.getDay());
@@ -1344,9 +2198,10 @@ export function computeAdminAnalytics(
     return granularity === 'daily' ? sorted.slice(-21) : sorted.slice(-16);
   };
 
-  // Player Growth Timeline (Cumulative players over time by earliest registration or first match)
+  // Player Growth Timeline
   const buildPlayerGrowth = () => {
-    const growthSource = leaderboardBase;
+    const growthSource =
+      registeredAccountsAll.length > 0 ? registeredAccountsAll : leaderboardBase;
     const dayMap = new Map<string, { sortKey: string; dateLabel: string; count: number }>();
 
     growthSource.forEach((p) => {
@@ -1365,7 +2220,6 @@ export function computeAdminAnalytics(
       dayMap.get(sortKey)!.count += 1;
     });
 
-    // Baseline before time window
     const baseline =
       minTimestamp > 0
         ? growthSource.filter((p) => {
@@ -1388,7 +2242,6 @@ export function computeAdminAnalytics(
       .slice(-21);
   };
 
-  // Local vs Online Comparison Chart Data
   const localVsOnlineChartData = [
     { metric: 'إجمالي المباريات', local: totalLocalMatches, online: totalOnlineMatches },
     { metric: 'المكتملة', local: localCompleted, online: onlineCompleted },
@@ -1402,16 +2255,19 @@ export function computeAdminAnalytics(
   ].filter((d) => d.value > 0);
 
   const topActivePlayersChartData = leaderboards.mostPlayed.slice(0, 8).map((p) => ({
+    userId: p.userId,
     name: p.userName.length > 16 ? `${p.userName.slice(0, 15)}..` : p.userName,
     localMatches: p.localMatches,
     onlineMatches: p.onlineMatches,
     totalMatches: p.totalMatches,
     winsCount: p.winsCount,
+    totalPointsScored: p.totalPointsScored,
   }));
 
   return {
     players: allPlayers,
     registeredPlayersOnly,
+    registeredAccountsAll,
     categoryStats,
     topCategoriesAll,
     topCategoriesLocal,
@@ -1428,6 +2284,17 @@ export function computeAdminAnalytics(
       localPlayersCount,
       onlinePlayersCount,
       registeredAccountsCount: registeredPlayersOnly.length,
+      totalRegisteredAccounts,
+      zeroMatchRegisteredCount,
+      activePlayersLast7d,
+      activePlayersLast30d,
+      returningPlayersCount,
+      returningPlayersRate,
+      currentlyOnlineCount,
+      overallAvgPointsPerMatch,
+      overallOnlineAccuracyRate,
+      overallOnlineQuestionsAnswered,
+      totalSpectatorsJoins,
       unclassifiedMatchesCount,
       avgMatchesPerPlayer,
     },
@@ -1436,6 +2303,8 @@ export function computeAdminAnalytics(
     matchesTimelineWeekly: buildTimeline('weekly'),
     matchesTimelineMonthly: buildTimeline('monthly'),
     playerGrowthTimeline: buildPlayerGrowth(),
+    playerEngagementDistribution,
+    playerModeSplit,
     localVsOnlineChartData,
     completionPieData,
     topActivePlayersChartData,

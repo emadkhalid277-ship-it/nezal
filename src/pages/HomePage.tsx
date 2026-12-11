@@ -12,6 +12,9 @@ import {
   X,
   Play,
   BookOpen,
+  QrCode,
+  History,
+  ListPlus,
 } from 'lucide-react';
 import { motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { MainCategoryMeta, PageView, SubcategoryItem } from '../types/game';
@@ -32,6 +35,8 @@ interface HomePageProps {
   offlineStatus?: OfflineDataStatus;
   isOnline?: boolean;
   onSyncOfflineData?: () => void;
+  onRefreshLatestUpdates?: () => void;
+  refreshingLatestUpdates?: boolean;
 }
 
 const EASE_OUT = [0.16, 1, 0.3, 1] as const;
@@ -71,6 +76,8 @@ export const HomePage: React.FC<HomePageProps> = ({
   offlineStatus,
   isOnline = true,
   onSyncOfflineData,
+  onRefreshLatestUpdates,
+  refreshingLatestUpdates = false,
 }) => {
   const shouldReduceMotion = useReducedMotion();
   const [comingSoonNotice, setComingSoonNotice] = useState<string | null>(null);
@@ -78,6 +85,8 @@ export const HomePage: React.FC<HomePageProps> = ({
     colIndex: number;
     points: number;
   }>({ colIndex: 0, points: 300 });
+
+  const [updatesTab, setUpdatesTab] = useState<'all' | 'features' | 'categories'>('all');
 
   const visibleMainCategories = useMemo(
     () =>
@@ -103,6 +112,273 @@ export const HomePage: React.FC<HomePageProps> = ({
     });
     return counts;
   }, [subcategories, visibleMainCategories]);
+
+  const latestAddedCategories = useMemo(() => {
+    const comingSoonMainIds = new Set(
+      visibleMainCategories.filter((m) => m.isComingSoon).map((m) => m.id)
+    );
+    const comingSoonMainNames = new Set(
+      visibleMainCategories.filter((m) => m.isComingSoon).map((m) => m.name)
+    );
+    const builtinMainIds = new Set(MAIN_CATEGORIES.map((m) => m.id));
+    const mainById = new Map(visibleMainCategories.map((m) => [m.id, m]));
+    const mainByName = new Map(visibleMainCategories.map((m) => [m.name, m]));
+
+    const parseDynamicIdTimestamp = (id: string | undefined, prefix: string): number => {
+      if (!id) return 0;
+      const re = new RegExp(`^${prefix}-(\\d{13})-`);
+      const m = re.exec(id);
+      if (m) {
+        const ts = Number(m[1]);
+        if (Number.isFinite(ts) && ts > 0) return ts;
+      }
+      return 0;
+    };
+
+    const parseMainTimestamp = (main: MainCategoryMeta | undefined): number => {
+      if (!main) return 0;
+      const idTs = parseDynamicIdTimestamp(main.id, 'main');
+      const createdMs = main.createdAt ? Date.parse(main.createdAt) : NaN;
+      if (Number.isFinite(createdMs) && createdMs > 0) return createdMs;
+      if (idTs > 0) return idTs;
+      if (!builtinMainIds.has(main.id)) {
+        const updatedMs = main.updatedAt ? Date.parse(main.updatedAt) : NaN;
+        if (Number.isFinite(updatedMs) && updatedMs > 0) return updatedMs;
+      }
+      return 0;
+    };
+
+    const parseSubTimestamp = (
+      sub: SubcategoryItem,
+      resolvedMain: MainCategoryMeta | undefined
+    ): number => {
+      const createdMs = sub.createdAt ? Date.parse(sub.createdAt) : NaN;
+      if (Number.isFinite(createdMs) && createdMs > 0) return createdMs;
+      const idTs = parseDynamicIdTimestamp(sub.id, 'sub');
+      if (idTs > 0) return idTs;
+      const updatedMs = sub.updatedAt ? Date.parse(sub.updatedAt) : NaN;
+      if (Number.isFinite(updatedMs) && updatedMs > 0) return updatedMs;
+      return parseMainTimestamp(resolvedMain);
+    };
+
+    const formatAddedDate = (ts: number): string => {
+      if (!ts) return 'مضافة حديثاً';
+      try {
+        const now = new Date();
+        const added = new Date(ts);
+        const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+        const startOfAdded = new Date(added.getFullYear(), added.getMonth(), added.getDate()).getTime();
+        const diffDays = Math.round((startOfToday - startOfAdded) / (24 * 60 * 60 * 1000));
+        if (diffDays === 0) return 'أضيف اليوم';
+        if (diffDays === 1) return 'أضيف أمس';
+        if (diffDays > 1 && diffDays <= 7) return `منذ ${diffDays} أيام`;
+        return new Intl.DateTimeFormat('ar-u-nu-latn', {
+          day: 'numeric',
+          month: 'short',
+        }).format(added);
+      } catch {
+        return 'مضافة حديثاً';
+      }
+    };
+
+    const playable = subcategories.filter(
+      (s) =>
+        s.isActive &&
+        !s.isDeleted &&
+        !s.isComingSoon &&
+        !(s.mainCategoryId && comingSoonMainIds.has(s.mainCategoryId)) &&
+        !comingSoonMainNames.has(s.mainCategory)
+    );
+
+    return playable
+      .map((sub, idx) => {
+        const resolvedMain =
+          mainById.get(sub.mainCategoryId) || mainByName.get(sub.mainCategory);
+        const ts = parseSubTimestamp(sub, resolvedMain);
+        return {
+          sub,
+          ts,
+          idx,
+          mainId: resolvedMain?.id || sub.mainCategoryId,
+          mainName: resolvedMain?.name || sub.mainCategory,
+          dateLabel: formatAddedDate(ts),
+        };
+      })
+      .sort((a, b) => {
+        if (b.ts !== a.ts) return b.ts - a.ts;
+        if ((b.sub.sortOrder || 0) !== (a.sub.sortOrder || 0)) {
+          return (b.sub.sortOrder || 0) - (a.sub.sortOrder || 0);
+        }
+        return b.idx - a.idx;
+      })
+      .slice(0, 6);
+  }, [subcategories, visibleMainCategories]);
+
+  const latestFeatures = useMemo(() => {
+    const builtinMainIds = new Set(MAIN_CATEGORIES.map((m) => m.id));
+    const comingSoonMainIds = new Set(
+      visibleMainCategories.filter((m) => m.isComingSoon).map((m) => m.id)
+    );
+    const playableSubs = subcategories.filter(
+      (s) =>
+        s.isActive &&
+        !s.isDeleted &&
+        !s.isComingSoon &&
+        !(s.mainCategoryId && comingSoonMainIds.has(s.mainCategoryId))
+    );
+
+    const walaKalimaMain = visibleMainCategories.find(
+      (m) => m.id === 'main-wala-kalima' && !m.isComingSoon
+    );
+    const top10Subs = playableSubs.filter((s) =>
+      /(توب\s*10|top\s*10|top10)/i.test(
+        `${s.id} ${s.name} ${s.mainCategory} ${s.mainCategoryId}`
+      )
+    );
+    const top10MainId = top10Subs[0]?.mainCategoryId || null;
+
+    const customMains = visibleMainCategories
+      .filter((m) => !m.isComingSoon && !builtinMainIds.has(m.id))
+      .sort((a, b) => {
+        const tsA = Date.parse(a.updatedAt || '') || 0;
+        const tsB = Date.parse(b.updatedAt || '') || 0;
+        return tsB - tsA;
+      });
+    const newestCustomMain = customMains[0] || null;
+
+    const cards: Array<{
+      id: string;
+      kicker: string;
+      title: string;
+      description: string;
+      actionLabel: string;
+      icon: typeof Radio;
+      featured: boolean;
+      onAction: () => void;
+    }> = [];
+
+    if (top10Subs.length > 0) {
+      cards.push({
+        id: 'top10-mode',
+        kicker: 'نمط لعب جديد · Top 10',
+        title: 'تحدي «توب 10» وإنهاء السؤال المبكر',
+        description:
+          'خمنوا إجابات القائمة المرتبة واجمعوا نقاطاً أعلى للإجابات الأندر، مع خيار «إنهاء السؤال» لكشف الإجابات المتبقية وحسم الجولة في أي وقت.',
+        actionLabel: 'استكشف فئات توب 10',
+        icon: Trophy,
+        featured: true,
+        onAction: () => {
+          if (top10MainId && onSelectMainCategory) {
+            onSelectMainCategory(top10MainId);
+          } else {
+            onStartCategorySelection();
+          }
+        },
+      });
+    } else {
+      cards.push({
+        id: 'public-rooms',
+        kicker: 'اللعب الجماعي المباشر',
+        title: 'الغرف العامة والتفاعلات السريعة',
+        description:
+          'تصفّح الغرف المفتوحة وانضم بنقرة واحدة، وعدّل اسمك الظاهر، وتفاعل مع خصمك أثناء الجولة عبر رموز التفاعل الفورية.',
+        actionLabel: 'استعراض الغرف العامة',
+        icon: Radio,
+        featured: true,
+        onAction: () => onNavigate?.('online_multiplayer'),
+      });
+    }
+
+    if (top10Subs.length > 0) {
+      cards.push({
+        id: 'public-rooms',
+        kicker: 'اللعب الجماعي المباشر',
+        title: 'الغرف العامة والتفاعلات السريعة',
+        description:
+          'تصفّح الغرف المفتوحة وانضم بنقرة واحدة، وتفاعل مع خصمك أثناء الجولة مع مزامنة فورية لأسئلة Top 10 وولا كلمة.',
+        actionLabel: 'استعراض الغرف العامة',
+        icon: Radio,
+        featured: false,
+        onAction: () => onNavigate?.('online_multiplayer'),
+      });
+    }
+
+    if (newestCustomMain) {
+      cards.push({
+        id: `custom-main-${newestCustomMain.id}`,
+        kicker: 'فئة رئيسية مضافة حديثاً',
+        title: `ميادين «${newestCustomMain.name}» جاهزة للتحدي`,
+        description:
+          newestCustomMain.description ||
+          newestCustomMain.tagline ||
+          `تصفح أحدث الفئات الفرعية والأسئلة المضافة ضمن قسم ${newestCustomMain.name}.`,
+        actionLabel: `العب في ${newestCustomMain.name}`,
+        icon: Layers,
+        featured: false,
+        onAction: () => {
+          if (onSelectMainCategory) {
+            onSelectMainCategory(newestCustomMain.id);
+          } else {
+            onStartCategorySelection();
+          }
+        },
+      });
+    }
+
+    if (walaKalimaMain) {
+      cards.push({
+        id: 'wala-kalima-qr',
+        kicker: 'تحدي الموبايل والتلفاز',
+        title: 'وضع «ولا كلمة» عبر رمز QR',
+        description:
+          'امسح الرمز بجوالك لتظهر لك الكلمة السرية والممنوعات مع مؤقت متزامن وإدارة فورية للتخمينات الصحيحة والتخطي.',
+        actionLabel: 'جرّب فئات ولا كلمة',
+        icon: QrCode,
+        featured: false,
+        onAction: () => {
+          if (onSelectMainCategory) {
+            onSelectMainCategory(walaKalimaMain.id);
+          } else {
+            onStartCategorySelection();
+          }
+        },
+      });
+    }
+
+    cards.push({
+      id: 'match-history',
+      kicker: 'تحليل الأداء والمواجهات',
+      title: 'لوحة إحصائيات اللاعب وسجل المباريات',
+      description:
+        'استعرض رسومك البيانية، نسب الحسم، أكثر الفئات لعباً، وارجع إلى مبارياتك المحفوظة لاستكمالها في أي وقت.',
+      actionLabel: 'عرض مبارياتي والإحصائيات',
+      icon: History,
+      featured: false,
+      onAction: () => onNavigate?.('my_matches'),
+    });
+
+    if (cards.length < 4) {
+      cards.push({
+        id: 'custom-lists',
+        kicker: 'تخصيص المحتوى',
+        title: 'قوائم الأسئلة الخاصة والأصدقاء',
+        description:
+          'أنشئ قوائم أسئلتك الخاصة لجلسات العائلة والأصدقاء، وشارك التحدي مع قائمتك في ثوانٍ.',
+        actionLabel: 'افتح قوائمي',
+        icon: ListPlus,
+        featured: false,
+        onAction: () => onNavigate?.('my_lists'),
+      });
+    }
+
+    return cards.slice(0, 4);
+  }, [
+    visibleMainCategories,
+    subcategories,
+    onNavigate,
+    onSelectMainCategory,
+    onStartCategorySelection,
+  ]);
 
   const heroBoardCategories = useMemo(() => {
     const playable = visibleMainCategories.filter((m) => !m.isComingSoon);
@@ -607,7 +883,255 @@ export const HomePage: React.FC<HomePageProps> = ({
           </div>
         </section>
 
-        {/* SECTION 3: MAIN CATEGORIES FROM DATABASE */}
+        {/* SECTION 3: LATEST FEATURES & NEWLY ADDED CATEGORIES */}
+        <section
+          id="latest-updates"
+          aria-labelledby="latest-updates-heading"
+          className="max-w-[1320px] mx-auto px-3 sm:px-6 scroll-mt-24"
+        >
+          <div className="space-y-6 sm:space-y-8">
+            <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
+              <div className="space-y-2 text-right">
+                <p className="text-xs font-bold text-[#F07842]">
+                  ما الجديد في المنصة
+                </p>
+                <h2
+                  id="latest-updates-heading"
+                  className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-[#1B1F1C]"
+                >
+                  آخر المميزات والفئات المضافة
+                </h2>
+                <p className="text-sm md:text-base text-[#52574E] max-w-[58ch]">
+                  أحدث التحديثات التي أضيفت لتجربة اللعب الجماعي وأحدث الفئات الفرعية الجاهزة للتحدي.
+                </p>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2.5 self-start md:self-auto">
+                <div
+                  role="group"
+                  aria-label="تصفية الإضافات الجديدة"
+                  className="inline-flex items-center gap-1 p-1 bg-[#E8ECDA] border border-[#D7DCCB] rounded-xl"
+                >
+                  {(
+                    [
+                      { id: 'all', label: 'الكل' },
+                      { id: 'features', label: 'أحدث المميزات' },
+                      { id: 'categories', label: 'أحدث الفئات' },
+                    ] as const
+                  ).map((tab) => {
+                    const isActive = updatesTab === tab.id;
+                    return (
+                      <button
+                        key={tab.id}
+                        type="button"
+                        aria-pressed={isActive}
+                        onClick={() => setUpdatesTab(tab.id)}
+                        className={`min-h-[40px] px-3.5 py-2 rounded-lg text-xs sm:text-sm font-bold transition-colors whitespace-nowrap shrink-0 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#14543D] ${
+                          isActive
+                            ? 'bg-[#FFFFFF] text-[#1B1F1C] shadow-xs'
+                            : 'text-[#52574E] hover:text-[#1B1F1C]'
+                        }`}
+                      >
+                        {tab.label}
+                      </button>
+                    );
+                  })}
+                </div>
+
+                {isOnline && onRefreshLatestUpdates && (
+                  <button
+                    type="button"
+                    disabled={refreshingLatestUpdates}
+                    onClick={onRefreshLatestUpdates}
+                    title="تحديث آخر المميزات والفئات المضافة"
+                    className="min-h-[40px] px-3 py-2 rounded-xl bg-[#FFFFFF] hover:bg-[#F7F8F1] border border-[#E5E8DD] text-xs font-bold text-[#14543D] inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 shrink-0"
+                  >
+                    <RefreshCw
+                      className={`w-3.5 h-3.5 shrink-0 ${
+                        refreshingLatestUpdates ? 'animate-spin text-[#F07842]' : ''
+                      }`}
+                    />
+                    <span>{refreshingLatestUpdates ? 'جاري التحديث...' : 'تحديث'}</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Latest Features Asymmetric Bento Grid */}
+            {(updatesTab === 'all' || updatesTab === 'features') && (
+              <div className="space-y-3">
+                {updatesTab === 'all' && (
+                  <div className="flex items-center justify-between border-b border-[#E5E8DD] pb-2.5">
+                    <h3 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C]">
+                      أحدث المميزات
+                    </h3>
+                    <span className="text-xs font-semibold text-[#666B62] tabular-nums">
+                      {latestFeatures.length} إضافات متاحة الآن
+                    </span>
+                  </div>
+                )}
+
+                <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
+                  {latestFeatures
+                    .filter((f) => f.featured)
+                    .map((feat) => {
+                      const FeatureIcon = feat.icon;
+                      return (
+                        <button
+                          key={feat.id}
+                          type="button"
+                          onClick={feat.onAction}
+                          className="lg:col-span-5 text-right bg-[#14543D] hover:bg-[#124833] text-[#FFFFFF] border border-[#14543D] rounded-2xl p-5 sm:p-7 flex flex-col justify-between gap-6 transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F07842]"
+                        >
+                          <div className="space-y-4">
+                            <div className="flex items-center justify-between gap-3">
+                              <div className="w-11 h-11 rounded-xl bg-white/10 border border-white/15 flex items-center justify-center text-[#F07842] shrink-0">
+                                <FeatureIcon className="w-5 h-5" />
+                              </div>
+                              <span className="text-xs font-bold text-[#E5E8DD]">
+                                {feat.kicker}
+                              </span>
+                            </div>
+
+                            <div className="space-y-2">
+                              <h4 className="font-display text-xl sm:text-2xl font-bold text-white leading-snug">
+                                {feat.title}
+                              </h4>
+                              <p className="text-xs sm:text-sm text-[#F3F5E9]/85 leading-relaxed">
+                                {feat.description}
+                              </p>
+                            </div>
+                          </div>
+
+                          <div className="pt-3.5 border-t border-white/15 flex items-center justify-between text-xs sm:text-sm font-bold text-[#F07842]">
+                            <span>{feat.actionLabel}</span>
+                            <ArrowLeft className="w-4 h-4 shrink-0 transition-transform duration-150 group-hover:-translate-x-1" />
+                          </div>
+                        </button>
+                      );
+                    })}
+
+                  <div className="lg:col-span-7 flex flex-col gap-3.5 justify-between">
+                    {latestFeatures
+                      .filter((f) => !f.featured)
+                      .map((feat) => {
+                        const FeatureIcon = feat.icon;
+                        return (
+                          <button
+                            key={feat.id}
+                            type="button"
+                            onClick={feat.onAction}
+                            className="flex-1 text-right bg-[#FFFFFF] hover:border-[#F07842] border border-[#E5E8DD] rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 transition-colors cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F07842]"
+                          >
+                            <div className="flex items-start gap-3.5 min-w-0">
+                              <div className="w-10 h-10 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] flex items-center justify-center text-[#14543D] shrink-0 mt-0.5">
+                                <FeatureIcon className="w-5 h-5" />
+                              </div>
+                              <div className="space-y-1 min-w-0">
+                                <p className="text-xs font-semibold text-[#666B62]">
+                                  {feat.kicker}
+                                </p>
+                                <h4 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C] group-hover:text-[#F07842] transition-colors">
+                                  {feat.title}
+                                </h4>
+                                <p className="text-xs sm:text-sm text-[#52574E] leading-relaxed">
+                                  {feat.description}
+                                </p>
+                              </div>
+                            </div>
+
+                            <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#14543D] group-hover:text-[#F07842] whitespace-nowrap shrink-0 self-end sm:self-center">
+                              <span>{feat.actionLabel}</span>
+                              <ArrowLeft className="w-3.5 h-3.5 shrink-0 transition-transform duration-150 group-hover:-translate-x-1" />
+                            </span>
+                          </button>
+                        );
+                      })}
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {/* Latest Added Categories Grid */}
+            {(updatesTab === 'all' || updatesTab === 'categories') &&
+              latestAddedCategories.length > 0 && (
+                <div className="space-y-3">
+                  {updatesTab === 'all' && (
+                    <div className="flex items-center justify-between border-b border-[#E5E8DD] pb-2.5">
+                      <h3 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C]">
+                        أحدث الفئات المضافة
+                      </h3>
+                      <button
+                        type="button"
+                        onClick={onStartCategorySelection}
+                        className="text-xs font-bold text-[#14543D] hover:text-[#F07842] inline-flex items-center gap-1 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                      >
+                        <span>تصفّح جميع الفئات</span>
+                        <ArrowLeft className="w-3.5 h-3.5 shrink-0" />
+                      </button>
+                    </div>
+                  )}
+
+                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3.5 sm:gap-4">
+                    {latestAddedCategories.map(({ sub, mainId, mainName, dateLabel }) => (
+                      <motion.button
+                        key={sub.id}
+                        type="button"
+                        onClick={() => {
+                          if (onSelectMainCategory && mainId) {
+                            onSelectMainCategory(mainId);
+                          } else {
+                            onStartCategorySelection();
+                          }
+                        }}
+                        whileHover={shouldReduceMotion ? undefined : { y: -3 }}
+                        whileTap={shouldReduceMotion ? undefined : { scale: 0.99 }}
+                        transition={{ duration: 0.16, ease: EASE_OUT }}
+                        className="group text-right bg-[#FFFFFF] border border-[#E5E8DD] hover:border-[#F07842] rounded-2xl overflow-hidden flex items-stretch transition-colors cursor-pointer min-h-[104px] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F07842]"
+                      >
+                        <div className="relative w-24 sm:w-28 shrink-0 bg-[#14543D] overflow-hidden">
+                          <CategoryCardArtwork
+                            name={sub.name}
+                            mainCategory={mainName}
+                            imageUrl={sub.imageUrl}
+                          />
+                        </div>
+
+                        <div className="flex-1 min-w-0 p-3.5 sm:p-4 flex flex-col justify-between gap-2">
+                          <div className="space-y-1 min-w-0">
+                            <div className="text-[11px] font-semibold text-[#666B62] truncate tabular-nums">
+                              <span>{mainName}</span>
+                              <span aria-hidden="true" className="mx-1.5">
+                                ·
+                              </span>
+                              <span>{dateLabel}</span>
+                            </div>
+                            <h4 className="font-display text-base font-bold text-[#1B1F1C] group-hover:text-[#F07842] transition-colors truncate">
+                              {sub.name}
+                            </h4>
+                            {sub.description && (
+                              <p className="text-xs text-[#52574E] line-clamp-1">
+                                {sub.description}
+                              </p>
+                            )}
+                          </div>
+
+                          <div className="flex items-center justify-end text-xs font-bold text-[#F07842]">
+                            <span className="inline-flex items-center gap-1 whitespace-nowrap">
+                              <span>العب في هذه الفئة</span>
+                              <ArrowLeft className="w-3.5 h-3.5 shrink-0 transition-transform duration-150 group-hover:-translate-x-1" />
+                            </span>
+                          </div>
+                        </div>
+                      </motion.button>
+                    ))}
+                  </div>
+                </div>
+              )}
+          </div>
+        </section>
+
+        {/* SECTION 4: MAIN CATEGORIES FROM DATABASE */}
         {visibleMainCategories.length > 0 && (
           <section
             id="home-categories"

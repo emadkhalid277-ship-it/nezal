@@ -42,8 +42,10 @@ import {
   useEffectiveVisualEffects,
 } from '../components/GameVisualEffects';
 import {
+  getNormalizedCategoryAliasPartners,
   inferQuestionMediaType,
   matchesSubcategoryQuestion,
+  normalizeArabicCategoryName,
 } from '../services/questionService';
 import { flushPendingSeenQuestions } from '../services/seenQuestionsService';
 import { soundFX } from '../services/soundEffects';
@@ -65,6 +67,15 @@ import {
   verifySubmittedAnswer,
 } from '../utils/answerVerification';
 import { normalizeQuestionTimerDuration } from '../utils/timerDuration';
+import type { Top10RoundState } from '../types/top10';
+import { Top10RoundModal } from '../components/Top10RoundModal';
+import {
+  applyTop10Guess,
+  createInitialTop10State,
+  endTop10RoundEarly,
+  isTop10Question,
+  passTop10TurnOnTimeout,
+} from '../utils/top10Logic';
 
 interface OrderedTeamSelectionItem {
   subcategoryId: string;
@@ -215,6 +226,33 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       return null;
     });
 
+  const [top10State, setTop10State] = useState<Top10RoundState | null>(() => {
+    try {
+      const saved = localStorage.getItem(ACTIVE_MODAL_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        const sel = parsed?.activeSelection as ActiveSelectionState | undefined;
+        if (sel?.tileKey && !usedTileKeys.includes(sel.tileKey) && isTop10Question(sel.question)) {
+          if (parsed?.top10State && typeof parsed.top10State === 'object') {
+            return parsed.top10State as Top10RoundState;
+          }
+          return createInitialTop10State({
+            teams: teams.map((t, i) => ({
+              id: t.id,
+              name: t.name?.trim() || `الفريق ${i + 1}`,
+              color: t.color || '#14543D',
+            })),
+            startingTeamIndex: activeTeamIndex,
+            question: sel.question,
+          });
+        }
+      }
+    } catch {
+      // ignore storage errors
+    }
+    return null;
+  });
+
   const [answerRevealed, setAnswerRevealed] = useState<boolean>(() => {
     try {
       const saved = localStorage.getItem(ACTIVE_MODAL_STORAGE_KEY);
@@ -323,6 +361,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
   } | null>(null);
 
   const isSubmittingRef = useRef(false);
+  const top10TimeoutHandledTurnRef = useRef<string | null>(null);
   const onActiveQuestionChangeRef = useRef(onActiveQuestionChange);
   onActiveQuestionChangeRef.current = onActiveQuestionChange;
   const onRecordQuestionSeenRef = useRef(onRecordQuestionSeen);
@@ -405,6 +444,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
           ACTIVE_MODAL_STORAGE_KEY,
           JSON.stringify({
             activeSelection,
+            top10State,
             answerRevealed,
             timeLeft,
             timerPaused,
@@ -417,6 +457,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     }
   }, [
     activeSelection,
+    top10State,
     answerRevealed,
     timeLeft,
     timerPaused,
@@ -448,9 +489,11 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       answerRevealed,
       timeLeft: timeLeftRef.current,
       timerPaused,
+      top10State,
     });
   }, [
     activeSelection,
+    top10State,
     answerRevealed,
     timerPaused,
     audioPlaysUsed,
@@ -460,6 +503,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
   useEffect(() => {
     if (activeSelection && usedTileKeys.includes(activeSelection.tileKey)) {
       setActiveSelection(null);
+      setTop10State(null);
       setFeedbackBanner(null);
       setPendingJudgmentChoice(null);
       isSubmittingRef.current = false;
@@ -470,14 +514,19 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
   const isWaitingForAudioReady =
     Boolean(activeSelection) && activeMediaType === 'audio' && !mediaAudioReady;
 
-  // Primary countdown timer effect (paused automatically while audio is loading/failed)
+  const isTop10ActiveModal = Boolean(
+    activeSelection && isTop10Question(activeSelection.question) && top10State
+  );
+
+  // Primary countdown timer effect (paused automatically while audio is loading/failed or Top 10 completed)
   useEffect(() => {
     if (
       !activeSelection ||
       timerPaused ||
       isWaitingForAudioReady ||
       answerRevealed ||
-      feedbackBanner
+      feedbackBanner ||
+      top10State?.phase === 'completed'
     ) {
       prevTimeLeftRef.current = timeLeft;
       return;
@@ -508,6 +557,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     answerRevealed,
     feedbackBanner,
     timeLeft,
+    top10State?.phase,
   ]);
 
   // Resolve visual styling for each selected subcategory from its parent Main Category & selecting team
@@ -575,13 +625,16 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     const map = new Map<string, TriviaQuestion[]>();
     for (const q of approvedQuestions) {
       if (q.subcategoryId) {
-        const keyId = `${q.subcategoryId}__${q.points}`;
+        const keyId = `id:${q.subcategoryId}__${q.points}`;
         if (!map.has(keyId)) map.set(keyId, []);
         map.get(keyId)!.push(q);
       }
-      const keyName = `${q.category}__${q.points}`;
-      if (!map.has(keyName)) map.set(keyName, []);
-      map.get(keyName)!.push(q);
+      const normCat = normalizeArabicCategoryName(q.category || '');
+      if (normCat) {
+        const keyNorm = `norm:${normCat}__${q.points}`;
+        if (!map.has(keyNorm)) map.set(keyNorm, []);
+        map.get(keyNorm)!.push(q);
+      }
     }
     return map;
   }, [approvedQuestions]);
@@ -596,20 +649,39 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
   ): SlotSelectionResult => {
     const tileKey = `${subcategoryName}__${points}`;
 
-    let matching =
-      (subcategoryId && questionsBySlotMap.get(`${subcategoryId}__${points}`)) ||
-      questionsBySlotMap.get(`${subcategoryName}__${points}`);
+    const seenIds = new Set<string>();
+    const matching: TriviaQuestion[] = [];
+    const addBucket = (bucket?: TriviaQuestion[]) => {
+      if (!bucket) return;
+      for (const q of bucket) {
+        if (!seenIds.has(q.id)) {
+          seenIds.add(q.id);
+          matching.push(q);
+        }
+      }
+    };
 
-    if (!matching || matching.length === 0) {
-      matching = approvedQuestions.filter(
-        (q) =>
+    if (subcategoryId) {
+      addBucket(questionsBySlotMap.get(`id:${subcategoryId}__${points}`));
+    }
+    for (const normKey of getNormalizedCategoryAliasPartners(subcategoryName)) {
+      addBucket(questionsBySlotMap.get(`norm:${normKey}__${points}`));
+    }
+
+    if (matching.length === 0) {
+      for (const q of approvedQuestions) {
+        if (
+          q.points === points &&
           matchesSubcategoryQuestion(
             q.category,
             subcategoryName,
             q.subcategoryId,
             subcategoryId
-          ) && q.points === points
-      );
+          )
+        ) {
+          matching.push(q);
+        }
+      }
     }
 
     return selectNextQuestionForSlot({
@@ -726,6 +798,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     setExhaustionAlert(null);
     soundFX.playTileOpen();
     isSubmittingRef.current = false;
+    top10TimeoutHandledTurnRef.current = null;
     setPinnedTileQuestions((prev) =>
       prev[tileKey] === q.id ? prev : { ...prev, [tileKey]: q.id }
     );
@@ -738,6 +811,21 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       question: q,
       isRepeatedFallback: slot.isRepeatedFallback,
     });
+    if (isTop10Question(q)) {
+      setTop10State(
+        createInitialTop10State({
+          teams: teams.map((t, i) => ({
+            id: t.id,
+            name: t.name?.trim() || `الفريق ${i + 1}`,
+            color: t.color || '#14543D',
+          })),
+          startingTeamIndex: safeTeamIndex,
+          question: q,
+        })
+      );
+    } else {
+      setTop10State(null);
+    }
     setAnswerRevealed(false);
     setTimeLeft(safeTimerDuration);
     prevTimeLeftRef.current = safeTimerDuration;
@@ -760,6 +848,145 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       ? activeTeamIndex
       : 0;
   const activeTeam = teams[safeTeamIndex] || teams[0];
+
+  const top10TeamsRefList = useMemo(
+    () =>
+      teams.map((t, idx) => ({
+        id: t.id,
+        name: t.name?.trim() || `الفريق ${idx + 1}`,
+        color: t.color || '#14543D',
+      })),
+    [teams]
+  );
+
+  // Sync top10State initialization inside handleTileClick via helper below
+  const handleTop10GuessLocal = (guess: string) => {
+    if (!activeSelection || !top10State || !isTop10Question(activeSelection.question)) return;
+    if (top10State.phase === 'completed') return;
+
+    const result = applyTop10Guess({
+      state: top10State,
+      teams: top10TeamsRefList,
+      actorTeamIndex: top10State.activeTurnTeamIndex,
+      submittedText: guess,
+      authoritativeQuestion: activeSelection.question,
+    });
+
+    if (result.outcome === 'correct' || result.outcome === 'tiebreaker_correct') {
+      soundFX.playCorrect();
+    } else if (
+      result.outcome === 'wrong' ||
+      result.outcome === 'tiebreaker_wrong' ||
+      result.outcome === 'duplicate'
+    ) {
+      soundFX.playWrong();
+    }
+
+    if (result.outcome !== 'duplicate' && !result.justCompleted && result.outcome !== 'rejected') {
+      setTimeLeft(safeTimerDuration);
+      prevTimeLeftRef.current = safeTimerDuration;
+    }
+
+    setTop10State(result.nextState);
+  };
+
+  const handleTop10TimeoutOrSkipLocal = (reason: 'timeout' | 'skip') => {
+    if (!activeSelection || !top10State || !isTop10Question(activeSelection.question)) return;
+    if (top10State.phase === 'completed') return;
+
+    const result = passTop10TurnOnTimeout({
+      state: top10State,
+      teams: top10TeamsRefList,
+      authoritativeQuestion: activeSelection.question,
+      reason,
+    });
+
+    if (reason === 'skip') {
+      soundFX.playWrong();
+    }
+    if (!result.justCompleted) {
+      setTimeLeft(safeTimerDuration);
+      prevTimeLeftRef.current = safeTimerDuration;
+    }
+    setTop10State(result.nextState);
+  };
+
+  const handleEndTop10EarlyLocal = () => {
+    if (!activeSelection || !top10State || !isTop10Question(activeSelection.question)) return;
+    if (top10State.phase !== 'playing' || isSubmittingRef.current) return;
+
+    const result = endTop10RoundEarly({
+      state: top10State,
+      teams: top10TeamsRefList,
+      actorTeamIndex: top10State.activeTurnTeamIndex,
+      authoritativeQuestion: activeSelection.question,
+    });
+
+    if (result.outcome === 'rejected') return;
+
+    if (result.justCompleted) {
+      setTimerPaused(true);
+      soundFX.playCorrect();
+    } else if (result.outcome === 'tiebreaker') {
+      setTimeLeft(safeTimerDuration);
+      prevTimeLeftRef.current = safeTimerDuration;
+      setTimerPaused(false);
+      soundFX.playTimeUp();
+    }
+
+    setTop10State(result.nextState);
+  };
+
+  const handleCompleteTop10RoundLocal = () => {
+    if (
+      !activeSelection ||
+      !top10State ||
+      top10State.phase !== 'completed' ||
+      top10State.winnerTeamIndex == null ||
+      isSubmittingRef.current ||
+      usedTileKeys.includes(activeSelection.tileKey)
+    ) {
+      return;
+    }
+
+    isSubmittingRef.current = true;
+    const winnerIdx = top10State.winnerTeamIndex;
+    const capturedSelection = activeSelection;
+    soundFX.playCorrect();
+    onAwardPoints(
+      winnerIdx,
+      capturedSelection.points,
+      capturedSelection.tileKey,
+      capturedSelection.question.id,
+      playableTilesCount
+    );
+    setActiveSelection(null);
+    setTop10State(null);
+    setFeedbackBanner(null);
+    setPendingJudgmentChoice(null);
+    isSubmittingRef.current = false;
+  };
+
+  // Auto-pass turn in local Top 10 mode when countdown reaches 0
+  useEffect(() => {
+    if (
+      !isTop10ActiveModal ||
+      !activeSelection ||
+      !top10State ||
+      top10State.phase === 'completed' ||
+      timerPaused ||
+      timeLeft > 0
+    ) {
+      return;
+    }
+    const turnSig = `${activeSelection.tileKey}_${top10State.turnCount}`;
+    if (top10TimeoutHandledTurnRef.current === turnSig) return;
+    top10TimeoutHandledTurnRef.current = turnSig;
+    const timer = window.setTimeout(() => {
+      handleTop10TimeoutOrSkipLocal('timeout');
+    }, 350);
+    return () => window.clearTimeout(timer);
+  }, [isTop10ActiveModal, activeSelection, top10State, timerPaused, timeLeft]);
 
   const handleSelectWinnerTeam = (teamIndex: number) => {
     if (
@@ -896,6 +1123,9 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     if (feedbackBanner || isSubmittingRef.current) {
       return;
     }
+    if (top10State && top10State.turnCount > 0) {
+      return;
+    }
     const closingTileKey = activeSelection?.tileKey;
     if (closingTileKey) {
       setPinnedTileQuestions((prev) => {
@@ -906,6 +1136,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       });
     }
     setActiveSelection(null);
+    setTop10State(null);
     setFeedbackBanner(null);
     setPendingJudgmentChoice(null);
     setLocalTypedAnswer('');
@@ -920,13 +1151,18 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
         setZoomedImageUrl(null);
         return;
       }
-      if (activeSelection && !feedbackBanner && !isSubmittingRef.current) {
+      if (
+        activeSelection &&
+        !feedbackBanner &&
+        !isSubmittingRef.current &&
+        (!top10State || top10State.turnCount === 0)
+      ) {
         handleCloseModalWithoutScoring();
       }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [zoomedImageUrl, activeSelection, feedbackBanner]);
+  }, [zoomedImageUrl, activeSelection, feedbackBanner, top10State]);
 
   const timerRatio = Math.max(
     0,
@@ -1548,8 +1784,36 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
           </section>
         )}
 
-        {/* 3. ACTIVE QUESTION STAGE MODAL */}
-        {activeSelection && (
+        {/* 3. TOP 10 OR NORMAL QUESTION STAGE MODAL */}
+        {activeSelection && isTop10ActiveModal && top10State ? (
+          <Top10RoundModal
+            mode="local"
+            tileKey={activeSelection.tileKey}
+            subcategoryName={activeSelection.subcategoryName}
+            mainCategoryName={activeSelection.mainCategoryName}
+            points={activeSelection.points}
+            questionText={activeSelection.question.questionText}
+            difficulty={activeSelection.question.difficulty}
+            top10State={top10State}
+            teams={top10TeamsRefList}
+            timeLeft={timeLeft}
+            timerDuration={safeTimerDuration}
+            timerPaused={timerPaused}
+            onToggleTimerPause={() => setTimerPaused((p) => !p)}
+            onResetTimer={() => {
+              setTimeLeft(safeTimerDuration);
+              prevTimeLeftRef.current = safeTimerDuration;
+              setTimerPaused(false);
+            }}
+            canInteract={top10State.phase !== 'completed'}
+            canEndEarly={top10State.phase === 'playing'}
+            onSubmitGuess={handleTop10GuessLocal}
+            onSkipTurn={() => handleTop10TimeoutOrSkipLocal('skip')}
+            onEndQuestionEarly={handleEndTop10EarlyLocal}
+            onFinishRound={handleCompleteTop10RoundLocal}
+            onCloseBeforeStart={handleCloseModalWithoutScoring}
+          />
+        ) : activeSelection ? (
           <div
             className="fixed inset-0 z-50 flex items-end sm:items-center justify-center p-0 sm:p-4 bg-[#1B1F1C]/75 backdrop-blur-sm"
             role="dialog"
@@ -1943,7 +2207,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
               </div>
             </motion.div>
           </div>
-        )}
+        ) : null}
 
         {/* 4. FULLSCREEN IMAGE LIGHTBOX MODAL (Does not reveal answer) */}
         {zoomedImageUrl && activeSelection && (

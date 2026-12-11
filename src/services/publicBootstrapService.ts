@@ -19,9 +19,10 @@ import {
   hydrateDeletedBuiltinIdsCache,
   hydrateMainCategoriesCache,
   readPersistentActiveSubcategories,
+  readPersistentActiveSubcategoriesAsync,
   readPersistentContactSettings,
   readPersistentMainCategories,
-  readPublicLiteClientCacheState,
+  readPublicLiteClientCacheStateAsync,
 } from './questionService';
 import {
   DEFAULT_VISUAL_EFFECTS_SETTINGS,
@@ -58,9 +59,63 @@ export interface PublicCatalogBootstrapResult {
 }
 
 const PERSISTENT_DEDUP_SETTINGS_KEY = 'nizal_question_dedup_settings_v1';
+const PUBLIC_CATALOG_ETAG_STORAGE_KEY = 'nizal_public_catalog_etag_v1';
+const PUBLIC_CATALOG_CHECKED_AT_KEY = 'nizal_public_catalog_checked_at_v1';
 
 let inFlightLiteBootstrap: Promise<PublicCatalogBootstrapResult> | null = null;
 let inFlightFullBootstrap: Promise<PublicCatalogBootstrapResult> | null = null;
+let inFlightRevalidatePromise: Promise<{
+  changed: boolean;
+  payload?: PublicCatalogBootstrapResult;
+  checkedAt: number;
+}> | null = null;
+
+function readStoredCatalogEtag(): string {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      return localStorage.getItem(PUBLIC_CATALOG_ETAG_STORAGE_KEY) || '';
+    }
+  } catch {
+    // ignore
+  }
+  return '';
+}
+
+function writeStoredCatalogEtag(etag: string, checkedAt = Date.now()): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      if (etag) {
+        localStorage.setItem(PUBLIC_CATALOG_ETAG_STORAGE_KEY, etag);
+      }
+      localStorage.setItem(PUBLIC_CATALOG_CHECKED_AT_KEY, String(checkedAt));
+    }
+  } catch {
+    // ignore
+  }
+}
+
+export function getLastPublicCatalogCheckAt(): number {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      const val = Number(localStorage.getItem(PUBLIC_CATALOG_CHECKED_AT_KEY) || '0');
+      return Number.isFinite(val) ? val : 0;
+    }
+  } catch {
+    // ignore
+  }
+  return 0;
+}
+
+export function clearStoredPublicCatalogEtag(): void {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(PUBLIC_CATALOG_ETAG_STORAGE_KEY);
+      localStorage.removeItem(PUBLIC_CATALOG_CHECKED_AT_KEY);
+    }
+  } catch {
+    // ignore
+  }
+}
 
 function hydrateLocalDedupSettingsCache(settings: QuestionDedupSettings): void {
   try {
@@ -133,6 +188,7 @@ async function fetchFromSharedServerEndpoint(
   }
 
   const json = (await res.json()) as {
+    version?: string;
     mainCategories: MainCategoryMeta[];
     subcategories: SubcategoryItem[];
     deletedBuiltinIds: string[];
@@ -142,6 +198,13 @@ async function fetchFromSharedServerEndpoint(
     walaKalimaConfig: WalaKalimaSettings;
     questions?: TriviaQuestion[];
   };
+
+  const responseEtag = res.headers.get('ETag') || json.version || '';
+  if (responseEtag) {
+    writeStoredCatalogEtag(responseEtag, Date.now());
+  } else {
+    writeStoredCatalogEtag('', Date.now());
+  }
 
   trackFirestoreOp('questions_bootstrap', 'api_call', 1, `shared_public_catalog_${scope}`);
 
@@ -215,7 +278,7 @@ async function fetchPublicBootstrapWithFallback(
 function buildLocalCachedResult(
   scope: 'lite',
   source: 'client_cache' | 'client_swr',
-  localState: ReturnType<typeof readPublicLiteClientCacheState>,
+  localState: Awaited<ReturnType<typeof readPublicLiteClientCacheStateAsync>>,
   walaKalimaConfig: WalaKalimaSettings
 ): PublicCatalogBootstrapResult {
   return {
@@ -247,7 +310,7 @@ export async function fetchPublicCatalogBootstrap(
     if (inFlightFullBootstrap) {
       return inFlightFullBootstrap;
     }
-    const localState = readPublicLiteClientCacheState();
+    const localState = await readPublicLiteClientCacheStateAsync();
     if (localState.fresh && localState.contactSettings) {
       trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'public_lite_all_fresh');
       const wkCfg = await fetchWalaKalimaPublicConfig(false);
@@ -289,7 +352,9 @@ export async function fetchPublicCatalogBootstrap(
   const run = fetchPublicBootstrapWithFallback('lite', forceRefresh)
     .catch(async (err) => {
       const localMains = readPersistentMainCategories();
-      const localSubs = readPersistentActiveSubcategories();
+      const localSubs =
+        readPersistentActiveSubcategories() ||
+        (await readPersistentActiveSubcategoriesAsync());
       const localContact = readPersistentContactSettings();
       if (localMains && localSubs && localContact) {
         const wkCfg = await fetchWalaKalimaPublicConfig(false);
@@ -314,5 +379,123 @@ export async function fetchPublicCatalogBootstrap(
     });
 
   inFlightLiteBootstrap = run;
+  return run;
+}
+
+/**
+ * Lightweight, zero-Firestore-read-when-unchanged background revalidation against `/api/public-catalog`.
+ * Uses `If-None-Match` ETag validation so returning/active users automatically see newly added
+ * categories, subcategories, settings, and features without hitting Firestore per user.
+ */
+export async function revalidatePublicCatalogInBackground(options?: {
+  minIntervalMs?: number;
+  force?: boolean;
+}): Promise<{
+  changed: boolean;
+  payload?: PublicCatalogBootstrapResult;
+  checkedAt: number;
+}> {
+  const force = Boolean(options?.force);
+  const minIntervalMs = options?.minIntervalMs ?? 45_000;
+  const now = Date.now();
+  const lastChecked = getLastPublicCatalogCheckAt();
+
+  if (typeof navigator !== 'undefined' && navigator.onLine === false) {
+    return { changed: false, checkedAt: lastChecked };
+  }
+  if (isFirestoreQuotaPaused()) {
+    return { changed: false, checkedAt: lastChecked };
+  }
+  if (!force && lastChecked > 0 && now - lastChecked < minIntervalMs) {
+    return { changed: false, checkedAt: lastChecked };
+  }
+  if (inFlightRevalidatePromise) {
+    return inFlightRevalidatePromise;
+  }
+
+  let run: Promise<{
+    changed: boolean;
+    payload?: PublicCatalogBootstrapResult;
+    checkedAt: number;
+  }> | null = null;
+  run = (async () => {
+    const previousEtag = readStoredCatalogEtag();
+    const checkedAt = Date.now();
+    try {
+      const headers: Record<string, string> = {};
+      if (previousEtag) {
+        headers['If-None-Match'] = previousEtag;
+      }
+
+      const res = await fetch('/api/public-catalog?scope=lite', {
+        method: 'GET',
+        cache: 'no-store',
+        headers,
+      });
+
+      if (res.status === 304) {
+        writeStoredCatalogEtag(previousEtag, checkedAt);
+        trackFirestoreOp('questions_bootstrap', 'cache_hit', 1, 'public_catalog_304_unchanged');
+        return { changed: false, checkedAt };
+      }
+
+      if (res.status === 429) {
+        const body = (await res.json().catch(() => ({}))) as { error?: string };
+        triggerFirestoreQuotaCooldown(
+          'questions_bootstrap',
+          new Error(body.error || 'resource-exhausted: Firestore quota exceeded')
+        );
+        return { changed: false, checkedAt };
+      }
+
+      if (!res.ok) {
+        return { changed: false, checkedAt };
+      }
+
+      const json = (await res.json()) as {
+        version?: string;
+        mainCategories: MainCategoryMeta[];
+        subcategories: SubcategoryItem[];
+        deletedBuiltinIds: string[];
+        contactSettings: ContactSettings;
+        questionDedupSettings: QuestionDedupSettings;
+        visualEffectsSettings: VisualEffectsSettings;
+        walaKalimaConfig: WalaKalimaSettings;
+      };
+
+      const nextEtag = res.headers.get('ETag') || json.version || '';
+      writeStoredCatalogEtag(nextEtag, checkedAt);
+
+      const payload = hydrateAllFromServerPayload({
+        scope: 'lite',
+        source: 'server_shared',
+        mainCategories: json.mainCategories,
+        subcategories: json.subcategories,
+        deletedBuiltinIds: Array.isArray(json.deletedBuiltinIds) ? json.deletedBuiltinIds : [],
+        contactSettings: json.contactSettings,
+        questionDedupSettings: json.questionDedupSettings || DEFAULT_QUESTION_DEDUP_SETTINGS,
+        visualEffectsSettings: json.visualEffectsSettings || DEFAULT_VISUAL_EFFECTS_SETTINGS,
+        walaKalimaConfig: json.walaKalimaConfig,
+      });
+
+      const changed = !previousEtag || (Boolean(nextEtag) && nextEtag !== previousEtag);
+      trackFirestoreOp(
+        'questions_bootstrap',
+        'api_call',
+        1,
+        changed ? 'public_catalog_revalidated_changed' : 'public_catalog_revalidated_same'
+      );
+
+      return { changed, payload, checkedAt };
+    } catch {
+      return { changed: false, checkedAt: lastChecked };
+    } finally {
+      if (inFlightRevalidatePromise === run) {
+        inFlightRevalidatePromise = null;
+      }
+    }
+  })();
+
+  inFlightRevalidatePromise = run;
   return run;
 }

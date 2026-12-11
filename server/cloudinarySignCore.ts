@@ -389,7 +389,7 @@ export async function handleCloudinarySignRequest(
     return;
   }
 
-  const rawAuth = req.headers.authorization;
+  const rawAuth = req.headers['x-firebase-auth'] ?? req.headers.authorization;
   const authHeader = Array.isArray(rawAuth) ? rawAuth[0] || '' : rawAuth || '';
   const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!tokenMatch?.[1]) {

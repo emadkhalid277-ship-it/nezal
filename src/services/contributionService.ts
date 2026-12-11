@@ -160,7 +160,11 @@ export async function deleteUserList(userId: string, listId: string): Promise<vo
   try {
     // Delete all questions in this list first
     const qSnap = await getDocs(
-      query(collection(db, USER_QUESTIONS_COLLECTION), where('listId', '==', cleanId))
+      query(
+        collection(db, USER_QUESTIONS_COLLECTION),
+        where('userId', '==', userId),
+        where('listId', '==', cleanId)
+      )
     );
     const batch = writeBatch(db);
     qSnap.forEach((qd) => {

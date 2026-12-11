@@ -74,9 +74,12 @@ export function isDeletedBuiltinManifestDoc(
   return id === DELETED_BUILTIN_MANIFEST_DOC_ID || data?.status === 'manifest';
 }
 
-export function normalizeCatalogTimestamp(val: unknown): string {
+export function normalizeOptionalCatalogTimestamp(
+  val: unknown
+): string | undefined {
   if (typeof val === 'string' && val.trim()) {
-    return val;
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? val : undefined;
   }
   if (
     val &&
@@ -85,7 +88,11 @@ export function normalizeCatalogTimestamp(val: unknown): string {
   ) {
     return (val as { toDate: () => Date }).toDate().toISOString();
   }
-  return new Date().toISOString();
+  return undefined;
+}
+
+export function normalizeCatalogTimestamp(val: unknown): string {
+  return normalizeOptionalCatalogTimestamp(val) || new Date().toISOString();
 }
 
 export function resolveMainCategoryIdByName(
@@ -102,9 +109,13 @@ export function resolveMainCategoryIdByName(
 
 export function requiresMcqOptionsToMakeSense(
   questionText: string,
-  correctAnswer: string
+  correctAnswer: string,
+  questionType?: string
 ): boolean {
   const qText = (questionText || '').trim();
+  if (questionType === 'top10') {
+    return qText.length < 3;
+  }
   const cAns = (correctAnswer || '').trim();
   if (!cAns || qText.length < 3) return true;
   return /(أي مما يلي|أيٌّ مما يلي|أي من التالي|من بين الخيارات|اختر من الخيارات|من الخيارات التالية|أي من الخيارات|أيّ من التالي)/.test(
@@ -122,7 +133,8 @@ export function mapRawDocToQuestion(
   const rawStatus = (data.status || 'approved') as ApprovalStatus;
   const needsReview = requiresMcqOptionsToMakeSense(
     questionText,
-    correctAnswer
+    correctAnswer,
+    typeof data.questionType === 'string' ? data.questionType : undefined
   );
   const effectiveStatus: ApprovalStatus =
     rawStatus === 'approved' && needsReview ? 'pending' : rawStatus;
@@ -172,13 +184,60 @@ export function mapRawDocToQuestion(
         .map((v) => v.trim())
     : undefined;
 
+  const parsedTop10Entries = Array.isArray(data.top10Entries)
+    ? data.top10Entries
+        .filter(
+          (item): item is Record<string, unknown> =>
+            Boolean(item) && typeof item === 'object'
+        )
+        .map((item) => ({
+          rank: Number(item.rank),
+          answer: String(item.answer || '').trim(),
+          ...(Array.isArray(item.acceptedAnswers)
+            ? {
+                acceptedAnswers: item.acceptedAnswers
+                  .filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+                  .map((a) => a.trim()),
+              }
+            : {}),
+        }))
+        .filter((item) => Number.isInteger(item.rank) && item.rank >= 1 && item.rank <= 10 && item.answer.length > 0)
+        .sort((a, b) => a.rank - b.rank)
+    : undefined;
+
+  const isTop10Type =
+    data.questionType === 'top10' &&
+    Boolean(parsedTop10Entries && parsedTop10Entries.length === 10);
+
+  const parsedTop10Tiebreakers =
+    isTop10Type && Array.isArray(data.top10Tiebreakers)
+      ? data.top10Tiebreakers
+          .filter(
+            (item): item is Record<string, unknown> =>
+              Boolean(item) && typeof item === 'object'
+          )
+          .map((item, idx) => ({
+            id: String(item.id || `tb-${idx + 1}`).trim(),
+            prompt: String(item.prompt || '').trim(),
+            correctAnswer: String(item.correctAnswer || '').trim(),
+            ...(Array.isArray(item.acceptedAnswers)
+              ? {
+                  acceptedAnswers: item.acceptedAnswers
+                    .filter((a): a is string => typeof a === 'string' && a.trim().length > 0)
+                    .map((a) => a.trim()),
+                }
+              : {}),
+          }))
+          .filter((item) => item.prompt.length > 0 && item.correctAnswer.length > 0)
+      : undefined;
+
   return {
     id: typeof data.id === 'string' && data.id ? data.id : id,
     subcategoryId:
       typeof data.subcategoryId === 'string' ? data.subcategoryId : undefined,
     category: String(data.category || ''),
     questionText,
-    questionType: 'direct',
+    questionType: isTop10Type ? 'top10' : 'direct',
     mediaType: resolvedMediaType,
     difficulty: data.difficulty as DifficultyLevel,
     points: Number(data.points || 100) as PointValue,
@@ -186,6 +245,20 @@ export function mapRawDocToQuestion(
     correctAnswer,
     ...(rawAcceptedAnswers && rawAcceptedAnswers.length > 0
       ? { acceptedAnswers: rawAcceptedAnswers }
+      : {}),
+    ...(isTop10Type && parsedTop10Entries
+      ? {
+          top10Entries: parsedTop10Entries,
+          ...(typeof data.top10Criteria === 'string' && data.top10Criteria.trim()
+            ? { top10Criteria: data.top10Criteria.trim() }
+            : {}),
+          ...(typeof data.top10RelevantDate === 'string' && data.top10RelevantDate.trim()
+            ? { top10RelevantDate: data.top10RelevantDate.trim() }
+            : {}),
+          ...(parsedTop10Tiebreakers && parsedTop10Tiebreakers.length > 0
+            ? { top10Tiebreakers: parsedTop10Tiebreakers }
+            : {}),
+        }
       : {}),
     explanation: String(data.explanation || ''),
     source: String(data.source || ''),
@@ -226,8 +299,8 @@ export function mapRawDocToSubcategory(
     isDeleted: data.isDeleted === true,
     imageUrl: typeof data.imageUrl === 'string' ? data.imageUrl : '',
     authorId: options?.sanitizeAuthor ? '' : rawAuthorId,
-    createdAt: normalizeCatalogTimestamp(data.createdAt),
-    updatedAt: normalizeCatalogTimestamp(data.updatedAt),
+    createdAt: normalizeOptionalCatalogTimestamp(data.createdAt),
+    updatedAt: normalizeOptionalCatalogTimestamp(data.updatedAt),
   };
 }
 
@@ -354,7 +427,7 @@ export function mergeMainCategoriesFromDocs(
           : existingDef?.borderTint || '#C5DDD1',
       iconName: resolvedIcon,
       updatedBy: options?.sanitizeAuthor ? '' : String(data.updatedBy || ''),
-      updatedAt: normalizeCatalogTimestamp(data.updatedAt),
+      updatedAt: normalizeOptionalCatalogTimestamp(data.updatedAt),
     });
   }
 

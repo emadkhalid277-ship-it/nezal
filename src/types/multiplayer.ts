@@ -1,4 +1,5 @@
 import type { QuestionMediaType } from './game.ts';
+import type { Top10RoundState } from './top10.ts';
 
 export type RoomStatus =
   | 'waiting_for_opponent'
@@ -81,6 +82,9 @@ export interface RoomEventEntry {
   nextTurnName?: string;
   explanation?: string;
   openedByName?: string;
+  isTop10Summary?: boolean;
+  top10WinnerTeamName?: string;
+  top10InternalScores?: Record<string, number>;
   message: string;
 }
 
@@ -116,6 +120,8 @@ export interface ActiveQuestionState {
   isCorrect?: boolean | null;
   earnedPoints?: number;
   resolvedAt?: number | null;
+  isTop10?: boolean;
+  top10State?: Top10RoundState;
   isWalaKalima?: boolean;
   walaKalimaMeta?: {
     sessionId: string;
@@ -140,6 +146,19 @@ export interface ActiveQuestionState {
   };
 }
 
+export type MatchReactionSenderRole = 'host' | 'guest' | 'spectator';
+
+export interface RoomReactionEntry {
+  id: string;
+  reactionId: string;
+  kind: 'emoji' | 'phrase';
+  text: string;
+  senderUid: string;
+  senderName: string;
+  senderRole: MatchReactionSenderRole;
+  timestamp: number;
+}
+
 export interface PlayerRequest {
   id: string;
   playerId: string;
@@ -150,10 +169,29 @@ export interface PlayerRequest {
   timestamp: number;
 }
 
+export type RoomVisibility = 'private' | 'public';
+
+export interface PublicRoomListing {
+  code: string;
+  visibility: 'public';
+  hostName: string;
+  guestName: string | null;
+  status: RoomStatus;
+  hasOpenPlayerSlot: boolean;
+  playersCount: number;
+  maxPlayers: number;
+  spectatorsCount: number;
+  timerDuration: number;
+  categoriesPickedCount: number;
+  createdAt: number;
+  updatedAt: number;
+}
+
 export interface OnlineGameRoom {
   id: string; // 6-char room code
   code: string;
   mode?: 'host_vs_guest';
+  visibility?: RoomVisibility;
   hostId: string;
   hostUid?: string;
   hostName: string;
@@ -181,6 +219,7 @@ export interface OnlineGameRoom {
   activeQuestion: ActiveQuestionState | null;
   lastResolvedTurn?: RoomEventEntry | null;
   eventLog?: RoomEventEntry[];
+  reactions?: RoomReactionEntry[];
   winnerTeamId: string | null;
   winnerTeamName: string | null;
   winnerScore: number;

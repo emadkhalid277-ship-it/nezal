@@ -12,14 +12,24 @@ import {
   Trash2,
 } from 'lucide-react';
 import { AlertBanner, ModalShell, StatusBadge } from './ui';
-import { DIFFICULTY_TO_POINTS, DifficultyLevel, MainCategoryMeta } from '../types/game';
+import {
+  DIFFICULTY_TO_POINTS,
+  DifficultyLevel,
+  MainCategoryMeta,
+  SubcategoryItem,
+} from '../types/game';
 import {
   DEFAULT_WALA_KALIMA_SETTINGS,
   WALA_KALIMA_CONTENT_TYPES,
   WALA_KALIMA_POINT_LEVELS,
   WalaKalimaContentTypeId,
+  WalaKalimaDynamicOption,
   WalaKalimaSettings,
   WalaKalimaWordEntry,
+  buildWalaKalimaContentOptions,
+  doesWalaKalimaWordMatchOption,
+  getWalaKalimaOptionKeys,
+  isWalaKalimaOptionEnabled,
 } from '../types/walaKalima';
 import {
   createAdminWalaKalimaWordApi,
@@ -32,6 +42,7 @@ import {
 const DIFFICULTIES: DifficultyLevel[] = ['سهل', 'متوسط', 'صعب', 'صعب جداً', 'خبير'];
 
 interface AdminWalaKalimaSectionProps {
+  subcategories?: SubcategoryItem[];
   onSettingsUpdated?: (next: WalaKalimaSettings) => void;
   walaKalimaCategory?: MainCategoryMeta;
   comingSoonBusy?: boolean;
@@ -41,6 +52,7 @@ interface AdminWalaKalimaSectionProps {
 }
 
 export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
+  subcategories,
   onSettingsUpdated,
   walaKalimaCategory,
   comingSoonBusy = false,
@@ -90,40 +102,108 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
     void loadData();
   }, [loadData]);
 
-  const contentTypeLabelMap = useMemo(() => {
-    const map = new Map<WalaKalimaContentTypeId, string>();
-    WALA_KALIMA_CONTENT_TYPES.forEach((ct) => map.set(ct.id, ct.label));
-    return map;
-  }, []);
+  const contentOptions = useMemo(
+    () => buildWalaKalimaContentOptions(subcategories, { includeInactive: true }),
+    [subcategories]
+  );
 
-  const wordCountsByType = useMemo(() => {
-    const map = new Map<WalaKalimaContentTypeId, number>();
-    words.forEach((w) => {
-      map.set(w.contentType, (map.get(w.contentType) || 0) + 1);
+  const contentTypeLabelMap = useMemo(() => {
+    const map = new Map<string, string>();
+    WALA_KALIMA_CONTENT_TYPES.forEach((ct) => map.set(ct.id, `${ct.label} (محذوفة)`));
+    contentOptions.forEach((opt) => {
+      map.set(opt.id, opt.label);
+      if (opt.subcategoryId) map.set(opt.subcategoryId, opt.label);
+      opt.aliases.forEach((alias) => map.set(alias, opt.label));
     });
     return map;
-  }, [words]);
+  }, [contentOptions]);
+
+  const wordCountsByOptionId = useMemo(() => {
+    const map = new Map<string, number>();
+    contentOptions.forEach((opt) => {
+      const count = words.filter((w) => doesWalaKalimaWordMatchOption(w, opt)).length;
+      map.set(opt.id, count);
+    });
+    return map;
+  }, [contentOptions, words]);
+
+  const archivedTypesInWords = useMemo(() => {
+    const counts = new Map<string, number>();
+    words.forEach((w) => {
+      const matchedActive = contentOptions.some((opt) =>
+        doesWalaKalimaWordMatchOption(w, opt)
+      );
+      if (!matchedActive) {
+        counts.set(w.contentType, (counts.get(w.contentType) || 0) + 1);
+      }
+    });
+    return Array.from(counts.entries()).map(([id, count]) => ({
+      id,
+      label: contentTypeLabelMap.get(id) || id,
+      count,
+    }));
+  }, [words, contentOptions, contentTypeLabelMap]);
+
+  const enabledOptionsCount = useMemo(
+    () =>
+      contentOptions.filter((opt) =>
+        isWalaKalimaOptionEnabled({ ...settings, enabled: true }, opt)
+      ).length,
+    [contentOptions, settings]
+  );
 
   const filteredWords = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
+    const selectedOpt =
+      filterType === 'all'
+        ? null
+        : contentOptions.find(
+            (opt) => opt.id === filterType || opt.aliases.includes(filterType)
+          ) || null;
     return words.filter((w) => {
-      if (filterType !== 'all' && w.contentType !== filterType) return false;
+      if (filterType !== 'all') {
+        if (selectedOpt) {
+          if (!doesWalaKalimaWordMatchOption(w, selectedOpt)) return false;
+        } else if (w.contentType !== filterType && w.subcategoryId !== filterType) {
+          return false;
+        }
+      }
       if (filterDifficulty !== 'all' && w.difficulty !== filterDifficulty) return false;
       if (q && !w.word.toLowerCase().includes(q)) return false;
       return true;
     });
-  }, [words, filterType, filterDifficulty, searchQuery]);
+  }, [words, filterType, filterDifficulty, searchQuery, contentOptions]);
 
-  const toggleContentTypeEnabled = (id: WalaKalimaContentTypeId) => {
+  const toggleContentTypeEnabled = (opt: WalaKalimaDynamicOption) => {
     setSettings((prev) => {
-      const exists = prev.enabledContentTypes.includes(id);
-      const nextList = exists
-        ? prev.enabledContentTypes.filter((x) => x !== id)
-        : [...prev.enabledContentTypes, id];
-      return {
+      const currentlyEnabled = isWalaKalimaOptionEnabled({ ...prev, enabled: true }, opt);
+      const keys = getWalaKalimaOptionKeys(opt);
+      const nextDisabled = new Set(prev.disabledContentTypes || []);
+      const nextEnabled = new Set(prev.enabledContentTypes || []);
+
+      if (currentlyEnabled) {
+        keys.forEach((k) => nextEnabled.delete(k));
+        nextDisabled.add(opt.id);
+        if (opt.subcategoryId) nextDisabled.add(opt.subcategoryId);
+      } else {
+        keys.forEach((k) => nextDisabled.delete(k));
+        nextEnabled.add(opt.id);
+      }
+
+      const candidateSettings: WalaKalimaSettings = {
         ...prev,
-        enabledContentTypes: nextList.length > 0 ? nextList : prev.enabledContentTypes,
+        enabledContentTypes: Array.from(nextEnabled),
+        disabledContentTypes: Array.from(nextDisabled),
       };
+
+      const remainingEnabled = contentOptions.filter((o) =>
+        isWalaKalimaOptionEnabled({ ...candidateSettings, enabled: true }, o)
+      ).length;
+      if (remainingEnabled === 0) {
+        return prev;
+      }
+
+      return candidateSettings;
     });
   };
 
@@ -132,12 +212,24 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
     setSavingSettings(true);
     setBanner(null);
     try {
-      const saved = await updateAdminWalaKalimaSettingsApi(settings);
+      const normalizedEnabled = contentOptions
+        .filter((opt) => isWalaKalimaOptionEnabled({ ...settings, enabled: true }, opt))
+        .map((opt) => opt.id);
+      const normalizedDisabled = contentOptions
+        .filter((opt) => !isWalaKalimaOptionEnabled({ ...settings, enabled: true }, opt))
+        .flatMap((opt) => getWalaKalimaOptionKeys(opt));
+
+      const saved = await updateAdminWalaKalimaSettingsApi({
+        ...settings,
+        enabledContentTypes:
+          normalizedEnabled.length > 0 ? normalizedEnabled : settings.enabledContentTypes,
+        disabledContentTypes: Array.from(new Set(normalizedDisabled)),
+      });
       setSettings(saved);
       onSettingsUpdated?.(saved);
       setBanner({
         type: 'success',
-        text: 'تم حفظ إعدادات فئة «ولا كلمة» وتحديث أنواع المحتوى المفعّلة بنجاح.',
+        text: 'تم حفظ إعدادات فئة «ولا كلمة» وتحديث الفئات الفرعية المفعّلة بنجاح.',
       });
     } catch (err) {
       setBanner({
@@ -152,7 +244,12 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
   const openAddWordModal = () => {
     setEditingWord(null);
     setFormWord('');
-    setFormContentType(filterType !== 'all' ? filterType : 'football_players');
+    const defaultType =
+      filterType !== 'all' &&
+      contentOptions.some((opt) => opt.id === filterType || opt.aliases.includes(filterType))
+        ? filterType
+        : contentOptions[0]?.id || 'football_players';
+    setFormContentType(defaultType);
     setFormDifficulty('متوسط');
     setFormIsActive(true);
     setWordModalOpen(true);
@@ -161,7 +258,8 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
   const openEditWordModal = (item: WalaKalimaWordEntry) => {
     setEditingWord(item);
     setFormWord(item.word);
-    setFormContentType(item.contentType);
+    const matchedOpt = contentOptions.find((opt) => doesWalaKalimaWordMatchOption(item, opt));
+    setFormContentType(matchedOpt?.id || item.contentType);
     setFormDifficulty(item.difficulty);
     setFormIsActive(item.isActive);
     setWordModalOpen(true);
@@ -177,12 +275,17 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
 
     setSavingWord(true);
     setBanner(null);
+    const selectedOption = contentOptions.find(
+      (opt) => opt.id === formContentType || opt.aliases.includes(formContentType)
+    );
     try {
       if (editingWord) {
         const updated = await updateAdminWalaKalimaWordApi(editingWord.id, {
           word: cleanWord,
           forbiddenWords: [],
           contentType: formContentType,
+          subcategoryId: selectedOption?.subcategoryId,
+          subcategoryName: selectedOption?.label,
           difficulty: formDifficulty,
           isActive: formIsActive,
         });
@@ -193,6 +296,8 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
           word: cleanWord,
           forbiddenWords: [],
           contentType: formContentType,
+          subcategoryId: selectedOption?.subcategoryId,
+          subcategoryName: selectedOption?.label,
           difficulty: formDifficulty,
           isActive: formIsActive,
         });
@@ -339,7 +444,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
           <div className="flex items-center gap-2">
             <Settings2 className="w-5 h-5 text-[#14543D]" />
             <h3 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C]">
-              قواعد الجولة وأنواع المحتوى (11 فئة)
+              قواعد الجولة والفئات الفرعية ({contentOptions.length} فئة)
             </h3>
           </div>
 
@@ -413,21 +518,21 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
           </div>
         </div>
 
-        {/* 11 Content Types Activation Grid */}
+        {/* Dynamic Subcategories Activation Grid */}
         <div className="space-y-2.5">
           <div className="text-xs font-bold text-[#52574E]">
-            تفعيل أو إيقاف أنواع المحتوى ({settings.enabledContentTypes.length} من{' '}
-            {WALA_KALIMA_CONTENT_TYPES.length} مفعّلة):
+            تفعيل أو إيقاف الفئات الفرعية لولا كلمة ({enabledOptionsCount} من{' '}
+            {contentOptions.length} مفعّلة):
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2.5">
-            {WALA_KALIMA_CONTENT_TYPES.map((ct) => {
-              const isEnabled = settings.enabledContentTypes.includes(ct.id);
-              const count = wordCountsByType.get(ct.id) || 0;
+            {contentOptions.map((opt) => {
+              const isEnabled = isWalaKalimaOptionEnabled({ ...settings, enabled: true }, opt);
+              const count = wordCountsByOptionId.get(opt.id) || 0;
               return (
                 <button
-                  key={ct.id}
+                  key={opt.subcategoryId || opt.id}
                   type="button"
-                  onClick={() => toggleContentTypeEnabled(ct.id)}
+                  onClick={() => toggleContentTypeEnabled(opt)}
                   className={`p-3 rounded-2xl border-2 text-right flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                     isEnabled
                       ? 'bg-[#EAF2EE] border-[#14543D] text-[#14543D]'
@@ -435,9 +540,10 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                   }`}
                 >
                   <div className="min-w-0">
-                    <div className="text-xs sm:text-sm font-bold truncate">{ct.label}</div>
+                    <div className="text-xs sm:text-sm font-bold truncate">{opt.label}</div>
                     <div className="text-[11px] font-mono tabular-nums opacity-80">
                       {count} بطاقة
+                      {opt.isActive === false ? ' · موقوفة من الفئات' : ''}
                     </div>
                   </div>
                   <div
@@ -482,15 +588,24 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
           <select
             value={filterType}
             onChange={(e) => setFilterType(e.target.value as 'all' | WalaKalimaContentTypeId)}
-            aria-label="تصفية حسب نوع المحتوى"
+            aria-label="تصفية حسب الفئة الفرعية"
             className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-xs sm:text-sm font-semibold text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
           >
-            <option value="all">جميع أنواع المحتوى (11)</option>
-            {WALA_KALIMA_CONTENT_TYPES.map((ct) => (
-              <option key={ct.id} value={ct.id}>
-                {ct.label} ({wordCountsByType.get(ct.id) || 0})
+            <option value="all">جميع الفئات الفرعية ({contentOptions.length})</option>
+            {contentOptions.map((opt) => (
+              <option key={opt.subcategoryId || opt.id} value={opt.id}>
+                {opt.label} ({wordCountsByOptionId.get(opt.id) || 0})
               </option>
             ))}
+            {archivedTypesInWords.length > 0 && (
+              <optgroup label="فئات سابقة غير مضافة حالياً">
+                {archivedTypesInWords.map((arc) => (
+                  <option key={arc.id} value={arc.id}>
+                    {arc.label} ({arc.count})
+                  </option>
+                ))}
+              </optgroup>
+            )}
           </select>
 
           <select
@@ -541,7 +656,10 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                     <div className="space-y-1.5 min-w-0">
                       <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold">
                         <StatusBadge tone="green">
-                          {contentTypeLabelMap.get(item.contentType) || item.contentType}
+                          {contentTypeLabelMap.get(item.contentType) ||
+                            (item.subcategoryId && contentTypeLabelMap.get(item.subcategoryId)) ||
+                            item.subcategoryName ||
+                            item.contentType}
                         </StatusBadge>
                         <StatusBadge tone="orange">
                           {item.difficulty} · {DIFFICULTY_TO_POINTS[item.difficulty]} نقطة
@@ -660,7 +778,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[#1B1F1C] block">نوع المحتوى</label>
+              <label className="text-xs font-bold text-[#1B1F1C] block">الفئة الفرعية (ولا كلمة)</label>
               <select
                 value={formContentType}
                 onChange={(e) =>
@@ -668,11 +786,16 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                 }
                 className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-xs sm:text-sm font-semibold text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
               >
-                {WALA_KALIMA_CONTENT_TYPES.map((ct) => (
-                  <option key={ct.id} value={ct.id}>
-                    {ct.label}
+                {contentOptions.map((opt) => (
+                  <option key={opt.subcategoryId || opt.id} value={opt.id}>
+                    {opt.label}
                   </option>
                 ))}
+                {!contentOptions.some((opt) => opt.id === formContentType) && (
+                  <option value={formContentType}>
+                    {contentTypeLabelMap.get(formContentType) || formContentType}
+                  </option>
+                )}
               </select>
             </div>
 

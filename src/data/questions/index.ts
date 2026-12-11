@@ -14,6 +14,14 @@ import { GENERAL_EXPANSION } from './expansions/general.ts';
 import { GEOGRAPHY_EXPANSION } from './expansions/geography.ts';
 import { RELIGION_EXPANSION } from './expansions/religion.ts';
 import { SPORTS_EXPANSION } from './expansions/sports.ts';
+import { ANIME_AVAILABLE_EXPANSION } from './availableExpansion/animeAvailable.ts';
+import { FOOTBALL_AVAILABLE_EXPANSION } from './availableExpansion/footballAvailable.ts';
+import { GAMES_AVAILABLE_EXPANSION } from './availableExpansion/gamesAvailable.ts';
+import { GENERAL_AVAILABLE_EXPANSION } from './availableExpansion/generalAvailable.ts';
+import { GEOGRAPHY_AVAILABLE_EXPANSION } from './availableExpansion/geographyAvailable.ts';
+import { RELIGION_AVAILABLE_EXPANSION } from './availableExpansion/religionAvailable.ts';
+import { SPORTS_AVAILABLE_EXPANSION } from './availableExpansion/sportsAvailable.ts';
+import { TOP10_QUESTIONS } from './top10.ts';
 import type { TriviaQuestion } from '../../types/game.ts';
 import { DEFAULT_SUBCATEGORIES } from '../categoriesAndSeed.ts';
 
@@ -23,6 +31,104 @@ interface SubcategoryMeta {
   mainCategoryId: string;
   mainCategory: string;
 }
+
+/**
+ * Exact metadata for the 78 currently active & playable subcategories across
+ * the 7 available main categories (excluding deleted and coming-soon categories).
+ */
+const LIVE_AVAILABLE_SUBCATEGORIES_META: SubcategoryMeta[] = [
+  // عام (9)
+  { id: 'sub-general-info', name: 'معلومات عامة', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1793868508434-gnge', name: 'سيارات', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1793868587059-qe2t', name: 'منتجات', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1793868616868-ng5b', name: 'مطاعم', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1793868623827-l2tp', name: 'شعارات', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1793868708153-q5t9', name: 'لغة وادب', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1793868719579-3w3j', name: 'تطبيقات', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1793868728531-5gjp', name: 'عالم الشعر', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1793868743806-1yh9', name: 'امثال والغاز', mainCategoryId: 'main-general', mainCategory: 'عام' },
+
+  // كرة قدم (14)
+  { id: 'sub-1793868782501-qijy', name: 'كرة القدم', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868788878-1lrm', name: 'كاس العالم', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868795118-w1as', name: 'كاس الخليج', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868803319-967b', name: 'دوري ابطال اوروبا', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868824715-c9g0', name: 'البالون دور', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868836411-4a99', name: 'كرة القدم السعودية', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868878965-3ltz', name: 'الدوري الانجليزي', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868890094-o8rb', name: 'الدوريات الخمس الكبرى', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868909116-eclb', name: 'شعارات كرة القدم', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868927295-meqw', name: 'كرة القدم القديمة', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868935213-ivzm', name: 'منتخبات', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793868942472-0s4q', name: 'خمن اللاعب', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793869315670-lkne', name: 'الدوري الاسباني', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+  { id: 'sub-1793869383154-82b4', name: 'ملاعب', mainCategoryId: 'main-football', mainCategory: 'كرة قدم' },
+
+  // رياضة (5)
+  { id: 'sub-1793869086761-jwof', name: 'كرة السلة', mainCategoryId: 'main-sports', mainCategory: 'رياضة' },
+  { id: 'sub-1793869090336-n3l6', name: 'تنس', mainCategoryId: 'main-sports', mainCategory: 'رياضة' },
+  { id: 'sub-1793869125079-nchi', name: 'مصارعة', mainCategoryId: 'main-sports', mainCategory: 'رياضة' },
+  { id: 'sub-1793869136861-8zgs', name: 'فورملا ون', mainCategoryId: 'main-sports', mainCategory: 'رياضة' },
+  { id: 'sub-1793869150079-k1mv', name: 'ملاكمة UFC', mainCategoryId: 'main-sports', mainCategory: 'رياضة' },
+
+  // الدين (9)
+  { id: 'sub-1793868990183-dkn4', name: 'القران الكريم', mainCategoryId: 'main-religion', mainCategory: 'الدين' },
+  { id: 'sub-1793868995561-z4l9', name: 'اسلاميات', mainCategoryId: 'main-religion', mainCategory: 'الدين' },
+  { id: 'sub-1793869001595-s2bz', name: 'قصص الانبياء', mainCategoryId: 'main-religion', mainCategory: 'الدين' },
+  { id: 'sub-1793869008869-gftk', name: 'الصحابة', mainCategoryId: 'main-religion', mainCategory: 'الدين' },
+  { id: 'sub-1793869014953-f9hm', name: 'جزء عم', mainCategoryId: 'main-religion', mainCategory: 'الدين' },
+  { id: 'sub-1793869023013-613z', name: 'خمن القارئ', mainCategoryId: 'main-religion', mainCategory: 'الدين' },
+  { id: 'sub-1793869034239-1d7p', name: 'احاديث', mainCategoryId: 'main-religion', mainCategory: 'الدين' },
+  { id: 'sub-1793869050604-30kd', name: 'السيرة النبوية', mainCategoryId: 'main-religion', mainCategory: 'الدين' },
+  { id: 'sub-1793869073798-fqec', name: 'اكمل الاية', mainCategoryId: 'main-religion', mainCategory: 'الدين' },
+
+  // جغرافيا وتاريخ (10)
+  { id: 'sub-1793869548530-pbnl', name: 'دول وعواصم', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+  { id: 'sub-1793869557496-rzc6', name: 'خمن الدولة', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+  { id: 'sub-1793869565270-1a41', name: 'اعلام', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+  { id: 'sub-1793869574475-1c01', name: 'جغرافيا', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+  { id: 'sub-1793869580018-bsyz', name: 'العرب', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+  { id: 'sub-1793869590220-1sh2', name: 'الخليج', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+  { id: 'sub-1793869610500-z2w4', name: 'لغات ولهجات', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+  { id: 'sub-1793869622160-kgkl', name: 'خرائط', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+  { id: 'sub-1793869629123-pkyu', name: 'عملات العالم', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+  { id: 'sub-1793869646128-xnsk', name: 'الحرب العالمية', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+
+  // أنمي (20)
+  { id: 'sub-1793869726278-cwoj', name: 'انمي عام', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869735465-hdu8', name: 'هجوم العمالقة', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869740582-xk3e', name: 'ون بيس', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869748207-d5sk', name: 'ناروتو', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869754945-ttsx', name: 'ديث نوت', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869762598-g4nt', name: 'ديمون سلاير', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869768701-9ram', name: 'كونان', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869773918-jw32', name: 'بليتش', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869786566-8j82', name: 'هنتر x هنتر', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869797648-iski', name: 'سولو ليفيلينغ', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869808346-jyfm', name: 'بلاك كلوفر', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869815104-2vv8', name: 'دراغون بول', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869824767-xi0e', name: 'جوجوتسو كايسن', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869834144-p2j6', name: 'من اكون', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869840126-siu8', name: 'خمن الانمي', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869848669-enk8', name: 'الجيل الجديد', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869857110-6mgu', name: 'انميات رياضية', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869869646-7xmi', name: 'اسلحة انمي', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869876347-9yck', name: 'قصة انمي', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+  { id: 'sub-1793869883128-wmht', name: 'سبيستون', mainCategoryId: 'main-anime', mainCategory: 'أنمي' },
+
+  // ألعاب (11)
+  { id: 'sub-1793870003427-6o59', name: 'العاب عام', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+  { id: 'sub-1793870011382-09mr', name: 'ريد ديد', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+  { id: 'sub-1793870018104-27jz', name: 'ماين كرافت', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+  { id: 'sub-1793870029869-bu1o', name: 'الدن رينق', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+  { id: 'sub-1793870039968-7zq2', name: 'رزدننت ايفل', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+  { id: 'sub-1793870058811-7uyn', name: 'ميتل قير', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+  { id: 'sub-1793870077826-14p7', name: 'روكيت ليق', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+  { id: 'sub-1793870085317-in2o', name: 'فورتنايت', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+  { id: 'sub-1793870093102-m2zb', name: 'فيفا', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+  { id: 'sub-1793870111720-nbmz', name: 'خمن الشخصية', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+  { id: 'sub-1793870120396-hyhl', name: 'خمن اللعبة', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+];
 
 function normalizeName(name: string): string {
   return name
@@ -328,6 +434,77 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
         appendExpansionBatch(meta, qList);
       }
     }
+  }
+
+  const liveAvailableMetaById = new Map<string, SubcategoryMeta>(
+    LIVE_AVAILABLE_SUBCATEGORIES_META.map(meta => [meta.id, meta])
+  );
+
+  const availableExpansionDicts: Record<string, QuestionTemplate[]>[] = [
+    GENERAL_AVAILABLE_EXPANSION,
+    FOOTBALL_AVAILABLE_EXPANSION,
+    SPORTS_AVAILABLE_EXPANSION,
+    RELIGION_AVAILABLE_EXPANSION,
+    GEOGRAPHY_AVAILABLE_EXPANSION,
+    ANIME_AVAILABLE_EXPANSION,
+    GAMES_AVAILABLE_EXPANSION,
+  ];
+
+  const appendAvailableExpansionBatch = (meta: SubcategoryMeta, qList: QuestionTemplate[]) => {
+    const startOffset = perSubcategoryCount.get(meta.id) ?? 0;
+
+    qList.forEach((q, idx) => {
+      const id = `q-avail-${meta.id}-${q.points}-${idx + 1}`;
+
+      let imageUrl: string | undefined = undefined;
+      let imageDescription: string | undefined = undefined;
+
+      for (const [keyword, visual] of Object.entries(VISUAL_IMAGES_MAP)) {
+        if (q.questionText.includes(keyword) || q.correctAnswer.includes(keyword)) {
+          imageUrl = visual.url;
+          imageDescription = visual.desc;
+          break;
+        }
+      }
+
+      results.push({
+        id,
+        subcategoryId: meta.id,
+        category: meta.name,
+        questionText: q.questionText,
+        questionType: 'direct',
+        difficulty: q.difficulty,
+        points: q.points,
+        options: [],
+        correctAnswer: q.correctAnswer,
+        ...(Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.length > 0
+          ? { acceptedAnswers: q.acceptedAnswers }
+          : {}),
+        explanation: q.explanation || '',
+        source: q.source || 'بنك أسئلة نِزال المعتمد',
+        status: 'approved',
+        imageUrl,
+        imageDescription,
+        authorId: 'system',
+        createdAt: '2026-12-08T00:00:00.000Z',
+        reviewedAt: '2026-12-08T00:00:00.000Z',
+      });
+    });
+
+    perSubcategoryCount.set(meta.id, startOffset + qList.length);
+  };
+
+  for (const dict of availableExpansionDicts) {
+    for (const [subId, qList] of Object.entries(dict)) {
+      const meta = liveAvailableMetaById.get(subId);
+      if (meta) {
+        appendAvailableExpansionBatch(meta, qList);
+      }
+    }
+  }
+
+  for (const top10Q of TOP10_QUESTIONS) {
+    results.push(top10Q);
   }
 
   return results;

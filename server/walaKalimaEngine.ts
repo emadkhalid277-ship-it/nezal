@@ -3,10 +3,14 @@ import fs from 'node:fs';
 import path from 'node:path';
 import type { Response } from 'express';
 import {
+  BUILT_IN_WALA_KALIMA_CONTENT_TYPE_IDS,
   DEFAULT_WALA_KALIMA_SETTINGS,
   WALA_KALIMA_CONTENT_TYPES,
   WALA_KALIMA_POINT_LEVELS,
+  doesWalaKalimaWordMatchOption,
   isValidWalaKalimaPointLevel,
+  isWalaKalimaOptionEnabled,
+  resolveWalaKalimaContentType,
   type WalaKalimaContentTypeId,
   type WalaKalimaCreateSessionResponse,
   type WalaKalimaEndReason,
@@ -14,6 +18,7 @@ import {
   type WalaKalimaSessionPublicStatus,
   type WalaKalimaSessionStatus,
   type WalaKalimaSettings,
+  type WalaKalimaSubcategoryLike,
   type WalaKalimaWordEntry,
 } from '../src/types/walaKalima.ts';
 import {
@@ -22,6 +27,32 @@ import {
   type DifficultyLevel,
   type PointValue,
 } from '../src/types/game.ts';
+
+type LiveWalaKalimaCatalogReader = () => {
+  subcategoriesById: Map<string, WalaKalimaSubcategoryLike>;
+} | null;
+
+let liveCatalogReader: LiveWalaKalimaCatalogReader | null = null;
+
+export function registerWalaKalimaCatalogReader(reader: LiveWalaKalimaCatalogReader): void {
+  liveCatalogReader = reader;
+}
+
+function getWarmLiveSubcategories(): WalaKalimaSubcategoryLike[] {
+  try {
+    const meta = liveCatalogReader?.();
+    if (!meta?.subcategoriesById) return [];
+    return Array.from(meta.subcategoriesById.values());
+  } catch {
+    return [];
+  }
+}
+
+const SAFE_CONTENT_TYPE_RE = /^[a-zA-Z0-9_-]{2,100}$/;
+
+function isValidContentTypeKey(raw: unknown): raw is string {
+  return typeof raw === 'string' && SAFE_CONTENT_TYPE_RE.test(raw.trim());
+}
 
 interface SeedWordTuple {
   word: string;
@@ -180,8 +211,55 @@ const SEED_WORDS_BY_TYPE: Record<WalaKalimaContentTypeId, SeedWordTuple[]> = {
   ],
 };
 
+const CUSTOM_SUBCATEGORY_STARTER_SEEDS: ReadonlyArray<{
+  contentType: string;
+  subcategoryId: string;
+  subcategoryName: string;
+  items: SeedWordTuple[];
+}> = [
+  {
+    contentType: 'sub-1796152029144-1tsh',
+    subcategoryId: 'sub-1796152029144-1tsh',
+    subcategoryName: 'ولا كلمة مهن ووظائف',
+    items: [
+      { word: 'طبيب', forbiddenWords: [], difficulty: 'سهل' },
+      { word: 'طباخ', forbiddenWords: [], difficulty: 'سهل' },
+      { word: 'حلاق', forbiddenWords: [], difficulty: 'سهل' },
+      { word: 'رجل إطفاء', forbiddenWords: [], difficulty: 'سهل' },
+      { word: 'طيار', forbiddenWords: [], difficulty: 'متوسط' },
+      { word: 'مهندس معماري', forbiddenWords: [], difficulty: 'متوسط' },
+      { word: 'مصور فوتوغرافي', forbiddenWords: [], difficulty: 'متوسط' },
+      { word: 'رائد فضاء', forbiddenWords: [], difficulty: 'صعب' },
+      { word: 'قبطان سفينة', forbiddenWords: [], difficulty: 'صعب' },
+      { word: 'جراح عظام', forbiddenWords: [], difficulty: 'صعب جداً' },
+      { word: 'مخرج سينمائي', forbiddenWords: [], difficulty: 'خبير' },
+    ],
+  },
+  {
+    contentType: 'sub-1796152101272-r50z',
+    subcategoryId: 'sub-1796152101272-r50z',
+    subcategoryName: 'ولا كلمة امثال والغاز',
+    items: [
+      { word: 'الوقت كالسيف', forbiddenWords: [], difficulty: 'سهل' },
+      { word: 'الصديق وقت الضيق', forbiddenWords: [], difficulty: 'سهل' },
+      { word: 'القرد في عين أمه غزال', forbiddenWords: [], difficulty: 'سهل' },
+      { word: 'من جد وجد', forbiddenWords: [], difficulty: 'سهل' },
+      { word: 'العقل السليم في الجسم السليم', forbiddenWords: [], difficulty: 'متوسط' },
+      { word: 'عصفور في اليد خير من عشرة على الشجرة', forbiddenWords: [], difficulty: 'متوسط' },
+      { word: 'تأتي الرياح بما لا تشتهي السفن', forbiddenWords: [], difficulty: 'متوسط' },
+      { word: 'الطيور على أشكالها تقع', forbiddenWords: [], difficulty: 'صعب' },
+      { word: 'رب صدفة خير من ألف ميعاد', forbiddenWords: [], difficulty: 'صعب' },
+      { word: 'ما كل ما يتمنى المرء يدركه', forbiddenWords: [], difficulty: 'صعب جداً' },
+      { word: 'إذا هبت رياحك فاغتنمها', forbiddenWords: [], difficulty: 'خبير' },
+    ],
+  },
+];
+
+const CUSTOM_STARTER_SEED_VERSION = 'custom_user_subcategories_2026_v1';
+
 interface PersistedDatabase {
   mechanicsVersion?: string;
+  seededCustomGroups?: string[];
   settings: WalaKalimaSettings;
   words: WalaKalimaWordEntry[];
 }
@@ -252,18 +330,83 @@ function buildInitialWords(): WalaKalimaWordEntry[] {
       });
     });
   }
+  for (const group of CUSTOM_SUBCATEGORY_STARTER_SEEDS) {
+    group.items.forEach((item, idx) => {
+      entries.push({
+        id: `wk-seed-${group.contentType}-${idx + 1}`,
+        word: item.word,
+        forbiddenWords: [],
+        contentType: group.contentType,
+        subcategoryId: group.subcategoryId,
+        subcategoryName: group.subcategoryName,
+        difficulty: item.difficulty,
+        isActive: true,
+        createdAt: nowIso,
+        updatedAt: nowIso,
+      });
+    });
+  }
   return entries;
 }
 
+function appendMissingCustomStarterSeeds(
+  words: WalaKalimaWordEntry[],
+  seededCustomGroups: string[]
+): { words: WalaKalimaWordEntry[]; seededCustomGroups: string[]; changed: boolean } {
+  if (seededCustomGroups.includes(CUSTOM_STARTER_SEED_VERSION)) {
+    return { words, seededCustomGroups, changed: false };
+  }
+  const nowIso = new Date().toISOString();
+  const nextWords = [...words];
+  const existingIds = new Set(nextWords.map((w) => w.id));
+  for (const group of CUSTOM_SUBCATEGORY_STARTER_SEEDS) {
+    group.items.forEach((item, idx) => {
+      const id = `wk-seed-${group.contentType}-${idx + 1}`;
+      if (!existingIds.has(id)) {
+        existingIds.add(id);
+        nextWords.push({
+          id,
+          word: item.word,
+          forbiddenWords: [],
+          contentType: group.contentType,
+          subcategoryId: group.subcategoryId,
+          subcategoryName: group.subcategoryName,
+          difficulty: item.difficulty,
+          isActive: true,
+          createdAt: nowIso,
+          updatedAt: nowIso,
+        });
+      }
+    });
+  }
+  return {
+    words: nextWords,
+    seededCustomGroups: [...seededCustomGroups, CUSTOM_STARTER_SEED_VERSION],
+    changed: true,
+  };
+}
+
 function sanitizeSettings(raw: Partial<WalaKalimaSettings> | undefined): WalaKalimaSettings {
-  const validContentIds = new Set<WalaKalimaContentTypeId>(
-    WALA_KALIMA_CONTENT_TYPES.map((ct) => ct.id)
-  );
-  const enabledContentTypes = Array.isArray(raw?.enabledContentTypes)
-    ? raw.enabledContentTypes.filter((id): id is WalaKalimaContentTypeId =>
-        validContentIds.has(id as WalaKalimaContentTypeId)
+  const disabledContentTypes = Array.isArray(raw?.disabledContentTypes)
+    ? Array.from(
+        new Set(
+          raw.disabledContentTypes
+            .map((id) => String(id || '').trim())
+            .filter((id) => isValidContentTypeKey(id))
+        )
       )
-    : DEFAULT_WALA_KALIMA_SETTINGS.enabledContentTypes;
+    : [];
+  const disabledSet = new Set(disabledContentTypes);
+
+  const rawEnabled = Array.isArray(raw?.enabledContentTypes)
+    ? Array.from(
+        new Set(
+          raw.enabledContentTypes
+            .map((id) => String(id || '').trim())
+            .filter((id) => isValidContentTypeKey(id) && !disabledSet.has(id))
+        )
+      )
+    : DEFAULT_WALA_KALIMA_SETTINGS.enabledContentTypes.filter((id) => !disabledSet.has(id));
 
   const timerSeconds = Math.max(
     15,
@@ -293,9 +436,10 @@ function sanitizeSettings(raw: Partial<WalaKalimaSettings> | undefined): WalaKal
     wordsPerRound,
     pointsPerCorrectWord,
     enabledContentTypes:
-      enabledContentTypes.length > 0
-        ? Array.from(new Set(enabledContentTypes))
+      rawEnabled.length > 0
+        ? rawEnabled
         : DEFAULT_WALA_KALIMA_SETTINGS.enabledContentTypes,
+    disabledContentTypes,
     updatedAt: typeof raw?.updatedAt === 'string' ? raw.updatedAt : new Date().toISOString(),
   };
 }
@@ -305,6 +449,10 @@ function loadDatabase(): PersistedDatabase {
     if (fs.existsSync(DB_FILE)) {
       const parsed = JSON.parse(fs.readFileSync(DB_FILE, 'utf8')) as Partial<PersistedDatabase>;
       if (parsed && Array.isArray(parsed.words) && parsed.words.length > 0) {
+        const prevSeededGroups = Array.isArray(parsed.seededCustomGroups)
+          ? parsed.seededCustomGroups.map(String)
+          : [];
+
         if (parsed.mechanicsVersion !== CHARADES_MECHANICS_VERSION) {
           // One-time seamless migration from legacy verbal mode to Charades (45s, actable words, skip cap)
           const seedMap = new Map<string, WalaKalimaWordEntry>(
@@ -338,6 +486,9 @@ function loadDatabase(): PersistedDatabase {
           const prevTimer = parsed.settings?.timerSeconds;
           const migrated: PersistedDatabase = {
             mechanicsVersion: CHARADES_MECHANICS_VERSION,
+            seededCustomGroups: Array.from(
+              new Set([...prevSeededGroups, CUSTOM_STARTER_SEED_VERSION])
+            ),
             settings: sanitizeSettings({
               ...parsed.settings,
               timerSeconds: !prevTimer || prevTimer === 60 ? 45 : prevTimer,
@@ -353,11 +504,17 @@ function loadDatabase(): PersistedDatabase {
           return migrated;
         }
 
-        return {
+        const customSeeded = appendMissingCustomStarterSeeds(parsed.words, prevSeededGroups);
+        const loaded: PersistedDatabase = {
           mechanicsVersion: CHARADES_MECHANICS_VERSION,
+          seededCustomGroups: customSeeded.seededCustomGroups,
           settings: sanitizeSettings(parsed.settings),
-          words: parsed.words,
+          words: customSeeded.words,
         };
+        if (customSeeded.changed) {
+          saveDatabase(loaded);
+        }
+        return loaded;
       }
     }
   } catch (err) {
@@ -366,6 +523,7 @@ function loadDatabase(): PersistedDatabase {
 
   const initial: PersistedDatabase = {
     mechanicsVersion: CHARADES_MECHANICS_VERSION,
+    seededCustomGroups: [CUSTOM_STARTER_SEED_VERSION],
     settings: { ...DEFAULT_WALA_KALIMA_SETTINGS, updatedAt: new Date().toISOString() },
     words: buildInitialWords(),
   };
@@ -623,6 +781,8 @@ export function createAdminWalaKalimaWord(input: {
   word: string;
   forbiddenWords?: string[];
   contentType: WalaKalimaContentTypeId;
+  subcategoryId?: string;
+  subcategoryName?: string;
   difficulty: DifficultyLevel;
   isActive?: boolean;
 }): WalaKalimaWordEntry {
@@ -636,10 +796,29 @@ export function createAdminWalaKalimaWord(input: {
         .filter(Boolean)
         .slice(0, 8)
     : [];
-  const validCt = WALA_KALIMA_CONTENT_TYPES.find((c) => c.id === input.contentType);
-  if (!validCt) {
+
+  const liveSubs = getWarmLiveSubcategories();
+  const cleanSubId = String(input.subcategoryId || '').trim().slice(0, 100);
+  const cleanSubName = String(input.subcategoryName || '').trim().slice(0, 120);
+  const rawCt = String(input.contentType || cleanSubId || '').trim().slice(0, 100);
+  if (!isValidContentTypeKey(rawCt) && !isValidContentTypeKey(cleanSubId)) {
     throw new Error('نوع المحتوى غير صالح.');
   }
+
+  const resolvedOpt = resolveWalaKalimaContentType({
+    subcategoryId: cleanSubId || (rawCt.startsWith('sub-') ? rawCt : ''),
+    subcategoryName: cleanSubName,
+    contentType: rawCt,
+    subcategories: liveSubs,
+  });
+  const finalContentType = BUILT_IN_WALA_KALIMA_CONTENT_TYPE_IDS.has(rawCt)
+    ? rawCt
+    : isValidContentTypeKey(resolvedOpt.id)
+    ? resolvedOpt.id
+    : rawCt;
+  const finalSubId = cleanSubId || resolvedOpt.subcategoryId || undefined;
+  const finalSubName = cleanSubName || resolvedOpt.subcategoryName || undefined;
+
   const validDiffs: DifficultyLevel[] = ['سهل', 'متوسط', 'صعب', 'صعب جداً', 'خبير'];
   const diff: DifficultyLevel = validDiffs.includes(input.difficulty) ? input.difficulty : 'متوسط';
   const nowIso = new Date().toISOString();
@@ -648,7 +827,9 @@ export function createAdminWalaKalimaWord(input: {
     id: `wk-${Date.now()}-${crypto.randomBytes(3).toString('hex')}`,
     word: cleanWord,
     forbiddenWords: cleanForbidden,
-    contentType: validCt.id,
+    contentType: finalContentType,
+    ...(finalSubId ? { subcategoryId: finalSubId } : {}),
+    ...(finalSubName ? { subcategoryName: finalSubName } : {}),
     difficulty: diff,
     isActive: input.isActive !== undefined ? Boolean(input.isActive) : true,
     createdAt: nowIso,
@@ -666,6 +847,8 @@ export function updateAdminWalaKalimaWord(
     word: string;
     forbiddenWords?: string[];
     contentType: WalaKalimaContentTypeId;
+    subcategoryId: string;
+    subcategoryName: string;
     difficulty: DifficultyLevel;
     isActive: boolean;
   }>
@@ -687,12 +870,34 @@ export function updateAdminWalaKalimaWord(
           .filter(Boolean)
           .slice(0, 8)
       : existing.forbiddenWords || [];
-  const validCt = input.contentType
-    ? WALA_KALIMA_CONTENT_TYPES.find((c) => c.id === input.contentType)?.id
-    : existing.contentType;
-  if (!validCt) {
-    throw new Error('نوع المحتوى غير صالح.');
+
+  const liveSubs = getWarmLiveSubcategories();
+  let nextContentType = existing.contentType;
+  let nextSubId = existing.subcategoryId;
+  let nextSubName = existing.subcategoryName;
+
+  if (input.contentType !== undefined || input.subcategoryId !== undefined) {
+    const cleanSubId = String(input.subcategoryId || '').trim().slice(0, 100);
+    const cleanSubName = String(input.subcategoryName || '').trim().slice(0, 120);
+    const rawCt = String(input.contentType || cleanSubId || '').trim().slice(0, 100);
+    if (!isValidContentTypeKey(rawCt) && !isValidContentTypeKey(cleanSubId)) {
+      throw new Error('نوع المحتوى غير صالح.');
+    }
+    const resolvedOpt = resolveWalaKalimaContentType({
+      subcategoryId: cleanSubId || (rawCt.startsWith('sub-') ? rawCt : ''),
+      subcategoryName: cleanSubName,
+      contentType: rawCt,
+      subcategories: liveSubs,
+    });
+    nextContentType = BUILT_IN_WALA_KALIMA_CONTENT_TYPE_IDS.has(rawCt)
+      ? rawCt
+      : isValidContentTypeKey(resolvedOpt.id)
+      ? resolvedOpt.id
+      : rawCt;
+    nextSubId = cleanSubId || resolvedOpt.subcategoryId || undefined;
+    nextSubName = cleanSubName || resolvedOpt.subcategoryName || undefined;
   }
+
   const validDiffs: DifficultyLevel[] = ['سهل', 'متوسط', 'صعب', 'صعب جداً', 'خبير'];
   const diff =
     input.difficulty && validDiffs.includes(input.difficulty)
@@ -703,7 +908,9 @@ export function updateAdminWalaKalimaWord(
     ...existing,
     word: cleanWord,
     forbiddenWords: cleanForbidden,
-    contentType: validCt,
+    contentType: nextContentType,
+    ...(nextSubId ? { subcategoryId: nextSubId } : {}),
+    ...(nextSubName ? { subcategoryName: nextSubName } : {}),
     difficulty: diff,
     isActive: input.isActive !== undefined ? Boolean(input.isActive) : existing.isActive,
     updatedAt: new Date().toISOString(),
@@ -732,7 +939,10 @@ export function createWalaKalimaSession(params: {
   teamId: string;
   teamName: string;
   playerName: string;
-  contentType: WalaKalimaContentTypeId;
+  contentType?: WalaKalimaContentTypeId;
+  subcategoryId?: string;
+  subcategoryName?: string;
+  contentTypeLabel?: string;
   points?: number;
   preferredDifficulty?: DifficultyLevel;
 }): WalaKalimaCreateSessionResponse {
@@ -740,13 +950,34 @@ export function createWalaKalimaSession(params: {
     throw new Error('تم إيقاف فئة «ولا كلمة» مؤقتاً من لوحة التحكم.');
   }
 
-  const enabledSet = new Set(store.settings.enabledContentTypes);
-  const ctMeta =
-    WALA_KALIMA_CONTENT_TYPES.find((c) => c.id === params.contentType) ||
-    WALA_KALIMA_CONTENT_TYPES[0];
+  const liveSubs = getWarmLiveSubcategories();
+  const cleanSubId = String(params.subcategoryId || '').trim().slice(0, 100);
+  const cleanSubName = String(params.subcategoryName || '').trim().slice(0, 120);
+  const cleanCtLabel = String(params.contentTypeLabel || '').trim().slice(0, 120);
+  const rawCt = String(params.contentType || '').trim().slice(0, 100);
 
-  if (!enabledSet.has(ctMeta.id)) {
-    throw new Error(`نوع المحتوى «${ctMeta.label}» غير مفعّل حالياً من المشرف.`);
+  const ctMeta = resolveWalaKalimaContentType({
+    subcategoryId: cleanSubId,
+    subcategoryName: cleanSubName || cleanCtLabel,
+    contentType: rawCt,
+    subcategories: liveSubs,
+  });
+
+  const resolvedLabel =
+    (cleanSubId && liveSubs.find((s) => s.id === cleanSubId)?.name?.trim()) ||
+    ctMeta.label ||
+    cleanSubName ||
+    cleanCtLabel ||
+    'ولا كلمة';
+
+  if (
+    !isWalaKalimaOptionEnabled(store.settings, {
+      id: ctMeta.id,
+      subcategoryId: ctMeta.subcategoryId || cleanSubId,
+      aliases: ctMeta.aliases,
+    })
+  ) {
+    throw new Error(`نوع المحتوى «${resolvedLabel}» غير مفعّل حالياً من المشرف.`);
   }
 
   let selectedPoints: PointValue = 100;
@@ -784,14 +1015,27 @@ export function createWalaKalimaSession(params: {
     }
   }
 
-  // Build pool of words strictly belonging to the enabled content type
+  const optionForMatch = {
+    id: ctMeta.id,
+    subcategoryId: ctMeta.subcategoryId || cleanSubId || ctMeta.id,
+    aliases: Array.from(
+      new Set([ctMeta.id, ctMeta.subcategoryId, ...(ctMeta.aliases || []), cleanSubId, rawCt].filter(Boolean))
+    ),
+  };
+
+  // Build pool of words strictly belonging to the selected subcategory / content type
   let typePool = store.words.filter(
-    (w) => w.isActive && w.contentType === ctMeta.id
+    (w) => w.isActive && doesWalaKalimaWordMatchOption(w, optionForMatch)
   );
   if (typePool.length === 0) {
     // Fallback across any enabled content types so game never deadlocks if admin deleted all words of one type
     typePool = store.words.filter(
-      (w) => w.isActive && enabledSet.has(w.contentType)
+      (w) =>
+        w.isActive &&
+        isWalaKalimaOptionEnabled(store.settings, {
+          id: w.contentType,
+          subcategoryId: w.subcategoryId,
+        })
     );
   }
   if (typePool.length === 0) {
@@ -849,7 +1093,7 @@ export function createWalaKalimaSession(params: {
     teamName,
     playerName,
     contentType: ctMeta.id,
-    contentTypeLabel: ctMeta.label,
+    contentTypeLabel: resolvedLabel,
     status: 'waiting_scan',
     timerSeconds: store.settings.timerSeconds,
     maxSkips: Math.min(store.settings.maxSkips, Math.max(0, chosenWords.length - 1)),

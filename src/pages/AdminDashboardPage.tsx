@@ -64,6 +64,8 @@ import {
   SubcategoryItem,
   TARGET_QUESTIONS_PER_CATEGORY,
   TARGET_TOTAL_QUESTIONS,
+  Top10Entry,
+  Top10TiebreakerPrompt,
   TriviaQuestion,
   UserContribution,
   VisualEffectsSettings,
@@ -90,8 +92,10 @@ import {
   deleteMainCategoryFromFirestore,
   deleteQuestionFromFirestore,
   deleteSubcategorySafeFromFirestore,
+  getNormalizedCategoryAliasPartners,
   inferQuestionMediaType,
   matchesSubcategoryQuestion,
+  normalizeArabicCategoryName,
   normalizeAudioMaxPlays,
   saveContactSettingsToFirestore,
   saveMainCategoryImageToFirestore,
@@ -371,7 +375,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [statusFilter, setStatusFilter] = useState<string>('الكل');
   const [showDuplicatesOnly, setShowDuplicatesOnly] = useState(false);
   const [questionsPage, setQuestionsPage] = useState<number>(1);
-  const questionsPerPage = 50;
+  const [questionsPageSize, setQuestionsPageSize] = useState<
+    'auto' | '50' | '100' | '250' | 'all'
+  >('auto');
 
   // Reset to first page whenever question filters change
   useEffect(() => {
@@ -384,6 +390,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     statusFilter,
     showDuplicatesOnly,
     searchQuery,
+    questionsPageSize,
   ]);
 
   // Bulk Selection, Preview & Confirmation State
@@ -395,6 +402,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     status: ApprovalStatus;
     ids: string[];
   } | null>(null);
+  const [bulkStatusModalError, setBulkStatusModalError] = useState<string | null>(null);
   const [deleteConfirmModal, setDeleteConfirmModal] = useState<{
     mode: 'single' | 'bulk';
     ids: string[];
@@ -459,11 +467,22 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const [deleteSubConfirmQuestions, setDeleteSubConfirmQuestions] =
     useState(false);
 
-  // Add / Edit Question Modal State (Direct Questions: Text, Image, or Audio)
+  // Add / Edit Question Modal State (Direct Questions + Top 10)
   const [modalOpen, setModalOpen] = useState(false);
   const [editingQuestionId, setEditingQuestionId] = useState<string | null>(
     null
   );
+  const [formQuestionType, setFormQuestionType] = useState<'direct' | 'top10'>('direct');
+  const [formTop10Entries, setFormTop10Entries] = useState<Top10Entry[]>(() =>
+    Array.from({ length: 10 }, (_, idx) => ({
+      rank: idx + 1,
+      answer: '',
+      acceptedAnswers: [],
+    }))
+  );
+  const [formTop10Criteria, setFormTop10Criteria] = useState('');
+  const [formTop10RelevantDate, setFormTop10RelevantDate] = useState('');
+  const [formTop10Tiebreakers, setFormTop10Tiebreakers] = useState<Top10TiebreakerPrompt[]>([]);
   const [formCategory, setFormCategory] = useState<string>('معلومات عامة');
   const [formMediaType, setFormMediaType] = useState<QuestionMediaType>('text');
   const [formQuestionText, setFormQuestionText] = useState('');
@@ -649,11 +668,55 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     [mainCategories]
   );
 
+  const subcategoryByIdMap = useMemo(() => {
+    const map = new Map<string, SubcategoryItem>();
+    subcategories.forEach((s) => map.set(s.id, s));
+    return map;
+  }, [subcategories]);
+
+  const subcategoryByNormNameMap = useMemo(() => {
+    const map = new Map<string, SubcategoryItem>();
+    subcategories.forEach((s) => {
+      const keys = getNormalizedCategoryAliasPartners(s.name);
+      for (const k of keys) {
+        if (!map.has(k)) {
+          map.set(k, s);
+        }
+      }
+    });
+    return map;
+  }, [subcategories]);
+
   const subcategoryToMainMap = useMemo(() => {
     const map = new Map<string, MainCategoryName>();
     subcategories.forEach((s) => map.set(s.name, s.mainCategory));
     return map;
   }, [subcategories]);
+
+  const resolveSubcategoryForQuestion = useCallback(
+    (q: TriviaQuestion): SubcategoryItem | undefined => {
+      if (q.subcategoryId) {
+        const byId = subcategoryByIdMap.get(q.subcategoryId);
+        if (byId) return byId;
+      }
+      const norm = normalizeArabicCategoryName(q.category || '');
+      if (norm) {
+        const byNorm = subcategoryByNormNameMap.get(norm);
+        if (byNorm) return byNorm;
+      }
+      return undefined;
+    },
+    [subcategoryByIdMap, subcategoryByNormNameMap]
+  );
+
+  const resolveMainCategoryNameForQuestion = useCallback(
+    (q: TriviaQuestion): string => {
+      const resolvedSub = resolveSubcategoryForQuestion(q);
+      if (resolvedSub?.mainCategory) return resolvedSub.mainCategory;
+      return subcategoryToMainMap.get(q.category) || '';
+    },
+    [resolveSubcategoryForQuestion, subcategoryToMainMap]
+  );
 
   const allSubcategoryNames = useMemo(
     () => subcategories.map((s) => s.name),
@@ -696,17 +759,41 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     [questions, subcategories]
   );
 
+  const mainCategoryMatcherByNameMap = useMemo(() => {
+    const map = new Map<
+      string,
+      { subIds: Set<string>; normKeys: Set<string>; subs: SubcategoryItem[] }
+    >();
+    for (const mainCat of sortedMainCategories) {
+      const subs = subcategoriesByMainIdMap.get(mainCat.id) || [];
+      const subIds = new Set<string>();
+      const normKeys = new Set<string>();
+      for (const s of subs) {
+        subIds.add(s.id);
+        for (const k of getNormalizedCategoryAliasPartners(s.name)) {
+          normKeys.add(k);
+        }
+      }
+      map.set(mainCat.name, { subIds, normKeys, subs });
+      map.set(mainCat.id, { subIds, normKeys, subs });
+    }
+    return map;
+  }, [sortedMainCategories, subcategoriesByMainIdMap]);
+
   const questionCountByMainIdMap = useMemo(() => {
     const map = new Map<string, number>();
     for (const mainCat of sortedMainCategories) {
-      const subs = subcategoriesByMainIdMap.get(mainCat.id) || [];
-      const subIds = new Set(subs.map((s) => s.id));
-      const subNames = new Set(subs.map((s) => s.name));
+      const matcher = mainCategoryMatcherByNameMap.get(mainCat.id);
+      if (!matcher) {
+        map.set(mainCat.id, 0);
+        continue;
+      }
       let count = 0;
       for (const q of questions) {
+        const qNorm = normalizeArabicCategoryName(q.category || '');
         if (
-          (q.subcategoryId && subIds.has(q.subcategoryId)) ||
-          subNames.has(q.category)
+          (q.subcategoryId && matcher.subIds.has(q.subcategoryId)) ||
+          (qNorm && matcher.normKeys.has(qNorm))
         ) {
           count++;
         }
@@ -714,7 +801,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       map.set(mainCat.id, count);
     }
     return map;
-  }, [sortedMainCategories, subcategoriesByMainIdMap, questions]);
+  }, [sortedMainCategories, mainCategoryMatcherByNameMap, questions]);
 
   const getQuestionsForSubcategory = useCallback(
     (sub: SubcategoryItem) =>
@@ -727,12 +814,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const getQuestionsForMainCategory = useCallback(
     (mainCat: MainCategoryMeta) => {
       const subs = getSubcategoriesForMain(mainCat);
-      const subIds = new Set(subs.map((s) => s.id));
-      const subNames = new Set(subs.map((s) => s.name));
-      return questions.filter(
-        (q) =>
-          (q.subcategoryId && subIds.has(q.subcategoryId)) ||
-          subNames.has(q.category)
+      return questions.filter((q) =>
+        subs.some((sub) =>
+          matchesSubcategoryQuestion(q.category, sub.name, q.subcategoryId, sub.id)
+        )
       );
     },
     [getSubcategoriesForMain, questions]
@@ -803,14 +888,55 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     return dupIds;
   }, [questions]);
 
+  const selectedCategorySubObj = useMemo(() => {
+    if (categoryFilter === 'الكل') return null;
+    return (
+      subcategories.find(
+        (s) =>
+          s.name === categoryFilter ||
+          s.id === categoryFilter ||
+          normalizeArabicCategoryName(s.name) ===
+            normalizeArabicCategoryName(categoryFilter)
+      ) || null
+    );
+  }, [categoryFilter, subcategories]);
+
   const filteredQuestions = useMemo(() => {
+    const mainMatcher =
+      mainCategoryFilter !== 'الكل'
+        ? mainCategoryMatcherByNameMap.get(mainCategoryFilter)
+        : undefined;
+    const trimmedSearch = searchQuery.trim();
+    const termLower = trimmedSearch.toLowerCase();
+    const termNorm = trimmedSearch ? normalizeArabicCategoryName(trimmedSearch) : '';
+
     return questions.filter((q) => {
       if (mainCategoryFilter !== 'الكل') {
-        const qMain = subcategoryToMainMap.get(q.category) || '';
-        if (qMain !== mainCategoryFilter) return false;
+        if (mainMatcher) {
+          const qNorm = normalizeArabicCategoryName(q.category || '');
+          const inMainBySub =
+            (q.subcategoryId && mainMatcher.subIds.has(q.subcategoryId)) ||
+            (qNorm && mainMatcher.normKeys.has(qNorm));
+          if (!inMainBySub) return false;
+        } else {
+          const qMain = resolveMainCategoryNameForQuestion(q);
+          if (qMain !== mainCategoryFilter) return false;
+        }
       }
-      if (categoryFilter !== 'الكل' && q.category !== categoryFilter) {
-        return false;
+      if (categoryFilter !== 'الكل') {
+        const matchesCat = selectedCategorySubObj
+          ? matchesSubcategoryQuestion(
+              q.category,
+              selectedCategorySubObj.name,
+              q.subcategoryId,
+              selectedCategorySubObj.id
+            )
+          : matchesSubcategoryQuestion(
+              q.category,
+              categoryFilter,
+              q.subcategoryId
+            );
+        if (!matchesCat) return false;
       }
       if (difficultyFilter !== 'الكل' && q.difficulty !== difficultyFilter) {
         return false;
@@ -830,17 +956,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       if (showDuplicatesOnly && !duplicateIdsSet.has(q.id)) {
         return false;
       }
-      if (searchQuery.trim()) {
-        const term = searchQuery.trim().toLowerCase();
-        const inText = q.questionText.toLowerCase().includes(term);
-        const inAns = q.correctAnswer.toLowerCase().includes(term);
-        const inCat = q.category.toLowerCase().includes(term);
-        const inMainCat = (subcategoryToMainMap.get(q.category) || '')
-          .toLowerCase()
-          .includes(term);
+      if (trimmedSearch) {
+        const mainName = resolveMainCategoryNameForQuestion(q);
+        const inText =
+          q.questionText.toLowerCase().includes(termLower) ||
+          (termNorm && normalizeArabicCategoryName(q.questionText).includes(termNorm));
+        const inAns =
+          q.correctAnswer.toLowerCase().includes(termLower) ||
+          (termNorm && normalizeArabicCategoryName(q.correctAnswer).includes(termNorm));
+        const inCat =
+          q.category.toLowerCase().includes(termLower) ||
+          (termNorm && normalizeArabicCategoryName(q.category).includes(termNorm));
+        const inMainCat =
+          mainName.toLowerCase().includes(termLower) ||
+          (termNorm && normalizeArabicCategoryName(mainName).includes(termNorm));
         const inImgDesc = (q.imageDescription || '')
           .toLowerCase()
-          .includes(term);
+          .includes(termLower);
         if (!inText && !inAns && !inCat && !inMainCat && !inImgDesc) return false;
       }
       return true;
@@ -848,15 +980,29 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   }, [
     questions,
     mainCategoryFilter,
+    mainCategoryMatcherByNameMap,
     categoryFilter,
+    selectedCategorySubObj,
     difficultyFilter,
     typeFilter,
     statusFilter,
     showDuplicatesOnly,
     duplicateIdsSet,
     searchQuery,
-    subcategoryToMainMap,
+    resolveMainCategoryNameForQuestion,
   ]);
+
+  const questionsPerPage = useMemo(() => {
+    if (questionsPageSize === 'all') {
+      return Math.max(1, filteredQuestions.length);
+    }
+    if (questionsPageSize === 'auto') {
+      return filteredQuestions.length <= 250
+        ? Math.max(1, filteredQuestions.length)
+        : 100;
+    }
+    return Number(questionsPageSize);
+  }, [questionsPageSize, filteredQuestions.length]);
 
   const totalQuestionPages = Math.max(
     1,
@@ -1750,11 +1896,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setModalOpen(false);
   };
 
+  const makeEmptyTop10Entries = (): Top10Entry[] =>
+    Array.from({ length: 10 }, (_, idx) => ({
+      rank: idx + 1,
+      answer: '',
+      acceptedAnswers: [],
+    }));
+
   const openAddModal = () => {
     clearPendingQuestionImage();
     clearPendingQuestionAudio();
     setQuestionModalError(null);
     setEditingQuestionId(null);
+    setFormQuestionType('direct');
+    setFormTop10Entries(makeEmptyTop10Entries());
+    setFormTop10Criteria('');
+    setFormTop10RelevantDate('');
+    setFormTop10Tiebreakers([]);
     setFormCategory(subcategories[0]?.name || 'معلومات عامة');
     setFormMediaType('text');
     setFormQuestionText('');
@@ -1778,6 +1936,22 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     clearPendingQuestionAudio();
     setQuestionModalError(null);
     setEditingQuestionId(q.id);
+    const isT10 = q.questionType === 'top10';
+    setFormQuestionType(isT10 ? 'top10' : 'direct');
+    setFormTop10Entries(
+      isT10 && Array.isArray(q.top10Entries) && q.top10Entries.length === 10
+        ? [...q.top10Entries]
+            .sort((a, b) => a.rank - b.rank)
+            .map((e, i) => ({
+              rank: i + 1,
+              answer: e.answer || '',
+              acceptedAnswers: Array.isArray(e.acceptedAnswers) ? e.acceptedAnswers : [],
+            }))
+        : makeEmptyTop10Entries()
+    );
+    setFormTop10Criteria(q.top10Criteria || '');
+    setFormTop10RelevantDate(q.top10RelevantDate || '');
+    setFormTop10Tiebreakers(Array.isArray(q.top10Tiebreakers) ? q.top10Tiebreakers : []);
     setFormCategory(q.category);
     setFormMediaType(inferQuestionMediaType(q));
     setFormQuestionText(q.questionText);
@@ -1863,7 +2037,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setQuestionModalError(null);
     setStatusBanner(null);
 
-    if (formQuestionText.trim().length < 3 || !formCorrectAnswer.trim()) {
+    if (formQuestionText.trim().length < 3) {
+      setQuestionModalError('يرجى كتابة نص السؤال بوضوح (3 أحرف على الأقل).');
+      return;
+    }
+
+    let cleanTop10Entries: Top10Entry[] | undefined;
+    if (formQuestionType === 'top10') {
+      cleanTop10Entries = formTop10Entries.map((item, idx) => ({
+        rank: idx + 1,
+        answer: String(item.answer || '').trim(),
+        acceptedAnswers: Array.isArray(item.acceptedAnswers)
+          ? item.acceptedAnswers.map((a) => String(a).trim()).filter(Boolean)
+          : [],
+      }));
+      const missingRank = cleanTop10Entries.find((e) => !e.answer);
+      if (missingRank) {
+        setQuestionModalError(
+          `يرجى إدخال جميع الإجابات الـ 10 لسؤال Top 10 (المركز #${missingRank.rank} فارغ).`
+        );
+        return;
+      }
+    } else if (!formCorrectAnswer.trim()) {
       setQuestionModalError(
         'يرجى كتابة نص السؤال المباشر والإجابة الصحيحة المعتمدة.'
       );
@@ -1972,29 +2167,43 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       }
 
       // 3. Construct payload (never Base64 or empty media URLs)
+      const isT10 = formQuestionType === 'top10' && cleanTop10Entries?.length === 10;
+      const effectiveMediaType: QuestionMediaType = isT10 ? 'text' : formMediaType;
       const payload: CreateQuestionPayload = {
         subcategoryId: matchedSub?.id,
         category: formCategory.trim(),
         questionText: formQuestionText.trim(),
-        questionType: 'direct',
-        mediaType: formMediaType,
+        questionType: isT10 ? 'top10' : 'direct',
+        mediaType: effectiveMediaType,
         difficulty: formDifficulty,
         points: formPoints,
         options: [],
-        correctAnswer: formCorrectAnswer.trim(),
+        correctAnswer: isT10
+          ? formCorrectAnswer.trim() || cleanTop10Entries![0].answer
+          : formCorrectAnswer.trim(),
         explanation: formExplanation.trim(),
         source: formSource.trim(),
         status: formStatus,
-        imageUrl: formMediaType === 'image' ? finalImageUrl : '',
+        ...(isT10
+          ? {
+              top10Entries: cleanTop10Entries,
+              top10Criteria: formTop10Criteria.trim(),
+              top10RelevantDate: formTop10RelevantDate.trim(),
+              ...(formTop10Tiebreakers.length > 0
+                ? { top10Tiebreakers: formTop10Tiebreakers }
+                : {}),
+            }
+          : {}),
+        imageUrl: effectiveMediaType === 'image' ? finalImageUrl : '',
         imageStoragePath:
-          formMediaType === 'image' ? finalImageStoragePath : '',
+          effectiveMediaType === 'image' ? finalImageStoragePath : '',
         imageDescription:
-          formMediaType === 'image' ? formImageDescription.trim() : '',
-        audioUrl: formMediaType === 'audio' ? finalAudioUrl : '',
+          effectiveMediaType === 'image' ? formImageDescription.trim() : '',
+        audioUrl: effectiveMediaType === 'audio' ? finalAudioUrl : '',
         audioStoragePath:
-          formMediaType === 'audio' ? finalAudioStoragePath : '',
+          effectiveMediaType === 'audio' ? finalAudioStoragePath : '',
         audioMaxPlays:
-          formMediaType === 'audio'
+          effectiveMediaType === 'audio'
             ? normalizeAudioMaxPlays(formAudioMaxPlays)
             : null,
       };
@@ -2102,6 +2311,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const requestBulkStatus = (status: ApprovalStatus) => {
     if (selectedIds.length === 0) return;
+    setBulkStatusModalError(null);
     setBulkStatusConfirmModal({
       status,
       ids: [...selectedIds],
@@ -2113,22 +2323,34 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     const { status, ids } = bulkStatusConfirmModal;
     const count = ids.length;
     setActionLoading(true);
+    setBulkStatusModalError(null);
     setStatusBanner(null);
     try {
-      await bulkUpdateStatusInFirestore(ids, status);
+      const res = await bulkUpdateStatusInFirestore(ids, status);
       setBulkStatusConfirmModal(null);
-      setStatusBanner(
-        status === 'approved'
-          ? `تم اعتماد ${count} سؤال بنجاح.`
-          : `تم تحديث حالة ${count} سؤال إلى مرفوض بنجاح.`
-      );
+      if (res.writtenCount === 0) {
+        setStatusBanner(
+          status === 'approved'
+            ? `جميع الأسئلة المحددة (${count} سؤال) معتمدة مسبقاً.`
+            : `جميع الأسئلة المحددة (${count} سؤال) مرفوضة مسبقاً.`
+        );
+      } else {
+        setStatusBanner(
+          status === 'approved'
+            ? `تم اعتماد ${count} سؤال بنجاح (${res.writtenCount} تحديث في قاعدة البيانات).`
+            : `تم تحديث حالة ${count} سؤال إلى مرفوض بنجاح.`
+        );
+      }
       setSelectedIds([]);
       await onRefreshQuestions();
     } catch (err) {
       console.error('[NIZAL Bulk Status Error]', err);
-      setStatusBanner(
-        `تعذر تحديث حالة الأسئلة: ${err instanceof Error ? err.message : 'تحقق من صلاحيات المشرف أو الاتصال'}`
-      );
+      const message =
+        err instanceof Error && err.message
+          ? err.message
+          : 'تحقق من صلاحيات المشرف أو الاتصال';
+      setBulkStatusModalError(`تعذر تحديث حالة الأسئلة: ${message}`);
+      setStatusBanner(`تعذر تحديث حالة الأسئلة: ${message}`);
     } finally {
       setActionLoading(false);
     }
@@ -2263,29 +2485,45 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       if (file.name.endsWith('.json')) {
         const parsed = JSON.parse(text);
         if (Array.isArray(parsed)) {
-          itemsToCreate = parsed.map((item) => ({
-            id: item.id,
-            category:
-              typeof item.category === 'string' &&
-              item.category.trim().length >= 2
-                ? item.category.trim()
-                : 'معلومات عامة',
-            questionText: String(item.questionText || ''),
-            questionType: 'direct',
-            difficulty: DIFFICULTIES_LIST.includes(item.difficulty)
-              ? item.difficulty
-              : 'متوسط',
-            points: [100, 200, 300, 400, 500].includes(Number(item.points))
-              ? (Number(item.points) as PointValue)
-              : 200,
-            options: [],
-            correctAnswer: String(item.correctAnswer || ''),
-            explanation: String(item.explanation || ''),
-            source: String(item.source || ''),
-            status: ['approved', 'pending', 'rejected'].includes(item.status)
-              ? item.status
-              : 'approved',
-          }));
+          itemsToCreate = parsed.map((item) => {
+            const isT10 =
+              item.questionType === 'top10' &&
+              Array.isArray(item.top10Entries) &&
+              item.top10Entries.length === 10;
+            return {
+              id: item.id,
+              category:
+                typeof item.category === 'string' &&
+                item.category.trim().length >= 2
+                  ? item.category.trim()
+                  : 'معلومات عامة',
+              questionText: String(item.questionText || ''),
+              questionType: isT10 ? 'top10' : 'direct',
+              difficulty: DIFFICULTIES_LIST.includes(item.difficulty)
+                ? item.difficulty
+                : 'متوسط',
+              points: [100, 200, 300, 400, 500].includes(Number(item.points))
+                ? (Number(item.points) as PointValue)
+                : 200,
+              options: [],
+              correctAnswer: String(item.correctAnswer || ''),
+              explanation: String(item.explanation || ''),
+              source: String(item.source || ''),
+              status: ['approved', 'pending', 'rejected'].includes(item.status)
+                ? item.status
+                : 'approved',
+              ...(isT10
+                ? {
+                    top10Entries: item.top10Entries,
+                    ...(item.top10Criteria ? { top10Criteria: String(item.top10Criteria) } : {}),
+                    ...(item.top10RelevantDate ? { top10RelevantDate: String(item.top10RelevantDate) } : {}),
+                    ...(Array.isArray(item.top10Tiebreakers)
+                      ? { top10Tiebreakers: item.top10Tiebreakers }
+                      : {}),
+                  }
+                : {}),
+            };
+          });
         }
       } else if (file.name.endsWith('.csv')) {
         const lines = text
@@ -2404,7 +2642,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         return;
       }
       if (bulkStatusConfirmModal) {
-        if (!actionLoading) setBulkStatusConfirmModal(null);
+        if (!actionLoading) {
+          setBulkStatusConfirmModal(null);
+          setBulkStatusModalError(null);
+        }
         return;
       }
       if (previewQuestion) {
@@ -4300,8 +4541,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </button>
                   </div>
 
-                  <div className="text-xs text-[#52574E] font-mono tabular-nums">
-                    المطابق للتصفية: <strong className="text-[#1B1F1C]">{filteredQuestions.length}</strong> سؤال
+                  <div className="flex flex-wrap items-center gap-2.5">
+                    <select
+                      value={questionsPageSize}
+                      onChange={(e) =>
+                        setQuestionsPageSize(
+                          e.target.value as 'auto' | '50' | '100' | '250' | 'all'
+                        )
+                      }
+                      aria-label="عدد الأسئلة المعروضة"
+                      className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] focus:outline-none focus:border-[#F07842]"
+                    >
+                      <option value="auto">عرض الكل للفئة (تلقائي)</option>
+                      <option value="50">50 لكل صفحة</option>
+                      <option value="100">100 لكل صفحة</option>
+                      <option value="250">250 لكل صفحة</option>
+                      <option value="all">عرض الكل ({filteredQuestions.length})</option>
+                    </select>
+                    <div className="text-xs text-[#52574E] font-mono tabular-nums">
+                      المطابق للتصفية: <strong className="text-[#1B1F1C]">{filteredQuestions.length}</strong> سؤال
+                    </div>
                   </div>
                 </div>
 
@@ -4435,7 +4694,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           {paginatedQuestions.map((q) => {
                             const isDup = duplicateIdsSet.has(q.id);
                             const isChecked = selectedIdsSet.has(q.id);
-                            const parentMain = subcategoryToMainMap.get(q.category);
+                            const parentMain = resolveMainCategoryNameForQuestion(q);
                             const mediaKind = inferQuestionMediaType(q);
                             return (
                               <tr
@@ -4451,7 +4710,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                     checked={isChecked}
                                     onChange={(e) => {
                                       if (e.target.checked) {
-                                        setSelectedIds((prev) => [...prev, q.id]);
+                                        setSelectedIds((prev) =>
+                                          prev.includes(q.id) ? prev : [...prev, q.id]
+                                        );
                                       } else {
                                         setSelectedIds((prev) =>
                                           prev.filter((item) => item !== q.id)
@@ -4489,7 +4750,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   </div>
                                 </td>
                                 <td className="py-3.5 px-4 whitespace-nowrap">
-                                  {mediaKind === 'audio' ? (
+                                  {q.questionType === 'top10' ? (
+                                    <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#14543D] text-white text-[11px] font-bold">
+                                      Top 10 (10 إجابات)
+                                    </span>
+                                  ) : mediaKind === 'audio' ? (
                                     <div className="flex items-center gap-2">
                                       <div className="w-9 h-9 rounded-lg bg-[#EAF2EE] border border-[#C5DDD1] flex items-center justify-center shrink-0">
                                         <Volume2 className="w-4 h-4 text-[#14543D]" />
@@ -4635,7 +4900,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       {paginatedQuestions.map((q) => {
                         const isDup = duplicateIdsSet.has(q.id);
                         const isChecked = selectedIdsSet.has(q.id);
-                        const parentMain = subcategoryToMainMap.get(q.category);
+                        const parentMain = resolveMainCategoryNameForQuestion(q);
                         const mediaKind = inferQuestionMediaType(q);
                         return (
                           <div
@@ -4650,7 +4915,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   checked={isChecked}
                                   onChange={(e) => {
                                     if (e.target.checked) {
-                                      setSelectedIds((prev) => [...prev, q.id]);
+                                      setSelectedIds((prev) =>
+                                        prev.includes(q.id) ? prev : [...prev, q.id]
+                                      );
                                     } else {
                                       setSelectedIds((prev) =>
                                         prev.filter((item) => item !== q.id)
@@ -4695,6 +4962,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                             <div className="space-y-1.5">
                               <div className="text-sm font-bold text-[#1B1F1C] leading-relaxed">
+                                {q.questionType === 'top10' && (
+                                  <span className="ml-1.5 inline-flex items-center px-2 py-0.5 rounded bg-[#14543D] text-white text-[10px] font-bold">
+                                    Top 10
+                                  </span>
+                                )}
                                 {q.questionText}
                                 {isDup && (
                                   <span className="mr-1.5 text-[11px] font-bold text-[#F07842]">
@@ -5333,6 +5605,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       {/* SECTION 10: WALA KALIMA QR WORD BANK & SETTINGS */}
       {adminTab === 'wala_kalima' && (
         <AdminWalaKalimaSection
+          subcategories={subcategories}
           onSettingsUpdated={onWalaKalimaSettingsUpdated}
           walaKalimaCategory={walaKalimaMainCategory}
           comingSoonBusy={actionLoading}
@@ -6294,10 +6567,51 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               )}
 
-              {/* Question Media Type Selector */}
+              {/* Question Structure Mode Selector (Direct vs Top 10) */}
               <div className="space-y-1.5">
                 <label className="block font-bold text-[#1B1F1C]">
-                  نوع السؤال
+                  نمط السؤال في اللعب
+                </label>
+                <div className="grid grid-cols-2 gap-2">
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={() => {
+                      setFormQuestionType('direct');
+                      setQuestionModalError(null);
+                    }}
+                    className={`px-3 py-2.5 min-h-[44px] rounded-xl border text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                      formQuestionType === 'direct'
+                        ? 'bg-[#1B1F1C] text-white border-[#1B1F1C]'
+                        : 'bg-[#F3F5E9] text-[#1B1F1C] border-[#E5E8DD]'
+                    }`}
+                  >
+                    <span>سؤال مباشر (Direct)</span>
+                  </button>
+                  <button
+                    type="button"
+                    disabled={actionLoading}
+                    onClick={() => {
+                      setFormQuestionType('top10');
+                      setFormMediaType('text');
+                      setQuestionModalError(null);
+                    }}
+                    className={`px-3 py-2.5 min-h-[44px] rounded-xl border text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
+                      formQuestionType === 'top10'
+                        ? 'bg-[#14543D] text-white border-[#14543D]'
+                        : 'bg-[#F3F5E9] text-[#1B1F1C] border-[#E5E8DD]'
+                    }`}
+                  >
+                    <span>تحدي Top 10 (10 إجابات مرتبة)</span>
+                  </button>
+                </div>
+              </div>
+
+              {/* Question Media Type Selector (Only for direct questions) */}
+              {formQuestionType === 'direct' && (
+              <div className="space-y-1.5">
+                <label className="block font-bold text-[#1B1F1C]">
+                  نوع الوسائط للسؤال
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
                   <button
@@ -6352,6 +6666,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </button>
                 </div>
               </div>
+              )}
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
@@ -6682,14 +6997,94 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               )}
 
+              {formQuestionType === 'top10' && (
+                <div className="bg-[#EAF2EE]/45 border border-[#14543D]/25 rounded-2xl p-4 space-y-3">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="font-bold text-[#14543D] text-xs sm:text-sm">
+                      إجابات قائمة Top 10 (من المركز 1 = 1 نقطة إلى المركز 10 = 10 نقاط)
+                    </div>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-[#1B1F1C]">
+                        معيار التصنيف (اختياري)
+                      </label>
+                      <input
+                        type="text"
+                        value={formTop10Criteria}
+                        onChange={(e) => setFormTop10Criteria(e.target.value)}
+                        placeholder="مثال: عدد البطولات، المساحة، عدد السكان..."
+                        className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white border border-[#E5E8DD] text-xs"
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="block text-[11px] font-bold text-[#1B1F1C]">
+                        التاريخ / السنة المرجعية (اختياري)
+                      </label>
+                      <input
+                        type="text"
+                        value={formTop10RelevantDate}
+                        onChange={(e) => setFormTop10RelevantDate(e.target.value)}
+                        placeholder="مثال: 2024 أو إحصائية تاريخية"
+                        className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white border border-[#E5E8DD] text-xs"
+                      />
+                    </div>
+                  </div>
+                  <div className="space-y-2">
+                    {formTop10Entries.map((entry, idx) => (
+                      <div
+                        key={entry.rank}
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-[#E5E8DD]"
+                      >
+                        <div className="sm:col-span-2 font-mono text-xs font-bold text-[#14543D]">
+                          #{entry.rank} ({entry.rank} ن)
+                        </div>
+                        <input
+                          type="text"
+                          required
+                          value={entry.answer}
+                          onChange={(e) => {
+                            const val = e.target.value;
+                            setFormTop10Entries((prev) =>
+                              prev.map((it, i) => (i === idx ? { ...it, answer: val } : it))
+                            );
+                          }}
+                          placeholder={`الإجابة #${entry.rank}`}
+                          className="sm:col-span-5 min-h-[36px] px-2.5 py-1 rounded-lg bg-[#F3F5E9] border border-[#E5E8DD] text-xs font-bold"
+                        />
+                        <input
+                          type="text"
+                          value={(entry.acceptedAnswers || []).join('، ')}
+                          onChange={(e) => {
+                            const parts = e.target.value
+                              .split(/[،,]+/)
+                              .map((s) => s.trim())
+                              .filter(Boolean);
+                            setFormTop10Entries((prev) =>
+                              prev.map((it, i) =>
+                                i === idx ? { ...it, acceptedAnswers: parts } : it
+                              )
+                            );
+                          }}
+                          placeholder="صيغ بديلة مفصولة بفاصلة (اختياري)"
+                          className="sm:col-span-5 min-h-[36px] px-2.5 py-1 rounded-lg bg-[#F7F8F1] border border-[#E5E8DD] text-[11px]"
+                        />
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
                   <label className="block font-bold text-[#1B1F1C]">
-                    الإجابة الصحيحة المعتمدة
+                    {formQuestionType === 'top10'
+                      ? 'المركز الأول / الملخص المرجعي (اختياري)'
+                      : 'الإجابة الصحيحة المعتمدة'}
                   </label>
                   <input
                     type="text"
-                    required
+                    required={formQuestionType !== 'top10'}
                     value={formCorrectAnswer}
                     onChange={(e) => setFormCorrectAnswer(e.target.value)}
                     placeholder="اكتب الإجابة الصحيحة..."
@@ -6962,7 +7357,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     {previewQuestion.category}
                   </div>
                   <div className="text-[11px] text-[#52574E]">
-                    {subcategoryToMainMap.get(previewQuestion.category) || 'فئة عامة'} ·{' '}
+                    {resolveMainCategoryNameForQuestion(previewQuestion) || 'فئة عامة'} ·{' '}
                     {previewQuestion.difficulty}
                   </div>
                 </div>
@@ -7116,7 +7511,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               : 'تأكيد الرفض الجماعي للأسئلة'
           }
           onClick={() => {
-            if (!actionLoading) setBulkStatusConfirmModal(null);
+            if (!actionLoading) {
+              setBulkStatusConfirmModal(null);
+              setBulkStatusModalError(null);
+            }
           }}
         >
           <div
@@ -7145,7 +7543,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <button
                 type="button"
                 disabled={actionLoading}
-                onClick={() => setBulkStatusConfirmModal(null)}
+                onClick={() => {
+                  setBulkStatusConfirmModal(null);
+                  setBulkStatusModalError(null);
+                }}
                 className="min-h-[44px] sm:min-h-[36px] px-3 sm:px-2.5 rounded-lg bg-white/15 hover:bg-white/25 text-white text-xs font-bold cursor-pointer"
               >
                 إغلاق
@@ -7168,11 +7569,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
 
+              {bulkStatusModalError && (
+                <div className="bg-rose-50 border border-rose-300 text-rose-800 rounded-xl p-3 font-semibold">
+                  {bulkStatusModalError}
+                </div>
+              )}
+
               <div className="pt-2 border-t border-[#E5E8DD] flex flex-wrap items-center justify-end gap-2.5">
                 <button
                   type="button"
                   disabled={actionLoading}
-                  onClick={() => setBulkStatusConfirmModal(null)}
+                  onClick={() => {
+                    setBulkStatusConfirmModal(null);
+                    setBulkStatusModalError(null);
+                  }}
                   className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F5E9] text-[#1B1F1C] font-semibold cursor-pointer"
                 >
                   إلغاء

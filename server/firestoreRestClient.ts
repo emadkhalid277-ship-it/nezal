@@ -5,7 +5,7 @@ import {
   withJitteredRetry,
 } from '../src/utils/retryBackoff.ts';
 
-export const SERVER_QUOTA_COOLDOWN_MS = 20_000;
+export const SERVER_QUOTA_COOLDOWN_MS = 45_000;
 export const SERVER_QUOTA_EXCEEDED_MESSAGE =
   'تم تجاوز حصة قاعدة البيانات (Firestore Quota Exceeded) مؤقتاً. تم إيقاف الطلبات المتكررة لحماية الحصة، يرجى الانتظار قليلاً والمحاولة مجدداً.';
 
@@ -271,18 +271,24 @@ function objectToDocFields(obj: Record<string, unknown>): Record<string, Firesto
 }
 
 async function parseFirestoreError(res: Response): Promise<{ code: string; message: string }> {
+  const defaultMsg =
+    res.status === 429
+      ? 'Quota exceeded (HTTP 429).'
+      : `Firestore request failed (HTTP ${res.status})`;
+  const defaultCode = res.status === 429 ? 'RESOURCE_EXHAUSTED' : `HTTP_${res.status}`;
   try {
-    const payload = (await res.json()) as {
-      error?: { status?: string; message?: string };
-    };
+    const payload = (await res.json()) as
+      | { error?: { status?: string; message?: string } }
+      | Array<{ error?: { status?: string; message?: string } }>;
+    const errObj = Array.isArray(payload) ? payload[0]?.error : payload?.error;
     return {
-      code: payload?.error?.status || `HTTP_${res.status}`,
-      message: payload?.error?.message || `Firestore request failed (HTTP ${res.status})`,
+      code: errObj?.status || defaultCode,
+      message: errObj?.message || defaultMsg,
     };
   } catch {
     return {
-      code: `HTTP_${res.status}`,
-      message: `Firestore request failed (HTTP ${res.status})`,
+      code: defaultCode,
+      message: defaultMsg,
     };
   }
 }
@@ -466,6 +472,68 @@ export async function firestoreCreateDoc<T extends Record<string, unknown>>(
     data: docFieldsToObject<T>(docJson.fields),
     updateTime: docJson.updateTime,
   };
+}
+
+export async function firestoreSetDoc<T extends Record<string, unknown>>(
+  collectionPath: string,
+  docId: string,
+  data: T,
+  idToken: string
+): Promise<{ data: T; updateTime?: string }> {
+  throwIfServerQuotaCoolingDown(collectionPath, 'set');
+  const url = buildDocumentUrl(collectionPath, docId);
+
+  recordCollectionOp(collectionPath, 'writes');
+  const res = await fetch(url, {
+    method: 'PATCH',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+      'Content-Type': 'application/json',
+    },
+    body: JSON.stringify({
+      fields: objectToDocFields(data),
+    }),
+  });
+
+  if (!res.ok) {
+    const err = await parseFirestoreError(res);
+    throwMappedFirestoreError(res.status, err.code, err.message, collectionPath);
+  }
+
+  const docJson = (await res.json()) as {
+    fields?: Record<string, FirestoreRawValue>;
+    updateTime?: string;
+  };
+  return {
+    data: docFieldsToObject<T>(docJson.fields),
+    updateTime: docJson.updateTime,
+  };
+}
+
+export async function firestoreDeleteDoc(
+  collectionPath: string,
+  docId: string,
+  idToken: string
+): Promise<boolean> {
+  throwIfServerQuotaCoolingDown(collectionPath, 'delete');
+  const url = buildDocumentUrl(collectionPath, docId);
+
+  recordCollectionOp(collectionPath, 'writes');
+  const res = await fetch(url, {
+    method: 'DELETE',
+    headers: {
+      Authorization: `Bearer ${idToken}`,
+    },
+  });
+
+  if (res.status === 404) {
+    return false;
+  }
+  if (!res.ok) {
+    const err = await parseFirestoreError(res);
+    throwMappedFirestoreError(res.status, err.code, err.message, collectionPath);
+  }
+  return true;
 }
 
 export async function firestorePatchDocWithUpdateTime<T extends Record<string, unknown>>(

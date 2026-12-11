@@ -11,9 +11,13 @@ export declare function handleStartOnlineMatch(req: Request, res: Response): Pro
 export declare function handleSelectQuestion(req: Request, res: Response): Promise<void>;
 export declare function handleSubmitAnswer(req: Request, res: Response): Promise<void>;
 export declare function handleTimeoutOrSkipQuestion(req: Request, res: Response): Promise<void>;
+export declare function handleEndTop10Early(req: Request, res: Response): Promise<void>;
 export declare function handleDismissResolvedQuestion(req: Request, res: Response): Promise<void>;
 export declare function handleWalaKalimaSyncState(req: Request, res: Response): Promise<void>;
 export declare function handleWalaKalimaCommit(req: Request, res: Response): Promise<void>;
 export declare function handleFinishOnlineMatch(req: Request, res: Response): Promise<void>;
 export declare function handleRestartOnlineMatch(req: Request, res: Response): Promise<void>;
 export declare function handleClaimHostRole(req: Request, res: Response): Promise<void>;
+export declare function handleListPublicOnlineRooms(req: Request, res: Response): Promise<void>;
+export declare function handleSendRoomReaction(req: Request, res: Response): Promise<void>;
+

@@ -1283,6 +1283,133 @@ export async function resetUserSeenQuestionsByAdmin(
   }
 }
 
+export interface SinglePlayerSeenSummaryForAdmin {
+  uid: string;
+  uniqueSeenCount: number;
+  totalAppearances: number;
+  categoriesCount: number;
+  lastSeenAtMs: number;
+  topCategories: { category: string; count: number }[];
+  fromWarmCache: boolean;
+}
+
+const SINGLE_PLAYER_SEEN_CACHE_TTL_MS = 2 * 60 * 1000;
+const singlePlayerSeenAdminCache = new Map<
+  string,
+  { summary: SinglePlayerSeenSummaryForAdmin; expiresAt: number }
+>();
+
+function summarizeSeenRecordsForUid(
+  uid: string,
+  records: SeenQuestionRecord[],
+  fromWarmCache: boolean
+): SinglePlayerSeenSummaryForAdmin {
+  const uniqueIds = new Set<string>();
+  const catCounts = new Map<string, number>();
+  let totalAppearances = 0;
+  let lastSeenAtMs = 0;
+
+  for (const r of records) {
+    if (r.userId !== uid) continue;
+    const normId = normalizeSeenQuestionId(r.questionId);
+    uniqueIds.add(normId || r.questionId);
+    const appearances = Math.max(1, Number(r.seenCount) || 1);
+    totalAppearances += appearances;
+    const cat = String(r.category || '').trim() || 'عام';
+    catCounts.set(cat, (catCounts.get(cat) || 0) + 1);
+    if (r.lastSeenAtMs > lastSeenAtMs) {
+      lastSeenAtMs = r.lastSeenAtMs;
+    }
+  }
+
+  const topCategories = Array.from(catCounts.entries())
+    .map(([category, count]) => ({ category, count }))
+    .sort((a, b) => b.count - a.count || a.category.localeCompare(b.category, 'ar'))
+    .slice(0, 6);
+
+  return {
+    uid,
+    uniqueSeenCount: uniqueIds.size,
+    totalAppearances,
+    categoriesCount: catCounts.size,
+    lastSeenAtMs,
+    topCategories,
+    fromWarmCache,
+  };
+}
+
+/**
+ * Admin-only: Read-only per-player seen summary. Reuses warm adminSeenCache if available
+ * (0 Firestore reads), otherwise runs a targeted single-user query with a 2-minute cache.
+ */
+export async function fetchSinglePlayerSeenSummaryForAdmin(
+  targetUid: string,
+  forceRefresh = false
+): Promise<SinglePlayerSeenSummaryForAdmin> {
+  const cleanUid = String(targetUid || '').trim();
+  if (!cleanUid) {
+    return {
+      uid: '',
+      uniqueSeenCount: 0,
+      totalAppearances: 0,
+      categoriesCount: 0,
+      lastSeenAtMs: 0,
+      topCategories: [],
+      fromWarmCache: true,
+    };
+  }
+
+  if (!forceRefresh && adminSeenCache && adminSeenCache.expiresAt > Date.now()) {
+    trackFirestoreOp('seen_questions', 'cache_hit', 1, `admin_single_seen_warm:${cleanUid}`);
+    return summarizeSeenRecordsForUid(cleanUid, adminSeenCache.records, true);
+  }
+
+  const cached = singlePlayerSeenAdminCache.get(cleanUid);
+  if (!forceRefresh && cached && cached.expiresAt > Date.now()) {
+    trackFirestoreOp('seen_questions', 'cache_hit', 1, `admin_single_seen_cache:${cleanUid}`);
+    return cached.summary;
+  }
+
+  if (isFirestoreQuotaPaused()) {
+    trackFirestoreOp('seen_questions', 'dedup_skip', 1, 'quota_paused_admin_single_seen');
+    if (cached) return cached.summary;
+    return {
+      uid: cleanUid,
+      uniqueSeenCount: 0,
+      totalAppearances: 0,
+      categoriesCount: 0,
+      lastSeenAtMs: 0,
+      topCategories: [],
+      fromWarmCache: false,
+    };
+  }
+
+  try {
+    const records = await dbAdapter.fetchUserSeenDocs(cleanUid);
+    trackFirestoreOp(
+      'seen_questions',
+      'read',
+      Math.max(1, records.length),
+      `admin_single_seen:${cleanUid}`
+    );
+    const summary = summarizeSeenRecordsForUid(cleanUid, records, false);
+    singlePlayerSeenAdminCache.set(cleanUid, {
+      summary,
+      expiresAt: Date.now() + SINGLE_PLAYER_SEEN_CACHE_TTL_MS,
+    });
+    return summary;
+  } catch (error) {
+    if (isFirestoreQuotaExceededError(error)) {
+      triggerFirestoreQuotaCooldown('seen_questions', error);
+    }
+    handleFirestoreError(
+      error,
+      OperationType.LIST,
+      USER_SEEN_QUESTIONS_COLLECTION
+    );
+  }
+}
+
 export function resetSeenQuestionsServiceForTest(): void {
   for (const timer of flushDebounceTimers.values()) {
     clearTimeout(timer);
@@ -1298,6 +1425,7 @@ export function resetSeenQuestionsServiceForTest(): void {
   displayTokensHydrated = false;
   cachedDedupSettings = null;
   adminSeenCache = null;
+  singlePlayerSeenAdminCache.clear();
   inflightAdminFetch = null;
   dbAdapter = defaultDbAdapter;
   try {

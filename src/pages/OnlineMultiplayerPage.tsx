@@ -34,12 +34,15 @@ import {
   ArrowLeftRight,
   SkipForward,
   Edit3,
+  Globe,
 } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import {
   ActiveQuestionState,
   OnlineGameRoom,
+  PublicRoomListing,
   RoomEventEntry,
+  RoomVisibility,
   TurnRole,
 } from '../types/multiplayer';
 import {
@@ -60,7 +63,10 @@ import {
   confirmOnlineCategories,
   createOnlineRoom,
   DEFAULT_ONLINE_TEAMS,
+  dismissResolvedOnlineQuestion,
+  endTop10OnlineQuestion,
   fetchOnlineRoom,
+  fetchPublicOnlineRooms,
   getActiveOnlineRoomSession,
   getLatestRoomClockOffsetMs,
   getOrCreatePlayerProfile,
@@ -73,6 +79,7 @@ import {
   saveActiveOnlineRoomCode,
   savePlayerName,
   selectOnlineQuestion,
+  sendRoomReaction,
   submitOnlineAnswer,
   subscribeToOnlineRoom,
   syncOnlineWalaKalimaState,
@@ -89,8 +96,16 @@ import {
 import { DEFAULT_SUBCATEGORIES } from '../data/categoriesAndSeed';
 import { CategoryIcon } from '../components/CategoryIcon';
 import { InviteFriendsModal } from '../components/InviteFriendsModal';
+import { MatchReactionsPanel } from '../components/MatchReactionsPanel';
+import { GuestDisplayNameEditor } from '../components/GuestDisplayNameEditor';
 import { QuestionAudioPlayer } from '../components/QuestionAudioPlayer';
-import { inferQuestionMediaType } from '../services/questionService';
+import { validatePlayerDisplayName } from '../utils/playerDisplayName';
+import {
+  getNormalizedCategoryAliasPartners,
+  inferQuestionMediaType,
+  matchesSubcategoryQuestion,
+  normalizeArabicCategoryName,
+} from '../services/questionService';
 import { saveMatchProgressToFirestore } from '../services/matchService';
 import { flushPendingSeenQuestions } from '../services/seenQuestionsService';
 import { soundFX } from '../services/soundEffects';
@@ -113,6 +128,7 @@ import {
   WalaKalimaSettings,
 } from '../types/walaKalima';
 import { WalaKalimaBoardModal } from '../components/WalaKalimaBoardModal';
+import { Top10RoundModal } from '../components/Top10RoundModal';
 import { AlertBanner, StatusBadge } from '../components/ui';
 import {
   FIRESTORE_QUOTA_EXCEEDED_MESSAGE,
@@ -201,7 +217,7 @@ function markResolvedTurnDismissed(roomCode: string, turnId: string): void {
 
 function isBlockingActiveQuestion(aq: ActiveQuestionState | null | undefined): boolean {
   if (!aq) return false;
-  if (aq.isWalaKalima) return true;
+  if (aq.isWalaKalima || aq.isTop10) return true;
   return aq.submissionStatus !== 'resolved' && !aq.isAnswerRevealed;
 }
 
@@ -248,7 +264,18 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   );
 
   // Entry screen state
-  const [entryMode, setEntryMode] = useState<'create' | 'join'>('create');
+  const [entryMode, setEntryMode] = useState<'create' | 'join' | 'browse'>('create');
+  const [roomVisibility, setRoomVisibility] = useState<RoomVisibility>('private');
+  const [publicRooms, setPublicRooms] = useState<PublicRoomListing[]>([]);
+  const [publicRoomsLoading, setPublicRoomsLoading] = useState<boolean>(false);
+  const [publicRoomsError, setPublicRoomsError] = useState<string | null>(null);
+  const [publicLastRefreshedAt, setPublicLastRefreshedAt] = useState<number>(0);
+  const [joiningPublicCode, setJoiningPublicCode] = useState<string | null>(null);
+  const [pendingPublicJoin, setPendingPublicJoin] = useState<{
+    listing: PublicRoomListing;
+    role: 'player' | 'spectator';
+  } | null>(null);
+  const [invitePreviewCode, setInvitePreviewCode] = useState<string | null>(null);
   const [roomCodeInput, setRoomCodeInput] = useState<string>(
     initialRoomCode ? initialRoomCode.toUpperCase() : ''
   );
@@ -348,6 +375,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     openedAt: number | null;
     submissionStatus: string | null;
     lastResolvedTurnId: string | null;
+    top10FeedbackKey: string | null;
     lastActionAt: number;
     totalScore: number;
     teamScores: number[];
@@ -758,7 +786,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     };
   }, [user, autoJoinNonce, initialRoomCode, currentRoom, connectToRoomStream, applyRoomMutationSuccess, playerProfile.name, quotaState.paused]);
 
-  // Auto-join room when triggered from Friend Invite, URL ?room=, or Notification Center
+  // Prepare invitation/URL join screen so guest can review & edit their display name before entering
   useEffect(() => {
     if (!user || !autoJoinNonce || !initialRoomCode) return;
     if (lastHandledAutoJoinNonceRef.current === autoJoinNonce) return;
@@ -771,81 +799,51 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
     lastHandledAutoJoinNonceRef.current = autoJoinNonce;
 
-    if (isFirestoreQuotaPaused('online')) {
-      setErrorMsg(FIRESTORE_QUOTA_EXCEEDED_MESSAGE);
-      setEntryMode('join');
-      setRoomCodeInput(cleanCode);
-      onAutoJoinConsumed?.();
-      return;
-    }
-
-    let cancelled = false;
-    const displayName =
-      playerNameInputRef.current.trim() ||
-      user.displayName ||
-      user.email?.split('@')[0] ||
-      'لاعب نِزال';
-
     if (subscribedRoomCodeRef.current && subscribedRoomCodeRef.current !== cleanCode) {
       disconnectRoomStream();
     }
 
-    setLoading(true);
-    setErrorMsg(null);
-    savePlayerName(displayName);
+    const fallbackName =
+      playerNameInputRef.current.trim() ||
+      user.displayName ||
+      user.email?.split('@')[0] ||
+      '';
+    if (fallbackName && !playerNameInputRef.current.trim()) {
+      setPlayerNameInput(fallbackName);
+    }
 
-    const runAutoJoin = async () => {
-      try {
-        if (initialJoinRole === 'spectator') {
-          const { room } = await joinOnlineRoomAsSpectator({
-            code: cleanCode,
-            spectatorName: displayName,
-            user,
-          });
-          if (cancelled) return;
-          setPlayerProfile(getOrCreatePlayerProfile(user, displayName));
-          applyRoomMutationSuccess(room);
-          connectToRoomStream(room.code);
-        } else {
-          const { room } = await joinOnlineRoom({
-            code: cleanCode,
-            playerName: displayName,
-            user,
-          });
-          if (cancelled) return;
-          setPlayerProfile(getOrCreatePlayerProfile(user, displayName));
-          applyRoomMutationSuccess(room);
-          connectToRoomStream(room.code);
-        }
-      } catch (err: any) {
-        if (!cancelled) {
-          handleRoomActionError(err, 'تعذر الدخول إلى الغرفة تلقائياً.');
-          setEntryMode('join');
-          setRoomCodeInput(cleanCode);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-          onAutoJoinConsumed?.();
-        }
-      }
-    };
-
-    void runAutoJoin();
-    return () => {
-      cancelled = true;
-    };
+    setRoomCodeInput(cleanCode);
+    setJoinRole(initialJoinRole || 'player');
+    setEntryMode('join');
+    setInvitePreviewCode(cleanCode);
+    setErrorMsg(
+      isFirestoreQuotaPaused('online') ? FIRESTORE_QUOTA_EXCEEDED_MESSAGE : null
+    );
+    onAutoJoinConsumed?.();
   }, [
     user,
     autoJoinNonce,
     initialRoomCode,
     initialJoinRole,
     onAutoJoinConsumed,
-    connectToRoomStream,
     disconnectRoomStream,
-    applyRoomMutationSuccess,
-    handleRoomActionError,
   ]);
+
+  // Cleanup active room stream & local state immediately if user signs out
+  useEffect(() => {
+    if (!user?.uid) {
+      disconnectRoomStream();
+      if (heartbeatRef.current) {
+        window.clearInterval(heartbeatRef.current);
+        heartbeatRef.current = null;
+      }
+      autoReconnectAttemptedRef.current = false;
+      if (currentRoomRef.current) {
+        setCurrentRoom(null);
+        if (onPresenceActivityChange) onPresenceActivityChange('online', null);
+      }
+    }
+  }, [user?.uid, disconnectRoomStream]);
 
   // Cleanup on unmount
   useEffect(() => {
@@ -897,6 +895,14 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   }, [currentRoom]);
 
   const isMyTurn = Boolean(myRole && myRole === activeTurnRole);
+  const effectiveActiveTurnRole: TurnRole = useMemo(() => {
+    const aq = currentRoom?.activeQuestion;
+    if (aq?.isTop10 && aq.top10State?.currentTurnRole) {
+      return aq.top10State.currentTurnRole;
+    }
+    return activeTurnRole;
+  }, [currentRoom?.activeQuestion, activeTurnRole]);
+  const isMyActiveQuestionTurn = Boolean(myRole && myRole === effectiveActiveTurnRole);
 
   // Calibrate client-to-server clock offset for online rooms on entry, focus, and reconnect
   useEffect(() => {
@@ -1012,13 +1018,21 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       myRole &&
       !quotaState.paused
     ) {
-      const timeoutKey = `${currentRoom.code}__${q.tileKey}__${q.openedAt}`;
+      const timeoutKey = q.isTop10
+        ? `${currentRoom.code}__${q.tileKey}__${q.openedAt}__t10_${q.top10State?.turnCount ?? 0}`
+        : `${currentRoom.code}__${q.tileKey}__${q.openedAt}`;
       if (autoTimeoutFiredKeyRef.current !== timeoutKey) {
-        const delayMs = isMyTurn ? 150 : 2000;
+        const delayMs = isMyActiveQuestionTurn ? 150 : 2000;
+        const expectedTurnCount = q.top10State?.turnCount ?? 0;
         const t = window.setTimeout(() => {
           if (autoTimeoutFiredKeyRef.current === timeoutKey || isFirestoreQuotaPaused('online')) return;
           const latestQ = currentRoomRef.current?.activeQuestion;
-          if (!latestQ || latestQ.tileKey !== q.tileKey || latestQ.openedAt !== q.openedAt) {
+          if (
+            !latestQ ||
+            latestQ.tileKey !== q.tileKey ||
+            latestQ.openedAt !== q.openedAt ||
+            (q.isTop10 && (latestQ.top10State?.turnCount ?? 0) !== expectedTurnCount)
+          ) {
             return;
           }
           const verifiedRemaining = computeSyncedRemainingSeconds({
@@ -1060,7 +1074,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     clockOffsetMs,
     onlineAudioReady,
     onlineAudioLoadWaitMs,
-    isMyTurn,
+    isMyActiveQuestionTurn,
     isSpectator,
     myRole,
     quotaState.paused,
@@ -1098,12 +1112,19 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
     const teamScores = (currentRoom.teams || []).map((t) => t.score || 0);
     const totalScore = teamScores.reduce((sum, s) => sum + s, 0);
+    const aqTop10 = currentRoom.activeQuestion?.isTop10
+      ? currentRoom.activeQuestion.top10State
+      : null;
+    const top10FeedbackKey = aqTop10?.lastFeedback
+      ? `${aqTop10.turnCount}_${aqTop10.lastFeedback.status}_${aqTop10.lastFeedback.timestamp || 0}`
+      : null;
     const currentSnapshot = {
       code: currentRoom.code,
       status: currentRoom.status,
       openedAt: currentRoom.activeQuestion?.openedAt || null,
       submissionStatus: currentRoom.activeQuestion?.submissionStatus || null,
       lastResolvedTurnId: currentRoom.lastResolvedTurn?.id || null,
+      top10FeedbackKey,
       lastActionAt: currentRoom.lastActionAt || 0,
       totalScore,
       teamScores,
@@ -1118,6 +1139,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       prev.openedAt === currentSnapshot.openedAt &&
       prev.submissionStatus === currentSnapshot.submissionStatus &&
       prev.lastResolvedTurnId === currentSnapshot.lastResolvedTurnId &&
+      prev.top10FeedbackKey === currentSnapshot.top10FeedbackKey &&
       prev.lastActionAt === currentSnapshot.lastActionAt &&
       prev.totalScore === currentSnapshot.totalScore &&
       prev.teamScores[0] === teamScores[0] &&
@@ -1154,6 +1176,21 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
     if (currentSnapshot.openedAt && currentSnapshot.openedAt !== prev.openedAt) {
       soundFX.playTileOpen();
+    }
+
+    if (
+      top10FeedbackKey &&
+      top10FeedbackKey !== prev.top10FeedbackKey &&
+      aqTop10?.lastFeedback &&
+      aqTop10.phase !== 'completed'
+    ) {
+      if (aqTop10.lastFeedback.status === 'correct') {
+        soundFX.playCorrect();
+      } else if (aqTop10.lastFeedback.status === 'ended') {
+        soundFX.playTimeUp();
+      } else {
+        soundFX.playWrong();
+      }
     }
 
     // If a new active question opened or match stopped playing, dismiss any lingering local result modal
@@ -1199,7 +1236,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         soundFX.playCorrect();
         setOnlineAnswerFeedback({
           type: 'correct',
-          headline: 'إجابة صحيحة!',
+          headline: nextResolvedTurn?.isTop10Summary ? 'حُسمت جولة Top 10!' : 'إجابة صحيحة!',
           detail: `${submittedByName} +${earnedPoints} نقطة`,
           eventKey: `${currentSnapshot.code}_${currentSnapshot.lastActionAt}_correct`,
         });
@@ -1221,6 +1258,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         !currentRoom.activeQuestion &&
         isNowPlaying &&
         nextResolvedTurn &&
+        !nextResolvedTurn.isTop10Summary &&
         !isResolvedTurnDismissed(currentRoom.code, nextResolvedTurn.id)
       ) {
         setActiveResultModalTurn(nextResolvedTurn);
@@ -1344,13 +1382,16 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     const map = new Map<string, TriviaQuestion[]>();
     for (const q of approvedQuestions) {
       if (q.subcategoryId) {
-        const idKey = `${q.subcategoryId}__${q.points}`;
+        const idKey = `id:${q.subcategoryId}__${q.points}`;
         if (!map.has(idKey)) map.set(idKey, []);
         map.get(idKey)!.push(q);
       }
-      const nameKey = `${q.category.trim()}__${q.points}`;
-      if (!map.has(nameKey)) map.set(nameKey, []);
-      map.get(nameKey)!.push(q);
+      const normCat = normalizeArabicCategoryName(q.category || '');
+      if (normCat) {
+        const normKey = `norm:${normCat}__${q.points}`;
+        if (!map.has(normKey)) map.set(normKey, []);
+        map.get(normKey)!.push(q);
+      }
     }
     return map;
   }, [approvedQuestions]);
@@ -1362,21 +1403,38 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       points: PointValue,
       tileKey: string
     ): SlotSelectionResult => {
-      const idKey = `${subId}__${points}`;
-      const nameKey = `${subName.trim()}__${points}`;
-      let candidates =
-        questionsBySlotMap.get(idKey) || questionsBySlotMap.get(nameKey);
+      const seenIds = new Set<string>();
+      const candidates: TriviaQuestion[] = [];
+      const addBucket = (bucket?: TriviaQuestion[]) => {
+        if (!bucket) return;
+        for (const q of bucket) {
+          if (!seenIds.has(q.id)) {
+            seenIds.add(q.id);
+            candidates.push(q);
+          }
+        }
+      };
 
-      if (!candidates || candidates.length === 0) {
-        candidates = approvedQuestions.filter(
-          (q) =>
-            (q.subcategoryId === subId || q.category.trim() === subName.trim()) &&
-            q.points === points
-        );
+      if (subId) {
+        addBucket(questionsBySlotMap.get(`id:${subId}__${points}`));
+      }
+      for (const normKey of getNormalizedCategoryAliasPartners(subName)) {
+        addBucket(questionsBySlotMap.get(`norm:${normKey}__${points}`));
+      }
+
+      if (candidates.length === 0) {
+        for (const q of approvedQuestions) {
+          if (
+            q.points === points &&
+            matchesSubcategoryQuestion(q.category, subName, q.subcategoryId, subId)
+          ) {
+            candidates.push(q);
+          }
+        }
       }
 
       return selectNextQuestionForSlot({
-        candidates: candidates || [],
+        candidates,
         tileKey,
         currentlyOpenTileKey: currentRoom?.activeQuestion?.tileKey || null,
         roundUsedQuestionIds: currentRoom?.roundUsedQuestionIds || [],
@@ -1588,14 +1646,17 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       return;
     }
 
-    let name = playerNameInput.trim();
-    if (!name) {
-      name = user?.displayName || user?.email?.split('@')[0] || '';
-      if (name) setPlayerNameInput(name);
-    }
-    if (!name) {
-      setErrorMsg('يرجى إدخال اسمك أولاً لإنشاء الغرفة.');
+    const rawCandidate = playerNameInput.trim()
+      ? playerNameInput
+      : user?.displayName || user?.email?.split('@')[0] || '';
+    const nameCheck = validatePlayerDisplayName(rawCandidate);
+    if (!nameCheck.valid) {
+      setErrorMsg(nameCheck.error || 'يرجى إدخال اسم صالح لإنشاء الغرفة.');
       return;
+    }
+    const name = nameCheck.normalized;
+    if (playerNameInput !== name) {
+      setPlayerNameInput(name);
     }
 
     setLoading(true);
@@ -1607,6 +1668,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         user,
         teamCount: 2,
         timerDuration,
+        visibility: roomVisibility,
         customTeams: [
           { name, color: customTeams[0]?.color || '#14543D' },
           { name: customTeams[1]?.name || 'الضيف', color: customTeams[1]?.color || '#F07842' },
@@ -1622,6 +1684,94 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     }
   };
 
+  const loadPublicRoomsList = useCallback(
+    async (opts?: { force?: boolean }) => {
+      if (!user || !isOnline) return;
+      const now = Date.now();
+      if (opts?.force && now - publicLastRefreshedAt < 3000) {
+        return;
+      }
+      setPublicRoomsLoading(true);
+      setPublicRoomsError(null);
+      try {
+        const list = await fetchPublicOnlineRooms(user);
+        setPublicRooms(list);
+        setPublicLastRefreshedAt(Date.now());
+      } catch (err: any) {
+        setPublicRoomsError(err?.message || 'تعذر تحميل الغرف العامة حالياً.');
+      } finally {
+        setPublicRoomsLoading(false);
+      }
+    },
+    [user, isOnline, publicLastRefreshedAt]
+  );
+
+  useEffect(() => {
+    if (!currentRoom && entryMode === 'browse' && user && isOnline && !quotaState.paused) {
+      void loadPublicRoomsList();
+    }
+  }, [currentRoom, entryMode, user, isOnline, quotaState.paused]);
+
+  const handleJoinPublicListing = async (
+    listing: PublicRoomListing,
+    role: 'player' | 'spectator'
+  ) => {
+    if (loading || joiningPublicCode) return;
+    setErrorMsg(null);
+    if (!isOnline || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
+      setErrorMsg('يتطلب اللعب عن بُعد اتصالاً نشطاً بالإنترنت للانضمام إلى غرفة.');
+      return;
+    }
+
+    const rawCandidate = playerNameInput.trim()
+      ? playerNameInput
+      : user?.displayName || user?.email?.split('@')[0] || '';
+    const nameCheck = validatePlayerDisplayName(rawCandidate);
+    if (!nameCheck.valid) {
+      setErrorMsg(nameCheck.error || 'يرجى إدخال اسم عرض صالح قبل الانضمام.');
+      return;
+    }
+    const name = nameCheck.normalized;
+    if (playerNameInput !== name) {
+      setPlayerNameInput(name);
+    }
+
+    setJoiningPublicCode(listing.code);
+    setLoading(true);
+    savePlayerName(name);
+    try {
+      if (role === 'spectator') {
+        const { room } = await joinOnlineRoomAsSpectator({
+          code: listing.code,
+          spectatorName: name,
+          user,
+          source: 'public_browser',
+        });
+        setPlayerProfile(getOrCreatePlayerProfile(user, name));
+        setPendingPublicJoin(null);
+        applyRoomMutationSuccess(room);
+        connectToRoomStream(room.code);
+      } else {
+        const { room } = await joinOnlineRoom({
+          code: listing.code,
+          playerName: name,
+          user,
+          source: 'public_browser',
+        });
+        setPlayerProfile(getOrCreatePlayerProfile(user, name));
+        setPendingPublicJoin(null);
+        applyRoomMutationSuccess(room);
+        connectToRoomStream(room.code);
+      }
+    } catch (err: any) {
+      handleRoomActionError(err, 'تعذر الانضمام إلى الغرفة العامة.');
+      void loadPublicRoomsList();
+    } finally {
+      setJoiningPublicCode(null);
+      setLoading(false);
+    }
+  };
+
   const handleJoinRoom = async (e: React.FormEvent) => {
     e.preventDefault();
     if (loading) return;
@@ -1633,16 +1783,19 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       return;
     }
 
-    let name = playerNameInput.trim();
-    if (!name) {
-      name = user?.displayName || user?.email?.split('@')[0] || '';
-      if (name) setPlayerNameInput(name);
-    }
-    const code = roomCodeInput.trim().toUpperCase();
-    if (!name) {
-      setErrorMsg('يرجى إدخال اسمك أولاً.');
+    const rawCandidate = playerNameInput.trim()
+      ? playerNameInput
+      : user?.displayName || user?.email?.split('@')[0] || '';
+    const nameCheck = validatePlayerDisplayName(rawCandidate);
+    if (!nameCheck.valid) {
+      setErrorMsg(nameCheck.error || 'يرجى إدخال اسم عرض صالح.');
       return;
     }
+    const name = nameCheck.normalized;
+    if (playerNameInput !== name) {
+      setPlayerNameInput(name);
+    }
+    const code = roomCodeInput.trim().toUpperCase();
     if (!code || code.length < 5) {
       setErrorMsg('يرجى إدخال رمز غرفة صحيح مكون من 6 خانات.');
       return;
@@ -1652,13 +1805,16 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     savePlayerName(name);
 
     try {
+      const joinSource = invitePreviewCode === code ? 'invite' : 'manual';
       if (joinRole === 'spectator') {
         const { room } = await joinOnlineRoomAsSpectator({
           code,
           spectatorName: name,
           user,
+          source: joinSource,
         });
         setPlayerProfile(getOrCreatePlayerProfile(user, name));
+        setInvitePreviewCode(null);
         applyRoomMutationSuccess(room);
         connectToRoomStream(room.code);
       } else {
@@ -1666,8 +1822,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           code,
           playerName: name,
           user,
+          source: joinSource,
         });
         setPlayerProfile(getOrCreatePlayerProfile(user, name));
+        setInvitePreviewCode(null);
         applyRoomMutationSuccess(room);
         connectToRoomStream(room.code);
       }
@@ -1861,7 +2019,16 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     if (!currentRoom || !isMyTurn || isBlockingActiveQuestion(currentRoom.activeQuestion)) return;
     if ((currentRoom.usedTileKeys || []).includes(tileKey)) return;
 
-    if (isWalaKalimaCategory({ subcategoryId: subId, subcategoryName: subName })) {
+    const colMeta = onlineBoardColumns.find((c) => c.subId === subId);
+    const subMeta = subcategories.find((s) => s.id === subId);
+    if (
+      isWalaKalimaCategory({
+        subcategoryId: subId,
+        subcategoryName: subName,
+        mainCategoryId: subMeta?.mainCategoryId,
+        mainCategoryName: colMeta?.mainCategoryName || subMeta?.mainCategory,
+      })
+    ) {
       setErrorMsg(null);
       setActiveOnlineWkTile({ subId, subName, points, tileKey });
       return;
@@ -1947,6 +2114,92 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       setDismissedLegacyKeys((prev) => (prev.includes(legacyKey) ? prev : [...prev, legacyKey]));
     }
     setActiveResultModalTurn(null);
+  };
+
+  const handleTop10SubmitOnline = async (guess: string) => {
+    if (!currentRoom || !isMyActiveQuestionTurn || !currentRoom.activeQuestion?.isTop10 || isSubmittingAnswer) {
+      return;
+    }
+    const trimmed = guess.trim();
+    if (!trimmed) return;
+    setErrorMsg(null);
+    setIsSubmittingAnswer(true);
+    try {
+      const updated = await submitOnlineAnswer({
+        code: currentRoom.code,
+        answer: trimmed,
+      });
+      applyRoomMutationSuccess(updated);
+    } catch (err: any) {
+      handleRoomActionError(err, 'تعذر إرسال الإجابة في جولة Top 10.');
+    } finally {
+      setIsSubmittingAnswer(false);
+    }
+  };
+
+  const handleTop10SkipOnline = async () => {
+    if (!currentRoom || !isMyActiveQuestionTurn || !currentRoom.activeQuestion?.isTop10 || isSubmittingAnswer) {
+      return;
+    }
+    setErrorMsg(null);
+    setIsSubmittingAnswer(true);
+    try {
+      const updated = await timeoutOrSkipOnlineQuestion(currentRoom.code, 'skip');
+      applyRoomMutationSuccess(updated);
+    } catch (err: any) {
+      handleRoomActionError(err, 'تعذر تخطي الدور.');
+    } finally {
+      setIsSubmittingAnswer(false);
+    }
+  };
+
+  const handleEndTop10EarlyOnline = async () => {
+    if (
+      !currentRoom ||
+      isSpectator ||
+      !myRole ||
+      !currentRoom.activeQuestion?.isTop10 ||
+      currentRoom.activeQuestion.top10State?.phase !== 'playing' ||
+      isSubmittingAnswer
+    ) {
+      return;
+    }
+    setErrorMsg(null);
+    setIsSubmittingAnswer(true);
+    try {
+      const updated = await endTop10OnlineQuestion(currentRoom.code);
+      applyRoomMutationSuccess(updated);
+    } catch (err: any) {
+      if (err?.code === 'room/already-answered') {
+        try {
+          const latest = await fetchOnlineRoom(currentRoom.code);
+          if (latest) applyRoomMutationSuccess(latest);
+        } catch {
+          // active snapshot listener will sync state
+        }
+      } else {
+        handleRoomActionError(err, 'تعذر إنهاء سؤال Top 10.');
+      }
+    } finally {
+      setIsSubmittingAnswer(false);
+    }
+  };
+
+  const handleTop10DismissOnline = async () => {
+    if (!currentRoom || isSpectator || isSubmittingAnswer) return;
+    if (currentRoom.lastResolvedTurn?.id) {
+      markResolvedTurnDismissed(currentRoom.code, currentRoom.lastResolvedTurn.id);
+    }
+    setErrorMsg(null);
+    setIsSubmittingAnswer(true);
+    try {
+      const updated = await dismissResolvedOnlineQuestion(currentRoom.code);
+      applyRoomMutationSuccess(updated);
+    } catch (err: any) {
+      handleRoomActionError(err, 'تعذر متابعة اللوحة.');
+    } finally {
+      setIsSubmittingAnswer(false);
+    }
   };
 
   // Persist active online room code cleanly in an effect instead of render body
@@ -2092,7 +2345,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           </AlertBanner>
         )}
 
-        <div className="grid grid-cols-2 gap-2.5 max-w-md mx-auto p-1.5 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl shadow-2xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-w-2xl mx-auto p-1.5 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl shadow-2xs">
           <button
             type="button"
             onClick={() => {
@@ -2121,7 +2374,22 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             }`}
           >
             <Users className="w-4 h-4" />
-            <span>الانضمام إلى غرفة</span>
+            <span>الانضمام برمز</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setEntryMode('browse');
+              setErrorMsg(null);
+            }}
+            className={`min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
+              entryMode === 'browse'
+                ? 'bg-[#14543D] text-[#FFFFFF] shadow-xs'
+                : 'text-[#52574E] hover:text-[#1B1F1C] hover:bg-[#F7F8F1]'
+            }`}
+          >
+            <Globe className="w-4 h-4" />
+            <span>الغرف العامة</span>
           </button>
         </div>
 
@@ -2154,6 +2422,48 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 className="w-full min-h-[46px] px-4 py-3 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] focus:bg-[#FFFFFF] focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 outline-none text-sm font-bold text-[#1B1F1C]"
                 required
               />
+            </div>
+
+            <div className="space-y-2">
+              <label className="block text-xs font-bold text-[#1B1F1C]">
+                نوع الغرفة والخصوصية:
+              </label>
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                <button
+                  type="button"
+                  onClick={() => setRoomVisibility('private')}
+                  className={`min-h-[54px] p-3 rounded-xl border text-right transition-colors cursor-pointer flex items-start gap-2.5 ${
+                    roomVisibility === 'private'
+                      ? 'border-[#14543D] bg-[#EAF2EE] text-[#14543D]'
+                      : 'border-[#E5E8DD] bg-[#FFFFFF] text-[#52574E] hover:bg-[#F7F8F1]'
+                  }`}
+                >
+                  <Lock className="w-4 h-4 shrink-0 mt-0.5" />
+                  <div>
+                    <div className="text-xs font-bold">غرفة خاصة (الافتراضي)</div>
+                    <div className="text-[11px] opacity-85">
+                      الدخول بالرمز أو رابط الدعوة فقط
+                    </div>
+                  </div>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setRoomVisibility('public')}
+                  className={`min-h-[54px] p-3 rounded-xl border text-right transition-colors cursor-pointer flex items-start gap-2.5 ${
+                    roomVisibility === 'public'
+                      ? 'border-[#F07842] bg-[#FEF2EC] text-[#1B1F1C]'
+                      : 'border-[#E5E8DD] bg-[#FFFFFF] text-[#52574E] hover:bg-[#F7F8F1]'
+                  }`}
+                >
+                  <Globe className="w-4 h-4 shrink-0 mt-0.5 text-[#F07842]" />
+                  <div>
+                    <div className="text-xs font-bold">غرفة عامة للجميع</div>
+                    <div className="text-[11px] opacity-85">
+                      تظهر في قائمة الغرف العامة للمنافسة
+                    </div>
+                  </div>
+                </button>
+              </div>
             </div>
 
             <div className="space-y-2">
@@ -2191,7 +2501,11 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               ) : (
                 <>
                   <Sparkles className="w-5 h-5 text-[#F07842]" />
-                  <span>إنشاء الغرفة والحصول على الرمز</span>
+                  <span>
+                    {roomVisibility === 'public'
+                      ? 'إنشاء غرفة عامة الآن'
+                      : 'إنشاء الغرفة والحصول على الرمز'}
+                  </span>
                 </>
               )}
             </button>
@@ -2215,6 +2529,21 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               </p>
             </div>
 
+            {invitePreviewCode && invitePreviewCode === roomCodeInput.trim().toUpperCase() && (
+              <div className="rounded-2xl bg-[#EAF2EE] border border-[#14543D]/25 px-4 py-3 text-xs font-bold text-[#14543D] flex items-center justify-between gap-2 flex-wrap">
+                <span>
+                  وصلتك دعوة للانضمام إلى الغرفة <span className="font-mono font-extrabold">{invitePreviewCode}</span> — يمكنك تعديل اسمك المعروض قبل الدخول.
+                </span>
+                <button
+                  type="button"
+                  onClick={() => setInvitePreviewCode(null)}
+                  className="text-[11px] underline cursor-pointer"
+                >
+                  إخفاء
+                </button>
+              </div>
+            )}
+
             <div className="space-y-2">
               <label className="block text-xs font-bold text-[#1B1F1C]">
                 رمز الغرفة (6 خانات):
@@ -2233,19 +2562,15 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               />
             </div>
 
-            <div className="space-y-2">
-              <label className="block text-xs font-bold text-[#1B1F1C]">
-                اسمك المعروض:
-              </label>
-              <input
-                type="text"
-                value={playerNameInput}
-                onChange={(e) => setPlayerNameInput(e.target.value)}
-                placeholder="اكتب اسمك للمباراة..."
-                className="w-full min-h-[46px] px-4 py-3 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] focus:bg-[#FFFFFF] focus:border-[#F07842] outline-none text-sm font-bold text-[#1B1F1C]"
-                required
-              />
-            </div>
+            <GuestDisplayNameEditor
+              value={playerNameInput}
+              currentAccountName={
+                (user?.displayName || user?.email?.split('@')[0] || playerProfile.name || '').trim()
+              }
+              onChange={setPlayerNameInput}
+              role={joinRole}
+              idPrefix="manual-join-name"
+            />
 
             <div className="space-y-2">
               <label className="block text-xs font-bold text-[#1B1F1C]">
@@ -2281,7 +2606,11 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
             <button
               type="submit"
-              disabled={loading || roomCodeInput.length < 5}
+              disabled={
+                loading ||
+                roomCodeInput.length < 5 ||
+                !validatePlayerDisplayName(playerNameInput).valid
+              }
               className="w-full min-h-[50px] py-3.5 text-base font-bold text-[#FFFFFF] bg-[#F07842] hover:bg-[#D9632E] rounded-xl transition-colors cursor-pointer disabled:opacity-60 flex items-center justify-center gap-2 shadow-sm"
             >
               {loading ? (
@@ -2303,6 +2632,214 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               )}
             </button>
           </form>
+        )}
+
+        {entryMode === 'browse' && (
+          <section className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-4 sm:p-6 md:p-8 max-w-3xl mx-auto space-y-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+              <div className="flex items-center gap-3">
+                <div className="w-11 h-11 rounded-2xl bg-[#FEF2EC] border border-[#F07842]/20 text-[#F07842] flex items-center justify-center shrink-0">
+                  <Globe className="w-6 h-6" />
+                </div>
+                <div>
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C]">
+                    الغرف العامة المتاحة
+                  </h2>
+                  <p className="text-xs text-[#52574E]">
+                    انضم مباشرةً لمنافسة مفتوحة أو ادخل للمشاهدة — الغرف الخاصة لا تظهر هنا.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                disabled={publicRoomsLoading}
+                onClick={() => void loadPublicRoomsList({ force: true })}
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F7F8F1] hover:bg-[#EAF2EE] border border-[#E5E8DD] text-xs font-bold text-[#14543D] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shrink-0"
+              >
+                <RefreshCw className={`w-4 h-4 ${publicRoomsLoading ? 'animate-spin' : ''}`} />
+                <span>تحديث القائمة</span>
+              </button>
+            </div>
+
+            {publicRoomsError && (
+              <AlertBanner tone="error" onDismiss={() => setPublicRoomsError(null)}>
+                {publicRoomsError}
+              </AlertBanner>
+            )}
+
+            {pendingPublicJoin && (
+              <div className="rounded-2xl bg-[#FFFFFF] border-2 border-[#14543D] p-4 space-y-3.5 shadow-sm">
+                <div className="flex items-center justify-between gap-2 flex-wrap">
+                  <div className="text-xs sm:text-sm font-bold text-[#1B1F1C]">
+                    تأكيد الدخول إلى الغرفة{' '}
+                    <span className="font-mono text-[#14543D]">{pendingPublicJoin.listing.code}</span>{' '}
+                    ({pendingPublicJoin.role === 'spectator' ? 'كمشاهد' : 'كمنافس'}) • المضيف:{' '}
+                    <span className="text-[#14543D]">{pendingPublicJoin.listing.hostName}</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => setPendingPublicJoin(null)}
+                    className="text-xs font-bold text-[#52574E] hover:text-[#1B1F1C] cursor-pointer"
+                  >
+                    إلغاء
+                  </button>
+                </div>
+
+                <GuestDisplayNameEditor
+                  value={playerNameInput}
+                  currentAccountName={
+                    (user?.displayName || user?.email?.split('@')[0] || playerProfile.name || '').trim()
+                  }
+                  onChange={setPlayerNameInput}
+                  role={pendingPublicJoin.role}
+                  idPrefix="public-join-name"
+                />
+
+                <div className="flex items-center justify-end gap-2">
+                  <button
+                    type="button"
+                    onClick={() => setPendingPublicJoin(null)}
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-xs font-bold text-[#52574E] cursor-pointer"
+                  >
+                    تراجع
+                  </button>
+                  <button
+                    type="button"
+                    disabled={loading || !validatePlayerDisplayName(playerNameInput).valid}
+                    onClick={() =>
+                      void handleJoinPublicListing(
+                        pendingPublicJoin.listing,
+                        pendingPublicJoin.role
+                      )
+                    }
+                    className="min-h-[44px] px-5 py-2 rounded-xl bg-[#F07842] hover:bg-[#D9632E] text-white text-xs font-bold cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+                  >
+                    {pendingPublicJoin.role === 'spectator' ? (
+                      <Eye className="w-4 h-4" />
+                    ) : (
+                      <Play className="w-4 h-4 fill-current" />
+                    )}
+                    <span>
+                      {joiningPublicCode === pendingPublicJoin.listing.code
+                        ? 'جاري الدخول...'
+                        : pendingPublicJoin.role === 'spectator'
+                        ? 'تأكيد الدخول للمشاهدة'
+                        : 'تأكيد الانضمام كمنافس'}
+                    </span>
+                  </button>
+                </div>
+              </div>
+            )}
+
+            {publicRoomsLoading && publicRooms.length === 0 ? (
+              <div className="py-10 text-center text-sm font-bold text-[#52574E]">
+                جاري تحميل الغرف العامة المتاحة...
+              </div>
+            ) : publicRooms.length === 0 ? (
+              <div className="py-10 px-4 text-center space-y-3 bg-[#F7F8F1] rounded-2xl border border-[#E5E8DD]">
+                <p className="text-sm font-bold text-[#1B1F1C]">
+                  لا توجد غرف عامة متاحة حالياً.
+                </p>
+                <p className="text-xs text-[#52574E]">
+                  يمكنك إنشاء غرفة عامة جديدة ودعوة أي لاعب للانضمام إليك فوراً.
+                </p>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRoomVisibility('public');
+                    setEntryMode('create');
+                  }}
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] text-white text-xs font-bold cursor-pointer inline-flex items-center gap-2"
+                >
+                  <Crown className="w-4 h-4 text-[#F07842]" />
+                  <span>أنشئ غرفة عامة الآن</span>
+                </button>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 gap-3">
+                {publicRooms.map((listing) => {
+                  const isBusy = joiningPublicCode === listing.code;
+                  const statusLabel = listing.hasOpenPlayerSlot
+                    ? 'بانتظار منافس'
+                    : listing.status === 'playing' || listing.status === 'in_game'
+                    ? 'مباراة جارية'
+                    : 'جاري التجهيز';
+                  return (
+                    <div
+                      key={listing.code}
+                      className="p-4 rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                    >
+                      <div className="space-y-1.5 min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-mono text-sm font-extrabold px-2.5 py-0.5 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] text-[#14543D]">
+                            {listing.code}
+                          </span>
+                          <StatusBadge tone={listing.hasOpenPlayerSlot ? 'green' : 'orange'}>
+                            {statusLabel}
+                          </StatusBadge>
+                          <span className="text-[11px] font-bold text-[#52574E] font-mono tabular-nums">
+                            اللاعبون: {listing.playersCount}/{listing.maxPlayers}
+                          </span>
+                          <span className="text-[11px] font-bold text-[#52574E] font-mono tabular-nums">
+                            ⏱ {listing.timerDuration}ث
+                          </span>
+                          {listing.spectatorsCount > 0 && (
+                            <span className="text-[11px] font-bold text-[#52574E] font-mono tabular-nums">
+                              👁 {listing.spectatorsCount}
+                            </span>
+                          )}
+                        </div>
+                        <div className="text-xs sm:text-sm font-bold text-[#1B1F1C] truncate">
+                          المضيف: <span className="text-[#14543D]">{listing.hostName}</span>
+                          {listing.guestName && (
+                            <span className="text-[#52574E] font-normal">
+                              {' '}• الضيف: {listing.guestName}
+                            </span>
+                          )}
+                        </div>
+                      </div>
+
+                      <div className="flex items-center gap-2 shrink-0">
+                        {listing.hasOpenPlayerSlot ? (
+                          <button
+                            type="button"
+                            disabled={loading}
+                            onClick={() => {
+                              if (!playerNameInput.trim()) {
+                                const fallback = (user?.displayName || user?.email?.split('@')[0] || playerProfile.name || '').trim();
+                                if (fallback) setPlayerNameInput(fallback);
+                              }
+                              setPendingPublicJoin({ listing, role: 'player' });
+                            }}
+                            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F07842] hover:bg-[#D9632E] text-white text-xs font-bold cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+                          >
+                            <Play className="w-3.5 h-3.5 fill-current" />
+                            <span>{isBusy ? 'جاري الدخول...' : 'انضمام كمنافس'}</span>
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={loading}
+                            onClick={() => {
+                              if (!playerNameInput.trim()) {
+                                const fallback = (user?.displayName || user?.email?.split('@')[0] || playerProfile.name || '').trim();
+                                if (fallback) setPlayerNameInput(fallback);
+                              }
+                              setPendingPublicJoin({ listing, role: 'spectator' });
+                            }}
+                            className="min-h-[44px] px-4 py-2 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] text-white text-xs font-bold cursor-pointer disabled:opacity-60 flex items-center gap-1.5"
+                          >
+                            <Eye className="w-3.5 h-3.5" />
+                            <span>{isBusy ? 'جاري الدخول...' : 'دخول للمشاهدة'}</span>
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </section>
         )}
       </div>
     );
@@ -2406,6 +2943,16 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               <div className="flex items-center gap-2 text-xs text-[#52574E] flex-wrap">
                 <Radio className="w-3.5 h-3.5 text-[#14543D]" />
                 <span>منافسة ثنائية مباشرة</span>
+                <span>•</span>
+                {currentRoom.visibility === 'public' ? (
+                  <span className="font-bold text-[#F07842] inline-flex items-center gap-1">
+                    <Globe className="w-3 h-3" /> غرفة عامة
+                  </span>
+                ) : (
+                  <span className="font-bold text-[#52574E] inline-flex items-center gap-1">
+                    <Lock className="w-3 h-3" /> غرفة خاصة
+                  </span>
+                )}
                 <span>•</span>
                 <span className="font-bold text-[#14543D]">المضيف: {hostDisplayName}</span>
                 <span>•</span>
@@ -2977,6 +3524,20 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           </div>
         </div>
 
+        <MatchReactionsPanel
+          roomCode={currentRoom.code}
+          reactions={currentRoom.reactions}
+          onSendReaction={async (reactionId) => {
+            const updated = await sendRoomReaction(
+              currentRoom.code,
+              reactionId,
+              user,
+              isSpectator ? 'spectator' : myRole || 'unknown'
+            );
+            applyRoomMutationSuccess(updated);
+          }}
+        />
+
         <InviteFriendsModal
           isOpen={isInviteModalOpen}
           onClose={() => setIsInviteModalOpen(false)}
@@ -2992,7 +3553,15 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   // -------------------------------------------------------------
   // 3. LIVE TURN-BASED DUEL BOARD
   // -------------------------------------------------------------
-  if (currentRoom.status === 'in_game' || (currentRoom.status as string) === 'playing') {
+  const isFinishedWithUnclosedTop10 =
+    (currentRoom.status === 'finished' || currentRoom.status === 'completed') &&
+    Boolean(currentRoom.activeQuestion?.isTop10 && currentRoom.activeQuestion?.top10State);
+
+  if (
+    currentRoom.status === 'in_game' ||
+    (currentRoom.status as string) === 'playing' ||
+    isFinishedWithUnclosedTop10
+  ) {
     const remainingOnlineTiles = Math.max(
       0,
       totalPlayableTiles - (currentRoom.usedTileKeys?.length || 0)
@@ -3552,6 +4121,20 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             )}
           </section>
 
+          <MatchReactionsPanel
+            roomCode={currentRoom.code}
+            reactions={currentRoom.reactions}
+            onSendReaction={async (reactionId) => {
+              const updated = await sendRoomReaction(
+                currentRoom.code,
+                reactionId,
+                user,
+                isSpectator ? 'spectator' : myRole || 'unknown'
+              );
+              applyRoomMutationSuccess(updated);
+            }}
+          />
+
           {/* SYNCHRONIZED WALA KALIMA MODAL FOR ACTIVE TURN PLAYER */}
           {(activeOnlineWkTile || currentRoom.activeQuestion?.isWalaKalima) && (() => {
             const aq = currentRoom.activeQuestion;
@@ -3686,12 +4269,49 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             );
           })()}
 
-          {/* SYNCHRONIZED TURN-BASED QUESTION & CLIENT-LOCAL RESOLVED RESULT MODAL */}
+          {/* SYNCHRONIZED TOP 10 OR STANDARD TURN-BASED QUESTION MODAL */}
           {(() => {
             const rawAq =
               currentRoom.activeQuestion && !currentRoom.activeQuestion.isWalaKalima
                 ? currentRoom.activeQuestion
                 : null;
+            if (rawAq?.isTop10 && rawAq.top10State) {
+              return (
+                <Top10RoundModal
+                  mode="online"
+                  tileKey={rawAq.tileKey}
+                  subcategoryName={rawAq.subcategoryName}
+                  points={rawAq.points as PointValue}
+                  questionText={rawAq.questionText}
+                  difficulty={rawAq.difficulty}
+                  top10State={rawAq.top10State}
+                  teams={currentRoom.teams.map((t, i) => ({
+                    id: t.id,
+                    name: t.name,
+                    color: t.color || (i === 0 ? '#14543D' : '#F07842'),
+                  }))}
+                  timeLeft={modalTimeLeft}
+                  timerDuration={onlineTimerTotal}
+                  canInteract={Boolean(
+                    !isSpectator &&
+                      isMyActiveQuestionTurn &&
+                      rawAq.top10State.phase !== 'completed'
+                  )}
+                  canEndEarly={Boolean(
+                    !isSpectator &&
+                      myRole &&
+                      rawAq.top10State.phase === 'playing'
+                  )}
+                  isSpectator={isSpectator}
+                  isSubmitting={isSubmittingAnswer}
+                  errorMsg={errorMsg}
+                  onSubmitGuess={handleTop10SubmitOnline}
+                  onSkipTurn={handleTop10SkipOnline}
+                  onEndQuestionEarly={handleEndTop10EarlyOnline}
+                  onFinishRound={handleTop10DismissOnline}
+                />
+              );
+            }
             const rawAqLegacyKey = rawAq
               ? `${currentRoom.code}__${rawAq.tileKey}__${rawAq.openedAt}`
               : '';

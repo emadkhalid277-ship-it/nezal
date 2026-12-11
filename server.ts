@@ -31,12 +31,15 @@ import {
   handleConfirmCategories,
   handleCreateOnlineRoom,
   handleDismissResolvedQuestion,
+  handleEndTop10Early,
   handleFinishOnlineMatch,
   handleJoinOnlineRoom,
   handleLeaveOnlineRoom,
+  handleListPublicOnlineRooms,
   handlePresenceUpdate,
   handleRestartOnlineMatch,
   handleSelectQuestion,
+  handleSendRoomReaction,
   handleStartOnlineMatch,
   handleSubmitAnswer,
   handleTimeoutOrSkipQuestion,
@@ -79,7 +82,8 @@ async function startServer() {
     req: Request,
     res: Response
   ): Promise<VerifiedFirebaseUser | null> {
-    const authHeader = req.headers.authorization || '';
+    const rawAuthHeader = req.headers['x-firebase-auth'] ?? req.headers.authorization ?? '';
+    const authHeader = Array.isArray(rawAuthHeader) ? rawAuthHeader[0] || '' : String(rawAuthHeader);
     const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
     if (!tokenMatch?.[1]) {
       res.status(401).json({
@@ -155,9 +159,12 @@ async function startServer() {
           ? body.forbiddenWords.map(String)
           : [],
         contentType: body.contentType as WalaKalimaContentTypeId,
+        subcategoryId: typeof body.subcategoryId === 'string' ? body.subcategoryId : undefined,
+        subcategoryName: typeof body.subcategoryName === 'string' ? body.subcategoryName : undefined,
         difficulty: body.difficulty as DifficultyLevel,
         isActive: body.isActive !== undefined ? Boolean(body.isActive) : true,
       });
+      invalidatePublicCatalogCache();
       res.status(201).json(entry);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'تعذّر إضافة الكلمة.';
@@ -177,9 +184,12 @@ async function startServer() {
           ? body.forbiddenWords.map(String)
           : undefined,
         contentType: body.contentType as WalaKalimaContentTypeId | undefined,
+        subcategoryId: typeof body.subcategoryId === 'string' ? body.subcategoryId : undefined,
+        subcategoryName: typeof body.subcategoryName === 'string' ? body.subcategoryName : undefined,
         difficulty: body.difficulty as DifficultyLevel | undefined,
         isActive: body.isActive !== undefined ? Boolean(body.isActive) : undefined,
       });
+      invalidatePublicCatalogCache();
       res.json(updated);
     } catch (err: unknown) {
       const message = err instanceof Error ? err.message : 'تعذّر تحديث الكلمة.';
@@ -196,10 +206,11 @@ async function startServer() {
       res.status(404).json({ code: 'wk/not-found', error: 'الكلمة غير موجودة.' });
       return;
     }
+    invalidatePublicCatalogCache();
     res.json({ ok: true });
   });
 
-  // Admin: update settings (duration, words count, points, enabled content types)
+  // Admin: update settings (duration, words count, points, enabled/disabled content types)
   app.put('/api/wala-kalima/admin/settings', async (req: Request, res: Response) => {
     const admin = await requireAdminAuth(req, res);
     if (!admin) return;
@@ -213,6 +224,9 @@ async function startServer() {
         body.pointsPerCorrectWord !== undefined ? Number(body.pointsPerCorrectWord) : undefined,
       enabledContentTypes: Array.isArray(body.enabledContentTypes)
         ? (body.enabledContentTypes.map(String) as WalaKalimaContentTypeId[])
+        : undefined,
+      disabledContentTypes: Array.isArray(body.disabledContentTypes)
+        ? (body.disabledContentTypes.map(String) as WalaKalimaContentTypeId[])
         : undefined,
     });
     invalidatePublicCatalogCache();
@@ -229,7 +243,16 @@ async function startServer() {
         teamId: String(body.teamId || ''),
         teamName: String(body.teamName || ''),
         playerName: String(body.playerName || ''),
-        contentType: String(body.contentType || 'football_players') as WalaKalimaContentTypeId,
+        contentType:
+          typeof body.contentType === 'string' && body.contentType.trim()
+            ? (body.contentType.trim() as WalaKalimaContentTypeId)
+            : undefined,
+        subcategoryId:
+          typeof body.subcategoryId === 'string' ? body.subcategoryId : undefined,
+        subcategoryName:
+          typeof body.subcategoryName === 'string' ? body.subcategoryName : undefined,
+        contentTypeLabel:
+          typeof body.contentTypeLabel === 'string' ? body.contentTypeLabel : undefined,
         points: body.points !== undefined && body.points !== null ? Number(body.points) : undefined,
         preferredDifficulty:
           typeof body.preferredDifficulty === 'string'
@@ -402,6 +425,7 @@ async function startServer() {
   // =========================================================================
   // HOST-VS-GUEST TURN-BASED ONLINE DUEL API
   // =========================================================================
+  app.get('/api/online-rooms/public', handleListPublicOnlineRooms);
   app.post('/api/online-rooms', handleCreateOnlineRoom);
   app.post('/api/online-rooms/:code/join', handleJoinOnlineRoom);
   app.post('/api/online-rooms/:code/presence', handlePresenceUpdate);
@@ -413,11 +437,13 @@ async function startServer() {
   app.post('/api/online-rooms/:code/select-question', handleSelectQuestion);
   app.post('/api/online-rooms/:code/submit-answer', handleSubmitAnswer);
   app.post('/api/online-rooms/:code/timeout-question', handleTimeoutOrSkipQuestion);
+  app.post('/api/online-rooms/:code/end-top10', handleEndTop10Early);
   app.post('/api/online-rooms/:code/dismiss-result', handleDismissResolvedQuestion);
   app.post('/api/online-rooms/:code/wala-kalima-sync', handleWalaKalimaSyncState);
   app.post('/api/online-rooms/:code/wala-kalima-commit', handleWalaKalimaCommit);
   app.post('/api/online-rooms/:code/finish', handleFinishOnlineMatch);
   app.post('/api/online-rooms/:code/restart', handleRestartOnlineMatch);
+  app.post('/api/online-rooms/:code/react', handleSendRoomReaction);
 
   // Unknown /api/* JSON fallback so API errors never return HTML
   app.use('/api', (_req: Request, res: Response) => {

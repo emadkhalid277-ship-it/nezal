@@ -7,7 +7,7 @@ import {
 export const OFFLINE_DB_NAME = 'nizal_offline_db_v1';
 export const OFFLINE_STORE_NAME = 'snapshots';
 export const OFFLINE_MEDIA_CACHE_NAME = 'nizal-offline-media-v1';
-export const OFFLINE_DATASET_VERSION = 1;
+export const OFFLINE_DATASET_VERSION = 2;
 
 const ACTIVE_KEY = 'active';
 const STAGING_KEY = 'staging';
@@ -120,7 +120,12 @@ function sanitizeQuestionsForOffline(
       subcategoryId: q.subcategoryId ? String(q.subcategoryId) : undefined,
       category: String(q.category || '').trim(),
       questionText: String(q.questionText || '').trim(),
-      questionType: q.questionType === 'mcq' ? 'mcq' : 'direct',
+      questionType:
+        q.questionType === 'top10'
+          ? 'top10'
+          : q.questionType === 'mcq'
+          ? 'mcq'
+          : 'direct',
       mediaType: q.mediaType,
       difficulty: q.difficulty || 'متوسط',
       points: q.points,
@@ -128,6 +133,16 @@ function sanitizeQuestionsForOffline(
       correctAnswer: String(q.correctAnswer || '').trim(),
       ...(Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.length > 0
         ? { acceptedAnswers: q.acceptedAnswers.map(String) }
+        : {}),
+      ...(q.questionType === 'top10' && Array.isArray(q.top10Entries) && q.top10Entries.length === 10
+        ? {
+            top10Entries: q.top10Entries,
+            ...(q.top10Criteria ? { top10Criteria: String(q.top10Criteria) } : {}),
+            ...(q.top10RelevantDate ? { top10RelevantDate: String(q.top10RelevantDate) } : {}),
+            ...(Array.isArray(q.top10Tiebreakers) && q.top10Tiebreakers.length > 0
+              ? { top10Tiebreakers: q.top10Tiebreakers }
+              : {}),
+          }
         : {}),
       explanation: String(q.explanation || ''),
       source: String(q.source || ''),
@@ -346,6 +361,85 @@ export async function clearOfflineDatasetSnapshots(
     ]);
   } catch {
     // Non-fatal IndexedDB cleanup error
+  }
+}
+
+export interface PersistentCatalogBlob<T> {
+  timestamp: number;
+  data: T[];
+}
+
+const CATALOG_BLOB_PREFIX = 'catalog_blob:';
+
+export async function readPersistentCatalogBlobFromIdb<T>(
+  key: string
+): Promise<PersistentCatalogBlob<T> | null> {
+  if (typeof indexedDB === 'undefined') return null;
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openOfflineDB();
+    return await new Promise<PersistentCatalogBlob<T> | null>((resolve, reject) => {
+      const tx = db!.transaction(OFFLINE_STORE_NAME, 'readonly');
+      const store = tx.objectStore(OFFLINE_STORE_NAME);
+      const req = store.get(`${CATALOG_BLOB_PREFIX}${key}`);
+      req.onsuccess = () => {
+        const res = req.result as PersistentCatalogBlob<T> | undefined;
+        if (res && typeof res === 'object' && Array.isArray(res.data)) {
+          resolve(res);
+        } else {
+          resolve(null);
+        }
+      };
+      req.onerror = () => reject(req.error || new Error('فشل قراءة الفهرس المحلي'));
+    });
+  } catch {
+    return null;
+  } finally {
+    db?.close();
+  }
+}
+
+export async function writePersistentCatalogBlobToIdb<T>(
+  key: string,
+  data: T[],
+  timestamp = Date.now()
+): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openOfflineDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db!.transaction(OFFLINE_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(OFFLINE_STORE_NAME);
+      store.put({ timestamp, data } satisfies PersistentCatalogBlob<T>, `${CATALOG_BLOB_PREFIX}${key}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('فشل حفظ الفهرس المحلي'));
+      tx.onabort = () => reject(tx.error || new Error('تم إلغاء حفظ الفهرس المحلي'));
+    });
+  } catch {
+    // Non-fatal IndexedDB write error
+  } finally {
+    db?.close();
+  }
+}
+
+export async function deletePersistentCatalogBlobFromIdb(key: string): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  let db: IDBDatabase | null = null;
+  try {
+    db = await openOfflineDB();
+    await new Promise<void>((resolve, reject) => {
+      const tx = db!.transaction(OFFLINE_STORE_NAME, 'readwrite');
+      const store = tx.objectStore(OFFLINE_STORE_NAME);
+      store.delete(`${CATALOG_BLOB_PREFIX}${key}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error || new Error('فشل حذف الفهرس المحلي'));
+      tx.onabort = () => reject(tx.error || new Error('تم إلغاء حذف الفهرس المحلي'));
+    });
+  } catch {
+    // Non-fatal IndexedDB delete error
+  } finally {
+    db?.close();
   }
 }
 

@@ -8,7 +8,10 @@ import {
   clearServerQuotaCooldown,
   firestoreBatchGetDocs,
   firestoreCreateDoc,
+  firestoreDeleteDoc,
   firestoreGetDoc,
+  firestoreListCollectionDocs,
+  firestoreSetDoc,
   FirestoreHttpError,
   runRoomCasTransaction,
 } from './firestoreRestClient.ts';
@@ -21,36 +24,77 @@ import { normalizeAnswerText, verifySubmittedAnswer } from '../src/utils/answerV
 import { evaluateMatchOutcome } from '../src/utils/matchOutcome.ts';
 import { normalizeQuestionTimerDuration } from '../src/utils/timerDuration.ts';
 import {
+  applyTop10Guess,
+  createInitialTop10State,
+  endTop10RoundEarly,
+  isTop10Question,
+  passTop10TurnOnTimeout,
+} from '../src/utils/top10Logic.ts';
+import {
+  getMatchReactionById,
+  MAX_ROOM_REACTIONS,
+  REACTION_DUPLICATE_COOLDOWN_MS,
+  REACTION_MAX_PER_WINDOW,
+  REACTION_MIN_COOLDOWN_MS,
+  REACTION_WINDOW_MS,
+} from '../src/utils/matchReactions.ts';
+import { validatePlayerDisplayName } from '../src/utils/playerDisplayName.ts';
+import {
   DEFAULT_SUBCATEGORIES,
   INITIAL_SEED_QUESTIONS,
   MAIN_CATEGORIES,
 } from '../src/data/categoriesAndSeed.ts';
 import type {
   ActiveQuestionState,
+  MatchReactionSenderRole,
   OnlineGameRoom,
+  PublicRoomListing,
   RoomEventEntry,
   RoomPlayer,
+  RoomReactionEntry,
   RoomSpectator,
   RoomStatus,
   RoomTeam,
+  RoomVisibility,
   TurnRole,
 } from '../src/types/multiplayer.ts';
-import type { PointValue, SubcategoryItem, TriviaQuestion } from '../src/types/game.ts';
+import type {
+  PointValue,
+  QuestionType,
+  SubcategoryItem,
+  Top10Entry,
+  Top10TiebreakerPrompt,
+  TriviaQuestion,
+} from '../src/types/game.ts';
 
 const ROOMS_COLLECTION = 'gameRooms';
+const PUBLIC_ROOMS_COLLECTION = 'publicRooms';
 const ROOM_DOC_PREFIX = 'room_';
 const VALID_POINTS = new Set<number>([100, 200, 300, 400, 500]);
 const MAX_EVENT_LOG_ITEMS = 80;
+const PUBLIC_ROOMS_CACHE_TTL_MS = 5_000;
+const PUBLIC_ROOM_MAX_AGE_MS = 2 * 60 * 60 * 1000;
+const PUBLIC_ROOM_TTL_MS = 4 * 60 * 60 * 1000;
+const PUBLIC_ROOM_CREATE_WINDOW_MS = 5 * 60 * 1000;
+const MAX_PUBLIC_ROOMS_PER_WINDOW = 3;
+const PUBLIC_JOIN_WINDOW_MS = 60 * 1000;
+const MAX_PUBLIC_JOIN_ATTEMPTS_PER_WINDOW = 10;
 
 const SECRET_ANSWER_TTL_MS = 2 * 60 * 60 * 1000;
 
 interface CachedQuestionAnswer {
   questionId: string;
   tileKey: string;
+  questionType?: QuestionType;
   correctAnswer: string;
   acceptedAnswers?: string[];
   explanation: string;
+  source?: string;
   points: number;
+  top10Entries?: Top10Entry[];
+  top10Criteria?: string;
+  top10RelevantDate?: string;
+  top10Tiebreakers?: Top10TiebreakerPrompt[];
   expiresAt?: number;
 }
 
@@ -59,16 +103,22 @@ interface AuthoritativeQuestionRecord {
   subcategoryId?: string;
   category: string;
   questionText: string;
+  questionType?: QuestionType;
   points: number;
   difficulty: string;
   correctAnswer: string;
   acceptedAnswers?: string[];
   explanation: string;
+  source?: string;
   mediaType?: 'text' | 'image' | 'audio';
   imageUrl?: string;
   imageDescription?: string;
   audioUrl?: string;
   audioMaxPlays?: number | null;
+  top10Entries?: Top10Entry[];
+  top10Criteria?: string;
+  top10RelevantDate?: string;
+  top10Tiebreakers?: Top10TiebreakerPrompt[];
   status?: string;
 }
 
@@ -123,12 +173,26 @@ function syncMetadataCachesWithCatalogEpoch(): void {
   }
 }
 
+const reactionRateLimiter = new Map<
+  string,
+  { timestamps: number[]; lastReactionId?: string; lastSentAt?: number }
+>();
+const publicRoomCreateRateLimiter = new Map<string, number[]>();
+const publicJoinRateLimiter = new Map<string, number[]>();
+let publicRoomsCache: { items: PublicRoomListing[]; expiresAt: number } | null = null;
+let inFlightPublicRoomsFetch: Promise<PublicRoomListing[]> | null = null;
+
 export function clearOnlineDuelCachesForTest(): void {
   firestoreQuestionCache.clear();
   inFlightQuestionRequests.clear();
   firestoreSubcategoryCache.clear();
   firestoreMainCategoryCache.clear();
   secretAnswerCache.clear();
+  reactionRateLimiter.clear();
+  publicRoomCreateRateLimiter.clear();
+  publicJoinRateLimiter.clear();
+  publicRoomsCache = null;
+  inFlightPublicRoomsFetch = null;
   observedCatalogEpoch = getPublicCatalogEpoch();
 }
 
@@ -165,6 +229,42 @@ function normalizeTextForCompare(val: string): string {
     .replace(/ة/g, 'ه')
     .replace(/ى/g, 'ي')
     .replace(/\s+/g, ' ');
+}
+
+const ONLINE_CATEGORY_ALIAS_PAIRS: [string, string][] = [
+  ['أنمي عام', 'ترفيه وأنمي'],
+  ['ون بيس', 'ون بيس (One Piece)'],
+  ['الطب والعلوم', 'علوم'],
+  ['تطبيقات', 'تقنية'],
+  ['كرة القدم', 'رياضة وكرة قدم'],
+  ['جغرافيا', 'جغرافيا وتاريخ'],
+  ['العاب عامة', 'ألعاب الفيديو والبلايستيشن'],
+  ['القران الكريم', 'القرآن الكريم وعلومه'],
+  ['السيرة النبوية', 'السيرة النبوية وقصص الأنبياء'],
+  ['الصحابة', 'الصحابة والتاريخ الإسلامي'],
+  ['دول وعواصم', 'عواصم ودول العالم'],
+  ['اعلام', 'أعلام ومعالم الدول'],
+  ['كرة القدم السعودية', 'الدوري السعودي والمنتخب'],
+  ['فورملا ون', 'الفورمولا 1 والسباقات'],
+  ['فيفا', 'فيفا والألعاب التنافسية'],
+  ['كرة السلة', 'الرياضات الأولمبية والعالمية'],
+];
+
+const ONLINE_ALIAS_PARTNERS = new Map<string, string[]>();
+for (const [a, b] of ONLINE_CATEGORY_ALIAS_PAIRS) {
+  const aNorm = normalizeTextForCompare(a);
+  const bNorm = normalizeTextForCompare(b);
+  ONLINE_ALIAS_PARTNERS.set(aNorm, [...(ONLINE_ALIAS_PARTNERS.get(aNorm) || []), bNorm]);
+  ONLINE_ALIAS_PARTNERS.set(bNorm, [...(ONLINE_ALIAS_PARTNERS.get(bNorm) || []), aNorm]);
+}
+
+function areSubcategoryNamesCompatible(a: string, b: string): boolean {
+  const aNorm = normalizeTextForCompare(a);
+  const bNorm = normalizeTextForCompare(b);
+  if (!aNorm || !bNorm) return false;
+  if (aNorm === bNorm) return true;
+  const partners = ONLINE_ALIAS_PARTNERS.get(aNorm);
+  return Boolean(partners && partners.includes(bNorm));
 }
 
 function withRoomLock<T>(roomCode: string, task: () => Promise<T>): Promise<T> {
@@ -204,16 +304,22 @@ async function loadBuiltinCatalog(): Promise<{
         subcategoryId: q.subcategoryId,
         category: q.category || 'عام',
         questionText: q.questionText,
+        questionType: q.questionType,
         points: Number(q.points) || 100,
         difficulty: q.difficulty || 'سهل',
         correctAnswer: q.correctAnswer,
         acceptedAnswers: Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers : undefined,
         explanation: q.explanation || '',
+        source: q.source || '',
         mediaType: q.mediaType,
         imageUrl: q.imageUrl,
         imageDescription: q.imageDescription,
         audioUrl: q.audioUrl,
         audioMaxPlays: q.audioMaxPlays ?? null,
+        top10Entries: Array.isArray(q.top10Entries) ? q.top10Entries : undefined,
+        top10Criteria: q.top10Criteria,
+        top10RelevantDate: q.top10RelevantDate,
+        top10Tiebreakers: Array.isArray(q.top10Tiebreakers) ? q.top10Tiebreakers : undefined,
         status: q.status,
       };
       questionsById.set(q.id, rec);
@@ -235,21 +341,34 @@ async function loadBuiltinCatalog(): Promise<{
 async function enrichAuthoritativeRecordWithBuiltinAcceptedAnswers(
   rec: AuthoritativeQuestionRecord
 ): Promise<AuthoritativeQuestionRecord> {
-  if (Array.isArray(rec.acceptedAnswers) && rec.acceptedAnswers.length > 0) {
+  const hasAccepted = Array.isArray(rec.acceptedAnswers) && rec.acceptedAnswers.length > 0;
+  const hasTop10Entries = Array.isArray(rec.top10Entries) && rec.top10Entries.length === 10;
+  if (hasAccepted && (rec.questionType !== 'top10' || hasTop10Entries)) {
     return rec;
   }
   const { questionsById } = await loadBuiltinCatalog();
   const builtin =
     questionsById.get(rec.id) || questionsById.get(sanitizeDocId(rec.id));
-  if (
-    builtin &&
-    Array.isArray(builtin.acceptedAnswers) &&
-    builtin.acceptedAnswers.length > 0 &&
-    normalizeAnswerText(rec.correctAnswer) === normalizeAnswerText(builtin.correctAnswer)
-  ) {
-    return { ...rec, acceptedAnswers: builtin.acceptedAnswers };
-  }
-  return rec;
+  if (!builtin) return rec;
+  return {
+    ...rec,
+    acceptedAnswers:
+      !hasAccepted &&
+      Array.isArray(builtin.acceptedAnswers) &&
+      builtin.acceptedAnswers.length > 0 &&
+      normalizeAnswerText(rec.correctAnswer) === normalizeAnswerText(builtin.correctAnswer)
+        ? builtin.acceptedAnswers
+        : rec.acceptedAnswers,
+    ...(rec.questionType === 'top10' && !hasTop10Entries && Array.isArray(builtin.top10Entries)
+      ? {
+          top10Entries: builtin.top10Entries,
+          top10Criteria: rec.top10Criteria || builtin.top10Criteria,
+          top10RelevantDate: rec.top10RelevantDate || builtin.top10RelevantDate,
+          top10Tiebreakers: rec.top10Tiebreakers || builtin.top10Tiebreakers,
+          source: rec.source || builtin.source,
+        }
+      : {}),
+  };
 }
 
 async function resolveAuthoritativeQuestion(
@@ -279,6 +398,7 @@ async function resolveAuthoritativeQuestion(
       subcategoryId: warmPublicQ.subcategoryId,
       category: warmPublicQ.category || 'عام',
       questionText: warmPublicQ.questionText || '',
+      questionType: warmPublicQ.questionType,
       points: Number(warmPublicQ.points) || 100,
       difficulty: warmPublicQ.difficulty || 'سهل',
       correctAnswer: warmPublicQ.correctAnswer || '',
@@ -286,11 +406,18 @@ async function resolveAuthoritativeQuestion(
         ? (warmPublicQ as TriviaQuestion & { acceptedAnswers?: string[] }).acceptedAnswers
         : undefined,
       explanation: warmPublicQ.explanation || '',
+      source: warmPublicQ.source || '',
       mediaType: warmPublicQ.mediaType,
       imageUrl: warmPublicQ.imageUrl,
       imageDescription: warmPublicQ.imageDescription,
       audioUrl: warmPublicQ.audioUrl,
       audioMaxPlays: warmPublicQ.audioMaxPlays ?? null,
+      top10Entries: Array.isArray(warmPublicQ.top10Entries) ? warmPublicQ.top10Entries : undefined,
+      top10Criteria: warmPublicQ.top10Criteria,
+      top10RelevantDate: warmPublicQ.top10RelevantDate,
+      top10Tiebreakers: Array.isArray(warmPublicQ.top10Tiebreakers)
+        ? warmPublicQ.top10Tiebreakers
+        : undefined,
       status: warmPublicQ.status,
     };
     const mappedWarm = await enrichAuthoritativeRecordWithBuiltinAcceptedAnswers(mappedWarmBase);
@@ -321,16 +448,22 @@ async function resolveAuthoritativeQuestion(
           subcategoryId: q.subcategoryId,
           category: q.category || 'عام',
           questionText: q.questionText || '',
+          questionType: q.questionType,
           points: Number(q.points) || 100,
           difficulty: q.difficulty || 'سهل',
           correctAnswer: q.correctAnswer || '',
           acceptedAnswers: Array.isArray(q.acceptedAnswers) ? q.acceptedAnswers : undefined,
           explanation: q.explanation || '',
+          source: q.source || '',
           mediaType: q.mediaType,
           imageUrl: q.imageUrl,
           imageDescription: q.imageDescription,
           audioUrl: q.audioUrl,
           audioMaxPlays: q.audioMaxPlays ?? null,
+          top10Entries: Array.isArray(q.top10Entries) ? q.top10Entries : undefined,
+          top10Criteria: q.top10Criteria,
+          top10RelevantDate: q.top10RelevantDate,
+          top10Tiebreakers: Array.isArray(q.top10Tiebreakers) ? q.top10Tiebreakers : undefined,
           status: q.status,
         };
         const mapped = await enrichAuthoritativeRecordWithBuiltinAcceptedAnswers(mappedBase);
@@ -832,11 +965,13 @@ function buildFinalOutcomeUpdate(
 class ApiError extends Error {
   status: number;
   code: string;
+  retryAfterMs?: number;
 
-  constructor(status: number, code: string, message: string) {
+  constructor(status: number, code: string, message: string, retryAfterMs?: number) {
     super(message);
     this.status = status;
     this.code = code;
+    this.retryAfterMs = retryAfterMs;
   }
 }
 
@@ -844,7 +979,8 @@ async function requireAuthenticatedUser(req: Request): Promise<{
   user: VerifiedFirebaseUser;
   idToken: string;
 }> {
-  const rawAuth = req.headers.authorization || '';
+  const rawAuthHeader = req.headers['x-firebase-auth'] ?? req.headers.authorization ?? '';
+  const rawAuth = Array.isArray(rawAuthHeader) ? rawAuthHeader[0] || '' : String(rawAuthHeader);
   const tokenMatch = rawAuth.match(/^Bearer\s+(.+)$/i);
   if (!tokenMatch?.[1]) {
     throw new ApiError(
@@ -926,6 +1062,7 @@ function handleEngineError(
     res.status(err.status).json({
       code: err.code,
       error: err.message,
+      ...(typeof err.retryAfterMs === 'number' ? { retryAfterMs: err.retryAfterMs } : {}),
     });
     return;
   }
@@ -992,18 +1129,194 @@ function getBodyObject(req: Request): Record<string, unknown> {
     : {};
 }
 
+function resolveRoomVisibility(room: Pick<OnlineGameRoom, 'visibility'>): RoomVisibility {
+  return room.visibility === 'public' ? 'public' : 'private';
+}
+
+function buildPublicRoomListingPayload(room: OnlineGameRoom): PublicRoomListing & { expireAt: Date } {
+  const guestUid = room.guestUid || room.guestId || null;
+  const isFinished = room.status === 'finished' || room.status === 'completed';
+  const isPlaying = room.status === 'playing' || room.status === 'in_game';
+  const hasOpenPlayerSlot = !guestUid && !isPlaying && !isFinished;
+  const playersCount = guestUid ? 2 : 1;
+  const spectatorsCount = room.spectators && typeof room.spectators === 'object'
+    ? Object.keys(room.spectators).length
+    : 0;
+
+  return {
+    code: room.code,
+    visibility: 'public',
+    hostName: String(room.hostName || 'المضيف').trim().slice(0, 80) || 'المضيف',
+    guestName: guestUid ? String(room.guestName || 'الضيف').trim().slice(0, 80) || 'الضيف' : null,
+    status: room.status,
+    hasOpenPlayerSlot,
+    playersCount,
+    maxPlayers: 2,
+    spectatorsCount,
+    timerDuration: normalizeQuestionTimerDuration(room.timerDuration, 60),
+    categoriesPickedCount: Array.isArray(room.selectedSubcategoryIds)
+      ? room.selectedSubcategoryIds.length
+      : 0,
+    createdAt: Number(room.createdAt || Date.now()),
+    updatedAt: Number(room.updatedAt || Date.now()),
+    expireAt: new Date(Date.now() + PUBLIC_ROOM_TTL_MS),
+  };
+}
+
+function sanitizePublicRoomListingOutput(raw: Record<string, unknown>, docId: string): PublicRoomListing | null {
+  const code = String(raw.code || docId || '').trim().toUpperCase();
+  if (!code || code.length < 4 || code.length > 16) return null;
+  if (raw.visibility !== 'public') return null;
+  const status = String(raw.status || '') as RoomStatus;
+  if (status === 'finished' || status === 'completed') return null;
+
+  const updatedAt = Number(raw.updatedAt || raw.createdAt || 0);
+  if (!Number.isFinite(updatedAt) || Date.now() - updatedAt > PUBLIC_ROOM_MAX_AGE_MS) {
+    return null;
+  }
+
+  const playersCount = Math.max(1, Math.min(2, Math.round(Number(raw.playersCount || 1))));
+  const maxPlayers = 2;
+  const isPlaying = status === 'playing' || status === 'in_game';
+  const hasOpenPlayerSlot = Boolean(raw.hasOpenPlayerSlot) && playersCount < maxPlayers && !isPlaying;
+
+  return {
+    code,
+    visibility: 'public',
+    hostName: String(raw.hostName || 'المضيف').trim().slice(0, 80) || 'المضيف',
+    guestName: raw.guestName ? String(raw.guestName).trim().slice(0, 80) : null,
+    status,
+    hasOpenPlayerSlot,
+    playersCount,
+    maxPlayers,
+    spectatorsCount: Math.max(0, Math.min(50, Math.round(Number(raw.spectatorsCount || 0)))),
+    timerDuration: normalizeQuestionTimerDuration(raw.timerDuration, 60),
+    categoriesPickedCount: Math.max(0, Math.min(6, Math.round(Number(raw.categoriesPickedCount || 0)))),
+    createdAt: Number(raw.createdAt || updatedAt),
+    updatedAt,
+  };
+}
+
+function invalidatePublicRoomsCache(): void {
+  publicRoomsCache = null;
+}
+
+async function syncPublicRoomListing(room: OnlineGameRoom, idToken: string): Promise<void> {
+  if (resolveRoomVisibility(room) !== 'public') {
+    return;
+  }
+  invalidatePublicRoomsCache();
+  const isFinished = room.status === 'finished' || room.status === 'completed';
+  try {
+    if (isFinished) {
+      await firestoreDeleteDoc(PUBLIC_ROOMS_COLLECTION, room.code, idToken);
+      return;
+    }
+    const payload = buildPublicRoomListingPayload(room);
+    await firestoreSetDoc(
+      PUBLIC_ROOMS_COLLECTION,
+      room.code,
+      payload as unknown as Record<string, unknown>,
+      idToken
+    );
+  } catch (err) {
+    if (err instanceof FirestoreHttpError && err.status === 429) {
+      throw err;
+    }
+    console.warn('[NIZAL PublicRoom Sync Warning]', {
+      code: room.code,
+      status: room.status,
+      error: err instanceof Error ? err.message : String(err),
+    });
+  }
+}
+
 // =========================================================================
 // HTTP HANDLERS FOR HOST-VS-GUEST ONLINE DUEL
 // =========================================================================
+
+export async function handleListPublicOnlineRooms(req: Request, res: Response): Promise<void> {
+  try {
+    const { idToken } = await requireAuthenticatedUser(req);
+    const now = Date.now();
+    if (publicRoomsCache && publicRoomsCache.expiresAt > now) {
+      res.json({ rooms: publicRoomsCache.items, cached: true, serverNow: now });
+      return;
+    }
+
+    if (!inFlightPublicRoomsFetch) {
+      inFlightPublicRoomsFetch = (async () => {
+        const docs = await firestoreListCollectionDocs<Record<string, unknown>>(
+          PUBLIC_ROOMS_COLLECTION,
+          { idToken, pageSize: 50, maxPages: 1 }
+        );
+        const cleaned = docs
+          .map((d) => sanitizePublicRoomListingOutput(d.data, d.id))
+          .filter((item): item is PublicRoomListing => item !== null)
+          .sort((a, b) => {
+            if (a.hasOpenPlayerSlot !== b.hasOpenPlayerSlot) {
+              return a.hasOpenPlayerSlot ? -1 : 1;
+            }
+            return b.createdAt - a.createdAt;
+          })
+          .slice(0, 30);
+
+        publicRoomsCache = {
+          items: cleaned,
+          expiresAt: Date.now() + PUBLIC_ROOMS_CACHE_TTL_MS,
+        };
+        return cleaned;
+      })().finally(() => {
+        inFlightPublicRoomsFetch = null;
+      });
+    }
+
+    const items = await inFlightPublicRoomsFetch;
+    res.json({ rooms: items, cached: false, serverNow: Date.now() });
+  } catch (err) {
+    handleEngineError(res, err, 'تعذر تحميل قائمة الغرف العامة.', {
+      endpoint: '/api/online-rooms/public',
+      actorRole: 'unknown',
+    });
+  }
+}
 
 export async function handleCreateOnlineRoom(req: Request, res: Response): Promise<void> {
   try {
     const { user, idToken } = await requireAuthenticatedUser(req);
     const body = getBodyObject(req);
 
-    const hostName = String(body.hostName || body.playerName || user.email?.split('@')[0] || 'المضيف').trim().slice(0, 60);
-    if (!hostName) {
-      throw new ApiError(400, 'room/invalid-name', 'يرجى إدخال اسم المضيف.');
+    const visibility: RoomVisibility = body.visibility === 'public' ? 'public' : 'private';
+    const rawHostName =
+      body.hostName !== undefined
+        ? body.hostName
+        : body.playerName !== undefined
+        ? body.playerName
+        : user.email?.split('@')[0] || 'المضيف';
+    const hostNameCheck = validatePlayerDisplayName(rawHostName);
+    if (!hostNameCheck.valid) {
+      throw new ApiError(400, 'room/invalid-name', hostNameCheck.error || 'يرجى إدخال اسم مضيف صالح.');
+    }
+    const hostName = hostNameCheck.normalized;
+
+    const now = Date.now();
+    if (visibility === 'public') {
+      const prevCreates = (publicRoomCreateRateLimiter.get(user.uid) || []).filter(
+        (t) => now - t < PUBLIC_ROOM_CREATE_WINDOW_MS
+      );
+      if (prevCreates.length >= MAX_PUBLIC_ROOMS_PER_WINDOW) {
+        const retryAfterMs = Math.max(
+          1000,
+          PUBLIC_ROOM_CREATE_WINDOW_MS - (now - prevCreates[0])
+        );
+        throw new ApiError(
+          429,
+          'room/public-rate-limited',
+          'أنشأت عدة غرف عامة مؤخراً. يرجى الانتظار قليلاً قبل إنشاء غرفة عامة جديدة.',
+          retryAfterMs
+        );
+      }
+      publicRoomCreateRateLimiter.set(user.uid, [...prevCreates, now]);
     }
 
     const timerDuration = normalizeQuestionTimerDuration(body.timerDuration, 60);
@@ -1027,7 +1340,6 @@ export async function handleCreateOnlineRoom(req: Request, res: Response): Promi
       },
     ];
 
-    const now = Date.now();
     const hostPlayer: RoomPlayer = {
       id: user.uid,
       name: hostName,
@@ -1045,7 +1357,10 @@ export async function handleCreateOnlineRoom(req: Request, res: Response): Promi
       timestamp: now,
       actorRole: 'host',
       actorName: hostName,
-      message: `أنشأ المضيف ${hostName} غرفة المنافسة الثنائية، بانتظار دخول الضيف`,
+      message:
+        visibility === 'public'
+          ? `أنشأ المضيف ${hostName} غرفة عامة متاحة للجميع، بانتظار دخول الضيف`
+          : `أنشأ المضيف ${hostName} غرفة المنافسة الثنائية، بانتظار دخول الضيف`,
     };
 
     // Retry code generation on unlikely collision
@@ -1055,6 +1370,7 @@ export async function handleCreateOnlineRoom(req: Request, res: Response): Promi
         id: code,
         code,
         mode: 'host_vs_guest',
+        ...(visibility === 'public' ? { visibility: 'public' } : {}),
         hostId: user.uid,
         hostUid: user.uid,
         hostName,
@@ -1104,6 +1420,9 @@ export async function handleCreateOnlineRoom(req: Request, res: Response): Promi
           newRoom as unknown as Record<string, unknown>,
           idToken
         );
+        if (visibility === 'public') {
+          await syncPublicRoomListing(created.data as unknown as OnlineGameRoom, idToken);
+        }
         res.status(201).json({ room: created.data, serverNow: Date.now() });
         return;
       } catch (err) {
@@ -1128,13 +1447,28 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
     const code = parseRoomCode(String(req.params.code || ''));
     const body = getBodyObject(req);
     const roleRequested = body.role === 'spectator' ? 'spectator' : 'player';
+    const joinSource = body.source === 'public_browser' ? 'public_browser' : 'manual';
     traceActorRole = roleRequested === 'spectator' ? 'spectator' : 'guest';
-    const playerName = String(body.playerName || user.email?.split('@')[0] || 'لاعب')
-      .trim()
-      .slice(0, 60);
+    const hasExplicitPlayerName = Object.prototype.hasOwnProperty.call(body, 'playerName');
+    const rawCandidatePlayerName = hasExplicitPlayerName
+      ? body.playerName
+      : user.email?.split('@')[0] || 'لاعب';
 
-    if (!playerName) {
-      throw new ApiError(400, 'room/invalid-name', 'يرجى إدخال الاسم.');
+    if (joinSource === 'public_browser') {
+      const nowJoin = Date.now();
+      const prevAttempts = (publicJoinRateLimiter.get(user.uid) || []).filter(
+        (t) => nowJoin - t < PUBLIC_JOIN_WINDOW_MS
+      );
+      if (prevAttempts.length >= MAX_PUBLIC_JOIN_ATTEMPTS_PER_WINDOW) {
+        const retryAfterMs = Math.max(1000, PUBLIC_JOIN_WINDOW_MS - (nowJoin - prevAttempts[0]));
+        throw new ApiError(
+          429,
+          'room/join-rate-limited',
+          'أرسلت محاولات انضمام كثيرة مؤخراً. الرجاء الانتظار قليلاً.',
+          retryAfterMs
+        );
+      }
+      publicJoinRateLimiter.set(user.uid, [...prevAttempts, nowJoin]);
     }
 
     const updatedRoom = await withRoomLock(code, async () => {
@@ -1143,7 +1477,35 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
         idToken,
         mutator: (raw) => {
           const room = raw as unknown as OnlineGameRoom;
+          const nameCheck = validatePlayerDisplayName(rawCandidatePlayerName);
+          if (!nameCheck.valid) {
+            throw new ApiError(400, 'room/invalid-name', nameCheck.error || 'يرجى إدخال اسم عرض صالح.');
+          }
+          const playerName = nameCheck.normalized;
           const now = nextMonotonicTimestamp(room);
+          const hostUid = room.hostUid || room.hostId;
+          const guestUid = room.guestUid || room.guestId || null;
+
+          if (joinSource === 'public_browser') {
+            if (resolveRoomVisibility(room) !== 'public') {
+              throw new ApiError(
+                403,
+                'room/not-public',
+                'هذه الغرفة خاصة ولا يمكن الانضمام إليها من قائمة الغرف العامة.'
+              );
+            }
+            const alreadyInRoom =
+              user.uid === hostUid ||
+              (Boolean(guestUid) && user.uid === guestUid) ||
+              Boolean(room.spectators?.[user.uid]);
+            if (alreadyInRoom) {
+              throw new ApiError(
+                409,
+                'room/already-in-room',
+                'أنت موجود بالفعل في هذه الغرفة.'
+              );
+            }
+          }
 
           if (roleRequested === 'spectator') {
             if (room.status === 'finished' || room.status === 'completed') {
@@ -1168,8 +1530,6 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
             } as unknown as Record<string, unknown>;
           }
 
-          const hostUid = room.hostUid || room.hostId;
-          const guestUid = room.guestUid || room.guestId || null;
           const isHostReconnect = user.uid === hostUid;
           const isGuestReconnect = Boolean(guestUid && user.uid === guestUid);
 
@@ -1225,7 +1585,13 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
           }
 
           const nextTeams = (room.teams || []).map((t, idx) => {
-            if (idx === 1 && !guestUid && (t.name === 'الضيف' || t.name === 'فريق الصقور')) {
+            if (
+              idx === 1 &&
+              assignedRole === 'guest' &&
+              (t.name === 'الضيف' ||
+                t.name === 'فريق الصقور' ||
+                (room.guestName && t.name === room.guestName))
+            ) {
               return { ...t, name: playerName };
             }
             if (idx === 0 && isHostReconnect) {
@@ -1289,6 +1655,7 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
       return result.data as unknown as OnlineGameRoom;
     });
 
+    await syncPublicRoomListing(updatedRoom, idToken);
     res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر الانضمام إلى الغرفة.', {
@@ -1393,8 +1760,8 @@ export async function handleLeaveOnlineRoom(req: Request, res: Response): Promis
     const { user, idToken } = await requireAuthenticatedUser(req);
     const code = parseRoomCode(String(req.params.code || ''));
 
-    await withRoomLock(code, async () => {
-      await runRoomCasTransaction<Record<string, unknown>>({
+    const leaveResult = await withRoomLock(code, async () => {
+      const result = await runRoomCasTransaction<Record<string, unknown>>({
         roomCode: code,
         idToken,
         mutator: (raw) => {
@@ -1484,7 +1851,12 @@ export async function handleLeaveOnlineRoom(req: Request, res: Response): Promis
           } as unknown as Record<string, unknown>;
         },
       });
+      return result;
     });
+
+    if (leaveResult.changed) {
+      await syncPublicRoomListing(leaveResult.data as unknown as OnlineGameRoom, idToken);
+    }
 
     res.json({ ok: true });
   } catch (err) {
@@ -1846,6 +2218,7 @@ export async function handleStartOnlineMatch(req: Request, res: Response): Promi
       return result.data as unknown as OnlineGameRoom;
     });
 
+    await syncPublicRoomListing(updatedRoom, idToken);
     res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر بدء المباراة.', {
@@ -1945,7 +2318,7 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             authQ.subcategoryId && sanitizeDocId(authQ.subcategoryId) === sanitizeDocId(subId);
           const matchesSubName =
             subcategoryNameHint &&
-            normalizeTextForCompare(authQ.category) === normalizeTextForCompare(subcategoryNameHint);
+            areSubcategoryNamesCompatible(authQ.category, subcategoryNameHint);
           if (authQ.subcategoryId && !matchesSubId && !matchesSubName) {
             throw new ApiError(
               400,
@@ -1959,8 +2332,17 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
           const expiresAt = now + aqTimerDuration * 1000;
           const actorName = getRoleDisplayName(room, actorRole);
           const subLabel = subcategoryNameHint || authQ.category || 'فئة';
+          const isTop10 = isTop10Question({
+            questionType: authQ.questionType,
+            top10Entries: authQ.top10Entries,
+          });
+          const top10Teams = (room.teams || []).map((t, idx) => ({
+            id: t.id,
+            name: t.name,
+            color: t.color || (idx === 0 ? '#14543D' : '#F07842'),
+          }));
 
-          // Never expose correctAnswer or explanation to Firestore before submission!
+          // Never expose correctAnswer, top10Entries, tiebreaker answers, or explanation to Firestore before completion!
           const publicActiveQuestion: ActiveQuestionState = {
             tileKey,
             questionId: authQ.id,
@@ -1971,6 +2353,22 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             difficulty: authQ.difficulty,
             questionText: authQ.questionText,
             correctAnswer: '',
+            ...(isTop10
+              ? {
+                  isTop10: true,
+                  top10State: createInitialTop10State({
+                    teams: top10Teams,
+                    startingTeamIndex: actorRole === 'host' ? 0 : 1,
+                    startingRole: actorRole,
+                    question: {
+                      top10Entries: authQ.top10Entries,
+                      top10Criteria: authQ.top10Criteria,
+                      top10RelevantDate: authQ.top10RelevantDate,
+                      source: authQ.source || '',
+                    },
+                  }),
+                }
+              : {}),
             ...(authQ.mediaType ? { mediaType: authQ.mediaType } : {}),
             ...(authQ.imageUrl ? { imageUrl: authQ.imageUrl } : {}),
             ...(authQ.imageDescription ? { imageDescription: authQ.imageDescription } : {}),
@@ -1992,15 +2390,23 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
           secretAnswerCache.set(`${code}__${tileKey}__${now}`, {
             questionId: authQ.id,
             tileKey,
+            questionType: authQ.questionType,
             correctAnswer: authQ.correctAnswer,
             acceptedAnswers: authQ.acceptedAnswers,
             explanation: authQ.explanation,
+            source: authQ.source,
             points: authQ.points,
+            top10Entries: authQ.top10Entries,
+            top10Criteria: authQ.top10Criteria,
+            top10RelevantDate: authQ.top10RelevantDate,
+            top10Tiebreakers: authQ.top10Tiebreakers,
             expiresAt: now + SECRET_ANSWER_TTL_MS,
           });
 
           const msg = clampActionMessage(
-            `اختار ${actorName} (${actorRole === 'host' ? 'المضيف' : 'الضيف'}) سؤال ${subLabel} بقيمة ${points} نقطة`
+            isTop10
+              ? `فتح ${actorName} تحدي Top 10 في ${subLabel} (جائزة الفائز ${points} نقطة)`
+              : `اختار ${actorName} (${actorRole === 'host' ? 'المضيف' : 'الضيف'}) سؤال ${subLabel} بقيمة ${points} نقطة`
           );
 
           return {
@@ -2068,8 +2474,7 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
             throw new ApiError(400, 'room/not-playing', 'المباراة ليست في حالة لعب حالياً.');
           }
 
-          const activeRole = resolveTurnRole(room);
-          if (!actorRole || actorRole !== activeRole) {
+          if (!actorRole) {
             throw new ApiError(
               403,
               'room/not-your-turn',
@@ -2078,6 +2483,18 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
           }
 
           const aq = room.activeQuestion;
+          const activeRole =
+            aq?.isTop10 && aq.top10State?.currentTurnRole
+              ? aq.top10State.currentTurnRole
+              : resolveTurnRole(room);
+          if (actorRole !== activeRole) {
+            throw new ApiError(
+              403,
+              'room/not-your-turn',
+              'لا يمكنك الإجابة في غير دورك!'
+            );
+          }
+
           if (!aq || aq.isWalaKalima) {
             throw new ApiError(404, 'room/no-active-question', 'لا يوجد سؤال مفتوح للإجابة عليه.');
           }
@@ -2090,7 +2507,7 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
 
           const cacheKey = `${code}__${aq.tileKey}__${aq.openedAt}`;
           let secret = secretAnswerCache.get(cacheKey);
-          if (!secret) {
+          if (!secret || (aq.isTop10 && (!Array.isArray(secret.top10Entries) || secret.top10Entries.length !== 10))) {
             const authQ = await resolveAuthoritativeQuestion(aq.questionId, idToken);
             if (!authQ) {
               throw new ApiError(500, 'room/missing-answer', 'تعذر استرجاع الإجابة المعتمدة من قاعدة البيانات.');
@@ -2098,11 +2515,195 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
             secret = {
               questionId: authQ.id,
               tileKey: aq.tileKey,
+              questionType: authQ.questionType,
               correctAnswer: authQ.correctAnswer,
               acceptedAnswers: authQ.acceptedAnswers,
               explanation: authQ.explanation,
+              source: authQ.source,
               points: authQ.points,
+              top10Entries: authQ.top10Entries,
+              top10Criteria: authQ.top10Criteria,
+              top10RelevantDate: authQ.top10RelevantDate,
+              top10Tiebreakers: authQ.top10Tiebreakers,
+              expiresAt: Date.now() + SECRET_ANSWER_TTL_MS,
             };
+            secretAnswerCache.set(cacheKey, secret);
+          }
+
+          // Top 10 Turn Handling (isolated from normal direct questions)
+          if (aq.isTop10 && aq.top10State) {
+            if (aq.top10State.phase === 'completed') {
+              throw new ApiError(409, 'room/already-answered', 'انتهت جولة Top 10 بالفعل.');
+            }
+            const top10Entries = Array.isArray(secret.top10Entries) ? secret.top10Entries : [];
+            if (top10Entries.length !== 10) {
+              throw new ApiError(500, 'room/missing-answer', 'تعذر تحميل قائمة إجابات Top 10 المعتمدة.');
+            }
+
+            const now = nextMonotonicTimestamp(room);
+            const actorTeamIndex = actorRole === 'host' ? 0 : 1;
+            const top10Teams = (room.teams || []).map((t, idx) => ({
+              id: t.id,
+              name: t.name,
+              color: t.color || (idx === 0 ? '#14543D' : '#F07842'),
+            }));
+
+            const resGuess = applyTop10Guess({
+              state: aq.top10State,
+              teams: top10Teams,
+              actorTeamIndex,
+              actorRole,
+              submittedText: submittedAnswerRaw,
+              authoritativeQuestion: {
+                questionText: aq.questionText,
+                points: aq.points as any,
+                top10Entries,
+                top10Tiebreakers: secret.top10Tiebreakers,
+                source: secret.source || aq.top10State.source || '',
+                top10Criteria: secret.top10Criteria || aq.top10State.criteria || '',
+                top10RelevantDate: secret.top10RelevantDate || aq.top10State.relevantDate || '',
+              },
+              now,
+            });
+
+            if (!resGuess.justCompleted) {
+              const timerDurationSec = normalizeQuestionTimerDuration(
+                aq.timerDuration ?? room.timerDuration,
+                60
+              );
+              const nextExpiresAt =
+                resGuess.outcome === 'duplicate'
+                  ? aq.expiresAt || now + timerDurationSec * 1000
+                  : now + timerDurationSec * 1000;
+              const feedbackMsg = clampActionMessage(
+                resGuess.nextState.lastFeedback?.message || 'تم تحديث جولة Top 10'
+              );
+              const updatedAq: ActiveQuestionState = {
+                ...aq,
+                expiresAt: nextExpiresAt,
+                top10State: resGuess.nextState,
+              };
+              const turnEvt: RoomEventEntry = {
+                id: makeEventId('evt_t10'),
+                type: 'answer_submitted',
+                timestamp: now,
+                actorRole,
+                actorName: getRoleDisplayName(room, actorRole),
+                tileKey: aq.tileKey,
+                subcategoryName: aq.subcategoryName,
+                points: aq.points,
+                questionText: aq.questionText,
+                isCorrect:
+                  resGuess.outcome === 'correct' || resGuess.outcome === 'tiebreaker_correct',
+                message: feedbackMsg,
+              };
+              return {
+                ...room,
+                activeQuestion: updatedAq,
+                eventLog: appendEventLog(room.eventLog, turnEvt),
+                lastActionMessage: feedbackMsg,
+                lastActionAt: now,
+                updatedAt: now,
+              } as unknown as Record<string, unknown>;
+            }
+
+            // Completed Top 10 round -> award ORIGINAL tile points ONCE to winner ONLY
+            const winnerTeamIndex =
+              typeof resGuess.nextState.winnerTeamIndex === 'number' &&
+              resGuess.nextState.winnerTeamIndex >= 0 &&
+              resGuess.nextState.winnerTeamIndex < (room.teams || []).length
+                ? resGuess.nextState.winnerTeamIndex
+                : 0;
+            const awardedMainPoints = Number(aq.points || secret.points || 0);
+            const nextTeams = (room.teams || []).map((t, idx) =>
+              idx === winnerTeamIndex ? { ...t, score: (t.score || 0) + awardedMainPoints } : t
+            );
+            const nextUsedTileKeys = [...(room.usedTileKeys || []), aq.tileKey];
+            const nextRoundUsedQuestionIds = (room.roundUsedQuestionIds || []).includes(aq.questionId)
+              ? room.roundUsedQuestionIds
+              : [...(room.roundUsedQuestionIds || []), aq.questionId];
+
+            const boardOpenerRole: TurnRole =
+              aq.openedByRole === 'host' || aq.openedByRole === 'guest'
+                ? aq.openedByRole
+                : resolveTurnRole(room);
+            const nextTurnRole: TurnRole = boardOpenerRole === 'host' ? 'guest' : 'host';
+            const nextTeamIndex = nextTurnRole === 'host' ? 0 : 1;
+            const nextTurnNumber = (room.turnNumber || 1) + 1;
+            const nextTurnName = getRoleDisplayName(room, nextTurnRole);
+            const winnerName =
+              resGuess.nextState.winnerTeamName ||
+              nextTeams[winnerTeamIndex]?.name ||
+              `الفريق ${winnerTeamIndex + 1}`;
+            const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
+
+            const msg = clampActionMessage(
+              `حسم ${winnerName} جولة Top 10 (${aq.subcategoryName}) وكسب +${awardedMainPoints} نقطة رئيسية! الدور التالي: ${nextTurnName}`
+            );
+
+            const resolvedAq: ActiveQuestionState = {
+              ...aq,
+              correctAnswer: winnerName,
+              submissionStatus: 'resolved',
+              isAnswerRevealed: true,
+              submittedByRole: winnerTeamIndex === 0 ? 'host' : 'guest',
+              submittedByName: winnerName,
+              submittedAnswer: `فوز بجولة Top 10 (${awardedMainPoints} نقطة)`,
+              isCorrect: true,
+              earnedPoints: awardedMainPoints,
+              resolvedAt: now,
+              top10State: resGuess.nextState,
+            };
+
+            const answerEvent: RoomEventEntry = {
+              id: makeEventId('evt_t10_win'),
+              type: 'answer_submitted',
+              timestamp: now,
+              actorRole: winnerTeamIndex === 0 ? 'host' : 'guest',
+              actorName: winnerName,
+              tileKey: aq.tileKey,
+              subcategoryName: aq.subcategoryName,
+              points: aq.points,
+              questionText: aq.questionText,
+              correctAnswer: winnerName,
+              isCorrect: true,
+              earnedPoints: awardedMainPoints,
+              nextTurnRole,
+              nextTurnName,
+              isTop10Summary: true,
+              top10WinnerTeamName: winnerName,
+              top10InternalScores: resGuess.nextState.internalScores,
+              message: msg,
+            };
+
+            let nextLog = resolveTurnInEventLog(room.eventLog, answerEvent);
+            if (outcomeData.finishEvent) {
+              nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
+            }
+            secretAnswerCache.delete(cacheKey);
+
+            return {
+              ...room,
+              teams: nextTeams,
+              usedTileKeys: nextUsedTileKeys,
+              roundUsedQuestionIds: nextRoundUsedQuestionIds,
+              activeQuestion: resolvedAq,
+              activeTurnRole: nextTurnRole,
+              activeTeamIndex: nextTeamIndex,
+              turnNumber: nextTurnNumber,
+              lastResolvedTurn: answerEvent,
+              eventLog: nextLog,
+              status: outcomeData.isGameFinished ? 'finished' : 'playing',
+              winnerTeamId: outcomeData.winnerTeamId,
+              winnerTeamName: outcomeData.winnerTeamName,
+              winnerScore: outcomeData.winnerScore,
+              ...(outcomeData.expireAt ? { expireAt: outcomeData.expireAt } : {}),
+              lastActionMessage: clampActionMessage(
+                outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
+              ),
+              lastActionAt: now,
+              updatedAt: now,
+            } as unknown as Record<string, unknown>;
           }
 
           const verification = verifySubmittedAnswer({
@@ -2197,6 +2798,10 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
       return result.data as unknown as OnlineGameRoom;
     });
 
+    if (updatedRoom.status === 'finished' || updatedRoom.status === 'completed') {
+      await syncPublicRoomListing(updatedRoom, idToken);
+    }
+
     res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر إرسال الإجابة وتقييمها.', {
@@ -2237,7 +2842,10 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
           if (aq.submissionStatus === 'resolved' || aq.isAnswerRevealed) return null;
           if ((room.usedTileKeys || []).includes(aq.tileKey)) return null;
 
-          const activeRole = resolveTurnRole(room);
+          const activeRole =
+            aq.isTop10 && aq.top10State?.currentTurnRole
+              ? aq.top10State.currentTurnRole
+              : resolveTurnRole(room);
           const now = nextMonotonicTimestamp(room);
           const timerDurationSec = normalizeQuestionTimerDuration(
             aq.timerDuration ?? room.timerDuration,
@@ -2269,16 +2877,22 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
 
           const cacheKey = `${code}__${aq.tileKey}__${aq.openedAt}`;
           let secret = secretAnswerCache.get(cacheKey);
-          if (!secret) {
+          if (!secret || (aq.isTop10 && (!Array.isArray(secret.top10Entries) || secret.top10Entries.length !== 10))) {
             const authQ = await resolveAuthoritativeQuestion(aq.questionId, idToken);
             secret = authQ
               ? {
                   questionId: authQ.id,
                   tileKey: aq.tileKey,
+                  questionType: authQ.questionType,
                   correctAnswer: authQ.correctAnswer,
                   acceptedAnswers: authQ.acceptedAnswers,
                   explanation: authQ.explanation,
+                  source: authQ.source,
                   points: authQ.points,
+                  top10Entries: authQ.top10Entries,
+                  top10Criteria: authQ.top10Criteria,
+                  top10RelevantDate: authQ.top10RelevantDate,
+                  top10Tiebreakers: authQ.top10Tiebreakers,
                 }
               : {
                   questionId: aq.questionId,
@@ -2287,6 +2901,158 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
                   explanation: aq.explanation || '',
                   points: aq.points,
                 };
+          }
+
+          // Top 10 Turn Timeout / Skip Handling (isolated from direct question tile-close)
+          if (aq.isTop10 && aq.top10State) {
+            if (aq.top10State.phase === 'completed') return null;
+
+            const top10Teams = (room.teams || []).map((t, idx) => ({
+              id: t.id,
+              name: t.name,
+              color: t.color || (idx === 0 ? '#14543D' : '#F07842'),
+            }));
+
+            const passRes = passTop10TurnOnTimeout({
+              state: aq.top10State,
+              teams: top10Teams,
+              authoritativeQuestion: {
+                points: aq.points as any,
+                top10Entries: secret.top10Entries,
+                top10Tiebreakers: secret.top10Tiebreakers,
+              },
+              reason: isAutoTimeout ? 'timeout' : 'skip',
+              now,
+            });
+
+            if (!passRes.justCompleted) {
+              const feedbackMsg = clampActionMessage(
+                passRes.nextState.lastFeedback?.message || 'انتقل الدور في Top 10'
+              );
+              const updatedAq: ActiveQuestionState = {
+                ...aq,
+                expiresAt: now + timerDurationSec * 1000,
+                top10State: passRes.nextState,
+              };
+              const evt: RoomEventEntry = {
+                id: makeEventId('evt_t10_pass'),
+                type: 'question_timeout',
+                timestamp: now,
+                actorRole: activeRole,
+                actorName: getRoleDisplayName(room, activeRole),
+                tileKey: aq.tileKey,
+                subcategoryName: aq.subcategoryName,
+                points: aq.points,
+                questionText: aq.questionText,
+                isCorrect: false,
+                message: feedbackMsg,
+              };
+              return {
+                ...room,
+                activeQuestion: updatedAq,
+                eventLog: appendEventLog(room.eventLog, evt),
+                lastActionMessage: feedbackMsg,
+                lastActionAt: now,
+                updatedAt: now,
+              } as unknown as Record<string, unknown>;
+            }
+
+            // Tie-breaker skip resolved winner -> award ORIGINAL tile points ONCE
+            const winnerTeamIndex =
+              typeof passRes.nextState.winnerTeamIndex === 'number' &&
+              passRes.nextState.winnerTeamIndex >= 0 &&
+              passRes.nextState.winnerTeamIndex < (room.teams || []).length
+                ? passRes.nextState.winnerTeamIndex
+                : 0;
+            const awardedMainPoints = Number(aq.points || secret.points || 0);
+            const nextTeams = (room.teams || []).map((t, idx) =>
+              idx === winnerTeamIndex ? { ...t, score: (t.score || 0) + awardedMainPoints } : t
+            );
+            const nextUsedTileKeys = [...(room.usedTileKeys || []), aq.tileKey];
+            const nextRoundUsedQuestionIds = (room.roundUsedQuestionIds || []).includes(aq.questionId)
+              ? room.roundUsedQuestionIds
+              : [...(room.roundUsedQuestionIds || []), aq.questionId];
+
+            const boardOpenerRole: TurnRole =
+              aq.openedByRole === 'host' || aq.openedByRole === 'guest'
+                ? aq.openedByRole
+                : resolveTurnRole(room);
+            const nextTurnRole: TurnRole = boardOpenerRole === 'host' ? 'guest' : 'host';
+            const nextTeamIndex = nextTurnRole === 'host' ? 0 : 1;
+            const nextTurnNumber = (room.turnNumber || 1) + 1;
+            const nextTurnName = getRoleDisplayName(room, nextTurnRole);
+            const winnerName =
+              passRes.nextState.winnerTeamName ||
+              nextTeams[winnerTeamIndex]?.name ||
+              `الفريق ${winnerTeamIndex + 1}`;
+            const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
+            const msg = clampActionMessage(
+              `حسم ${winnerName} جولة Top 10 بكسر التعادل وكسب +${awardedMainPoints} نقطة رئيسية! الدور التالي: ${nextTurnName}`
+            );
+
+            const resolvedAq: ActiveQuestionState = {
+              ...aq,
+              correctAnswer: winnerName,
+              submissionStatus: 'resolved',
+              isAnswerRevealed: true,
+              submittedByRole: winnerTeamIndex === 0 ? 'host' : 'guest',
+              submittedByName: winnerName,
+              submittedAnswer: `فوز بكسر التعادل (${awardedMainPoints} نقطة)`,
+              isCorrect: true,
+              earnedPoints: awardedMainPoints,
+              resolvedAt: now,
+              top10State: passRes.nextState,
+            };
+
+            const winEvent: RoomEventEntry = {
+              id: makeEventId('evt_t10_win'),
+              type: 'answer_submitted',
+              timestamp: now,
+              actorRole: winnerTeamIndex === 0 ? 'host' : 'guest',
+              actorName: winnerName,
+              tileKey: aq.tileKey,
+              subcategoryName: aq.subcategoryName,
+              points: aq.points,
+              questionText: aq.questionText,
+              correctAnswer: winnerName,
+              isCorrect: true,
+              earnedPoints: awardedMainPoints,
+              nextTurnRole,
+              nextTurnName,
+              isTop10Summary: true,
+              top10WinnerTeamName: winnerName,
+              top10InternalScores: passRes.nextState.internalScores,
+              message: msg,
+            };
+
+            let nextLog = resolveTurnInEventLog(room.eventLog, winEvent);
+            if (outcomeData.finishEvent) {
+              nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
+            }
+            secretAnswerCache.delete(cacheKey);
+
+            return {
+              ...room,
+              teams: nextTeams,
+              usedTileKeys: nextUsedTileKeys,
+              roundUsedQuestionIds: nextRoundUsedQuestionIds,
+              activeQuestion: resolvedAq,
+              activeTurnRole: nextTurnRole,
+              activeTeamIndex: nextTeamIndex,
+              turnNumber: nextTurnNumber,
+              lastResolvedTurn: winEvent,
+              eventLog: nextLog,
+              status: outcomeData.isGameFinished ? 'finished' : 'playing',
+              winnerTeamId: outcomeData.winnerTeamId,
+              winnerTeamName: outcomeData.winnerTeamName,
+              winnerScore: outcomeData.winnerScore,
+              ...(outcomeData.expireAt ? { expireAt: outcomeData.expireAt } : {}),
+              lastActionMessage: clampActionMessage(
+                outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
+              ),
+              lastActionAt: now,
+              updatedAt: now,
+            } as unknown as Record<string, unknown>;
           }
 
           const nextUsedTileKeys = [...(room.usedTileKeys || []), aq.tileKey];
@@ -2366,10 +3132,283 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
       return result.data as unknown as OnlineGameRoom;
     });
 
+    if (updatedRoom.status === 'finished' || updatedRoom.status === 'completed') {
+      await syncPublicRoomListing(updatedRoom, idToken);
+    }
+
     res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر إغلاق السؤال.', {
       endpoint: '/api/online-rooms/:code/timeout-question',
+      actorRole: traceActorRole,
+    });
+  }
+}
+
+export async function handleEndTop10Early(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
+  try {
+    const { user, idToken } = await requireAuthenticatedUser(req);
+    const code = parseRoomCode(String(req.params.code || ''));
+
+    const updatedRoom = await withRoomLock(code, async () => {
+      const result = await runRoomCasTransaction<Record<string, unknown>>({
+        roomCode: code,
+        idToken,
+        mutator: async (raw) => {
+          const room = raw as unknown as OnlineGameRoom;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          else if (room.spectators?.[user.uid]) traceActorRole = 'spectator';
+
+          if (room.status !== 'playing' && room.status !== 'in_game') {
+            throw new ApiError(400, 'room/not-playing', 'المباراة ليست نشطة حالياً.');
+          }
+
+          if (!actorRole) {
+            throw new ApiError(
+              403,
+              'room/not-a-player',
+              'فقط المشاركون في المباراة يمكنهم إنهاء السؤال.'
+            );
+          }
+
+          const aq = room.activeQuestion;
+          if (!aq || aq.isWalaKalima || !aq.isTop10 || !aq.top10State) {
+            throw new ApiError(
+              404,
+              'room/no-active-question',
+              'لا توجد جولة Top 10 نشطة لإنهائها.'
+            );
+          }
+
+          if (
+            aq.submissionStatus === 'resolved' ||
+            aq.isAnswerRevealed ||
+            aq.top10State.phase === 'completed' ||
+            (room.usedTileKeys || []).includes(aq.tileKey)
+          ) {
+            throw new ApiError(409, 'room/already-answered', 'تم إنهاء جولة Top 10 بالفعل.');
+          }
+
+          if (aq.top10State.phase === 'tiebreaker') {
+            throw new ApiError(
+              409,
+              'room/tiebreaker-active',
+              'جولة كسر التعادل قيد اللعب حالياً ولا يمكن إنهاؤها قبل الحسم.'
+            );
+          }
+
+          const cacheKey = `${code}__${aq.tileKey}__${aq.openedAt}`;
+          let secret = secretAnswerCache.get(cacheKey);
+          if (
+            !secret ||
+            !Array.isArray(secret.top10Entries) ||
+            secret.top10Entries.length !== 10
+          ) {
+            const authQ = await resolveAuthoritativeQuestion(aq.questionId, idToken);
+            if (!authQ || !Array.isArray(authQ.top10Entries) || authQ.top10Entries.length !== 10) {
+              throw new ApiError(
+                500,
+                'room/missing-answer',
+                'تعذر استرجاع قائمة Top 10 المعتمدة من قاعدة البيانات.'
+              );
+            }
+            secret = {
+              questionId: authQ.id,
+              tileKey: aq.tileKey,
+              questionType: authQ.questionType,
+              correctAnswer: authQ.correctAnswer,
+              acceptedAnswers: authQ.acceptedAnswers,
+              explanation: authQ.explanation,
+              source: authQ.source,
+              points: authQ.points,
+              top10Entries: authQ.top10Entries,
+              top10Criteria: authQ.top10Criteria,
+              top10RelevantDate: authQ.top10RelevantDate,
+              top10Tiebreakers: authQ.top10Tiebreakers,
+              expiresAt: Date.now() + SECRET_ANSWER_TTL_MS,
+            };
+            secretAnswerCache.set(cacheKey, secret);
+          }
+
+          const now = nextMonotonicTimestamp(room);
+          const actorTeamIndex = actorRole === 'host' ? 0 : 1;
+          const actorName = getRoleDisplayName(room, actorRole);
+          const top10Teams = (room.teams || []).map((t, idx) => ({
+            id: t.id,
+            name: t.name,
+            color: t.color || (idx === 0 ? '#14543D' : '#F07842'),
+          }));
+
+          const resEnd = endTop10RoundEarly({
+            state: aq.top10State,
+            teams: top10Teams,
+            actorTeamIndex,
+            actorRole,
+            actorName,
+            authoritativeQuestion: {
+              points: aq.points as any,
+              top10Entries: secret.top10Entries,
+              top10Tiebreakers: secret.top10Tiebreakers,
+              source: secret.source || aq.top10State.source || '',
+              top10Criteria: secret.top10Criteria || aq.top10State.criteria || '',
+              top10RelevantDate: secret.top10RelevantDate || aq.top10State.relevantDate || '',
+            },
+            now,
+          });
+
+          if (resEnd.outcome === 'rejected') {
+            throw new ApiError(409, 'room/already-answered', 'تم إنهاء جولة Top 10 بالفعل.');
+          }
+
+          // Tied internal scores -> transition cleanly into Tie-Breaker (Rule 6f) while revealing all 10 entries
+          if (!resEnd.justCompleted) {
+            const timerDurationSec = normalizeQuestionTimerDuration(
+              aq.timerDuration ?? room.timerDuration,
+              60
+            );
+            const feedbackMsg = clampActionMessage(
+              resEnd.nextState.lastFeedback?.message || 'تم إنهاء السؤال مبكراً وبدأت جولة كسر التعادل.'
+            );
+            const updatedAq: ActiveQuestionState = {
+              ...aq,
+              expiresAt: now + timerDurationSec * 1000,
+              top10State: resEnd.nextState,
+            };
+            const tieEvt: RoomEventEntry = {
+              id: makeEventId('evt_t10_end_tie'),
+              type: 'answer_submitted',
+              timestamp: now,
+              actorRole,
+              actorName,
+              tileKey: aq.tileKey,
+              subcategoryName: aq.subcategoryName,
+              points: aq.points,
+              questionText: aq.questionText,
+              isCorrect: false,
+              message: feedbackMsg,
+            };
+            return {
+              ...room,
+              activeQuestion: updatedAq,
+              eventLog: appendEventLog(room.eventLog, tieEvt),
+              lastActionMessage: feedbackMsg,
+              lastActionAt: now,
+              updatedAt: now,
+            } as unknown as Record<string, unknown>;
+          }
+
+          // Clear winner -> stop timer/answers, reveal all 10 entries, and award ORIGINAL tile points ONCE (Rule 6b)
+          const winnerTeamIndex =
+            typeof resEnd.nextState.winnerTeamIndex === 'number' &&
+            resEnd.nextState.winnerTeamIndex >= 0 &&
+            resEnd.nextState.winnerTeamIndex < (room.teams || []).length
+              ? resEnd.nextState.winnerTeamIndex
+              : 0;
+          const awardedMainPoints = Number(aq.points || secret.points || 0);
+          const nextTeams = (room.teams || []).map((t, idx) =>
+            idx === winnerTeamIndex ? { ...t, score: (t.score || 0) + awardedMainPoints } : t
+          );
+          const nextUsedTileKeys = [...(room.usedTileKeys || []), aq.tileKey];
+          const nextRoundUsedQuestionIds = (room.roundUsedQuestionIds || []).includes(aq.questionId)
+            ? room.roundUsedQuestionIds
+            : [...(room.roundUsedQuestionIds || []), aq.questionId];
+
+          const boardOpenerRole: TurnRole =
+            aq.openedByRole === 'host' || aq.openedByRole === 'guest'
+              ? aq.openedByRole
+              : resolveTurnRole(room);
+          const nextTurnRole: TurnRole = boardOpenerRole === 'host' ? 'guest' : 'host';
+          const nextTeamIndex = nextTurnRole === 'host' ? 0 : 1;
+          const nextTurnNumber = (room.turnNumber || 1) + 1;
+          const nextTurnName = getRoleDisplayName(room, nextTurnRole);
+          const winnerName =
+            resEnd.nextState.winnerTeamName ||
+            nextTeams[winnerTeamIndex]?.name ||
+            `الفريق ${winnerTeamIndex + 1}`;
+          const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
+
+          const msg = clampActionMessage(
+            `انتهت جولة Top 10 مبكراً (${aq.subcategoryName}) — الفائز: ${winnerName} (+${awardedMainPoints} نقطة رئيسية)! الدور التالي: ${nextTurnName}`
+          );
+
+          const resolvedAq: ActiveQuestionState = {
+            ...aq,
+            correctAnswer: winnerName,
+            submissionStatus: 'resolved',
+            isAnswerRevealed: true,
+            submittedByRole: winnerTeamIndex === 0 ? 'host' : 'guest',
+            submittedByName: winnerName,
+            submittedAnswer: `إنهاء مبكر لـ Top 10 (${awardedMainPoints} نقطة)`,
+            isCorrect: true,
+            earnedPoints: awardedMainPoints,
+            resolvedAt: now,
+            top10State: resEnd.nextState,
+          };
+
+          const winEvent: RoomEventEntry = {
+            id: makeEventId('evt_t10_end'),
+            type: 'answer_submitted',
+            timestamp: now,
+            actorRole: winnerTeamIndex === 0 ? 'host' : 'guest',
+            actorName: winnerName,
+            tileKey: aq.tileKey,
+            subcategoryName: aq.subcategoryName,
+            points: aq.points,
+            questionText: aq.questionText,
+            correctAnswer: winnerName,
+            isCorrect: true,
+            earnedPoints: awardedMainPoints,
+            nextTurnRole,
+            nextTurnName,
+            isTop10Summary: true,
+            top10WinnerTeamName: winnerName,
+            top10InternalScores: resEnd.nextState.internalScores,
+            message: msg,
+          };
+
+          let nextLog = resolveTurnInEventLog(room.eventLog, winEvent);
+          if (outcomeData.finishEvent) {
+            nextLog = appendEventLog(nextLog, outcomeData.finishEvent);
+          }
+          secretAnswerCache.delete(cacheKey);
+
+          return {
+            ...room,
+            teams: nextTeams,
+            usedTileKeys: nextUsedTileKeys,
+            roundUsedQuestionIds: nextRoundUsedQuestionIds,
+            activeQuestion: resolvedAq,
+            activeTurnRole: nextTurnRole,
+            activeTeamIndex: nextTeamIndex,
+            turnNumber: nextTurnNumber,
+            lastResolvedTurn: winEvent,
+            eventLog: nextLog,
+            status: outcomeData.isGameFinished ? 'finished' : 'playing',
+            winnerTeamId: outcomeData.winnerTeamId,
+            winnerTeamName: outcomeData.winnerTeamName,
+            winnerScore: outcomeData.winnerScore,
+            ...(outcomeData.expireAt ? { expireAt: outcomeData.expireAt } : {}),
+            lastActionMessage: clampActionMessage(
+              outcomeData.finishEvent ? outcomeData.finishEvent.message : msg
+            ),
+            lastActionAt: now,
+            updatedAt: now,
+          } as unknown as Record<string, unknown>;
+        },
+      });
+      return result.data as unknown as OnlineGameRoom;
+    });
+
+    if (updatedRoom.status === 'finished' || updatedRoom.status === 'completed') {
+      await syncPublicRoomListing(updatedRoom, idToken);
+    }
+
+    res.json({ room: updatedRoom, serverNow: Date.now() });
+  } catch (err) {
+    handleEngineError(res, err, 'تعذر إنهاء سؤال Top 10.', {
+      endpoint: '/api/online-rooms/:code/end-top10',
       actorRole: traceActorRole,
     });
   }
@@ -2610,7 +3649,10 @@ export async function handleWalaKalimaCommit(req: Request, res: Response): Promi
             actorRole,
             actorName,
             tileKey,
-            subcategoryName: 'ولا كلمة',
+            subcategoryName:
+              room.activeQuestion?.subcategoryName ||
+              room.activeQuestion?.walaKalimaMeta?.contentTypeLabel ||
+              'ولا كلمة',
             points: earnedPoints,
             questionText: 'جولة تمثيل ولا كلمة (QR)',
             submittedAnswer: `${earnedPoints} نقطة`,
@@ -2653,6 +3695,10 @@ export async function handleWalaKalimaCommit(req: Request, res: Response): Promi
       });
       return result.data as unknown as OnlineGameRoom;
     });
+
+    if (updatedRoom.status === 'finished' || updatedRoom.status === 'completed') {
+      await syncPublicRoomListing(updatedRoom, idToken);
+    }
 
     res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
@@ -2722,6 +3768,7 @@ export async function handleFinishOnlineMatch(req: Request, res: Response): Prom
       return result.data as unknown as OnlineGameRoom;
     });
 
+    await syncPublicRoomListing(updatedRoom, idToken);
     res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر إنهاء المباراة.', {
@@ -2773,6 +3820,7 @@ export async function handleRestartOnlineMatch(req: Request, res: Response): Pro
             },
             activeQuestion: null,
             lastResolvedTurn: null,
+            reactions: [],
             activeTurnRole: 'host',
             activeTeamIndex: 0,
             turnNumber: 1,
@@ -2797,6 +3845,7 @@ export async function handleRestartOnlineMatch(req: Request, res: Response): Pro
       return result.data as unknown as OnlineGameRoom;
     });
 
+    await syncPublicRoomListing(updatedRoom, idToken);
     res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر إعادة بدء المباراة.', {
@@ -2911,10 +3960,201 @@ export async function handleClaimHostRole(req: Request, res: Response): Promise<
       return result.data as unknown as OnlineGameRoom;
     });
 
+    await syncPublicRoomListing(updatedRoom, idToken);
     res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر نقل صلاحية المضيف.', {
       endpoint: '/api/online-rooms/:code/claim-host',
+      actorRole: traceActorRole,
+    });
+  }
+}
+
+export async function handleSendRoomReaction(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
+  try {
+    const { user, idToken } = await requireAuthenticatedUser(req);
+    const code = parseRoomCode(String(req.params.code || ''));
+    const body = getBodyObject(req);
+
+    const hasCustomFreeText =
+      (typeof body.text === 'string' && body.text.trim().length > 0) ||
+      (typeof body.message === 'string' && body.message.trim().length > 0) ||
+      (typeof body.customMessage === 'string' && body.customMessage.trim().length > 0);
+    if (hasCustomFreeText) {
+      throw new ApiError(
+        400,
+        'room/invalid-reaction',
+        'يُسمح فقط بالتفاعلات والرسائل الجاهزة المعتمدة في المباراة.'
+      );
+    }
+
+    const reaction = getMatchReactionById(String(body.reactionId || ''));
+    if (!reaction) {
+      throw new ApiError(
+        400,
+        'room/invalid-reaction',
+        'رمز التفاعل المطلوب غير معتمد.'
+      );
+    }
+
+    const limiterKey = `${code}:${user.uid}`;
+    const nowPre = Date.now();
+    const cachedRate = reactionRateLimiter.get(limiterKey);
+    if (cachedRate) {
+      const recentWindow = cachedRate.timestamps.filter((t) => nowPre - t < REACTION_WINDOW_MS);
+      cachedRate.timestamps = recentWindow;
+      if (cachedRate.lastSentAt && nowPre - cachedRate.lastSentAt < REACTION_MIN_COOLDOWN_MS) {
+        const retryAfterMs = REACTION_MIN_COOLDOWN_MS - (nowPre - cachedRate.lastSentAt);
+        throw new ApiError(
+          429,
+          'room/reaction-rate-limited',
+          'الرجاء الانتظار لحظة قبل إرسال تفاعل جديد.',
+          retryAfterMs
+        );
+      }
+      if (
+        cachedRate.lastReactionId === reaction.id &&
+        cachedRate.lastSentAt &&
+        nowPre - cachedRate.lastSentAt < REACTION_DUPLICATE_COOLDOWN_MS
+      ) {
+        const retryAfterMs = REACTION_DUPLICATE_COOLDOWN_MS - (nowPre - cachedRate.lastSentAt);
+        throw new ApiError(
+          429,
+          'room/reaction-rate-limited',
+          'يرجى الانتظار قليلاً قبل تكرار نفس التفاعل.',
+          retryAfterMs
+        );
+      }
+      if (recentWindow.length >= REACTION_MAX_PER_WINDOW) {
+        const retryAfterMs = Math.max(1000, REACTION_WINDOW_MS - (nowPre - recentWindow[0]));
+        throw new ApiError(
+          429,
+          'room/reaction-rate-limited',
+          'أرسلت عدة تفاعلات متتالية. خفّف الوتيرة قليلاً.',
+          retryAfterMs
+        );
+      }
+    }
+
+    const updatedRoom = await withRoomLock(code, async () => {
+      const result = await runRoomCasTransaction<Record<string, unknown>>({
+        roomCode: code,
+        idToken,
+        mutator: (raw) => {
+          const room = raw as unknown as OnlineGameRoom;
+          if (room.status === 'finished' || room.status === 'completed') {
+            throw new ApiError(
+              400,
+              'room/finished',
+              'انتهت المباراة في هذه الغرفة ولم تعد التفاعلات متاحة.'
+            );
+          }
+
+          const playerRole = resolveActorRole(room, user.uid);
+          const spectatorRecord = room.spectators?.[user.uid];
+          let senderRole: MatchReactionSenderRole | null = null;
+          let senderName = '';
+
+          if (playerRole) {
+            senderRole = playerRole;
+            senderName = getRoleDisplayName(room, playerRole);
+            traceActorRole = playerRole;
+          } else if (spectatorRecord) {
+            senderRole = 'spectator';
+            senderName = String(spectatorRecord.name || 'مشاهد').trim().slice(0, 60) || 'مشاهد';
+            traceActorRole = 'spectator';
+          }
+
+          if (!senderRole) {
+            throw new ApiError(
+              403,
+              'room/not-a-member',
+              'التفاعلات متاحة لأعضاء الغرفة والمشاهدين فيها فقط.'
+            );
+          }
+
+          const now = nextMonotonicTimestamp(room);
+          const existingReactions: RoomReactionEntry[] = Array.isArray(room.reactions)
+            ? room.reactions
+            : [];
+          const myExisting = existingReactions.filter((r) => r.senderUid === user.uid);
+          const myLatest = myExisting.length > 0 ? myExisting[myExisting.length - 1] : null;
+          if (myLatest && now - Number(myLatest.timestamp || 0) < REACTION_MIN_COOLDOWN_MS) {
+            const retryAfterMs = REACTION_MIN_COOLDOWN_MS - (now - Number(myLatest.timestamp || 0));
+            throw new ApiError(
+              429,
+              'room/reaction-rate-limited',
+              'الرجاء الانتظار لحظة قبل إرسال تفاعل جديد.',
+              retryAfterMs
+            );
+          }
+          if (
+            myLatest &&
+            myLatest.reactionId === reaction.id &&
+            now - Number(myLatest.timestamp || 0) < REACTION_DUPLICATE_COOLDOWN_MS
+          ) {
+            const retryAfterMs =
+              REACTION_DUPLICATE_COOLDOWN_MS - (now - Number(myLatest.timestamp || 0));
+            throw new ApiError(
+              429,
+              'room/reaction-rate-limited',
+              'يرجى الانتظار قليلاً قبل تكرار نفس التفاعل.',
+              retryAfterMs
+            );
+          }
+          const myWindowEntries = myExisting.filter(
+            (r) => now - Number(r.timestamp || 0) < REACTION_WINDOW_MS
+          );
+          if (myWindowEntries.length >= REACTION_MAX_PER_WINDOW) {
+            const retryAfterMs = Math.max(
+              1000,
+              REACTION_WINDOW_MS - (now - Number(myWindowEntries[0].timestamp || 0))
+            );
+            throw new ApiError(
+              429,
+              'room/reaction-rate-limited',
+              'أرسلت عدة تفاعلات متتالية. خفّف الوتيرة قليلاً.',
+              retryAfterMs
+            );
+          }
+
+          const newReaction: RoomReactionEntry = {
+            id: makeEventId('react'),
+            reactionId: reaction.id,
+            kind: reaction.kind,
+            text: reaction.label,
+            senderUid: user.uid,
+            senderName,
+            senderRole,
+            timestamp: now,
+          };
+
+          const boundedReactions = [...existingReactions, newReaction].slice(-MAX_ROOM_REACTIONS);
+
+          const prevTimestamps = (reactionRateLimiter.get(limiterKey)?.timestamps || []).filter(
+            (t) => now - t < REACTION_WINDOW_MS
+          );
+          reactionRateLimiter.set(limiterKey, {
+            timestamps: [...prevTimestamps, now],
+            lastReactionId: reaction.id,
+            lastSentAt: now,
+          });
+
+          return {
+            ...room,
+            reactions: boundedReactions,
+            updatedAt: now,
+          } as unknown as Record<string, unknown>;
+        },
+      });
+      return result.data as unknown as OnlineGameRoom;
+    });
+
+    res.json({ room: updatedRoom, serverNow: Date.now() });
+  } catch (err) {
+    handleEngineError(res, err, 'تعذر إرسال التفاعل.', {
+      endpoint: '/api/online-rooms/:code/react',
       actorRole: traceActorRole,
     });
   }

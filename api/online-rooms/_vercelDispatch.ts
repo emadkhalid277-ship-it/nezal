@@ -5,12 +5,15 @@ import {
   handleConfirmCategories,
   handleCreateOnlineRoom,
   handleDismissResolvedQuestion,
+  handleEndTop10Early,
   handleFinishOnlineMatch,
   handleJoinOnlineRoom,
   handleLeaveOnlineRoom,
+  handleListPublicOnlineRooms,
   handlePresenceUpdate,
   handleRestartOnlineMatch,
   handleSelectQuestion,
+  handleSendRoomReaction,
   handleStartOnlineMatch,
   handleSubmitAnswer,
   handleTimeoutOrSkipQuestion,
@@ -89,6 +92,27 @@ export async function dispatchVercelOnlineRoomRoute(
   segmentsOverride?: string[]
 ): Promise<void> {
   const expressRes = createExpressResShim(res);
+  const rawUrl = (req.url || '/api/online-rooms').split('?')[0];
+  const parsedFromUrl = rawUrl
+    .replace(/^\/api\/online-rooms\/?/, '')
+    .split('/')
+    .map((s) => s.trim())
+    .filter(Boolean);
+  const segments =
+    segmentsOverride ??
+    (parsedFromUrl[0] === 'dispatch' ? parsedFromUrl.slice(1) : parsedFromUrl);
+
+  if (req.method === 'GET' && segments.length === 1 && segments[0].toLowerCase() === 'public') {
+    const expressReq = {
+      headers: req.headers,
+      body: {},
+      params: {},
+      method: req.method,
+      url: req.url,
+    } as unknown as Request;
+    await handleListPublicOnlineRooms(expressReq, expressRes);
+    return;
+  }
 
   if (req.method !== 'POST') {
     expressRes.status(405).json({
@@ -99,15 +123,6 @@ export async function dispatchVercelOnlineRoomRoute(
   }
 
   const body = await readJsonBody(req);
-  const rawUrl = (req.url || '/api/online-rooms').split('?')[0];
-  const parsedFromUrl = rawUrl
-    .replace(/^\/api\/online-rooms\/?/, '')
-    .split('/')
-    .map((s) => s.trim())
-    .filter(Boolean);
-  const segments =
-    segmentsOverride ??
-    (parsedFromUrl[0] === 'dispatch' ? parsedFromUrl.slice(1) : parsedFromUrl);
 
   const expressReq = {
     headers: req.headers,
@@ -156,6 +171,9 @@ export async function dispatchVercelOnlineRoomRoute(
     case 'timeout-question':
       await handleTimeoutOrSkipQuestion(expressReq, expressRes);
       return;
+    case 'end-top10':
+      await handleEndTop10Early(expressReq, expressRes);
+      return;
     case 'dismiss-result':
       await handleDismissResolvedQuestion(expressReq, expressRes);
       return;
@@ -170,6 +188,9 @@ export async function dispatchVercelOnlineRoomRoute(
       return;
     case 'restart':
       await handleRestartOnlineMatch(expressReq, expressRes);
+      return;
+    case 'react':
+      await handleSendRoomReaction(expressReq, expressRes);
       return;
     default:
       expressRes.status(404).json({

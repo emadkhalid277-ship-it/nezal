@@ -1,4 +1,5 @@
 import type { PointValue, QuestionMediaType, TeamConfig } from './game.ts';
+import type { Top10RoundState } from './top10.ts';
 
 export type MatchStatus = 'in_progress' | 'completed' | 'abandoned';
 export type MatchMode = 'local' | 'online';
@@ -22,6 +23,7 @@ export interface ActiveQuestionSavedState {
   answerRevealed: boolean;
   timeLeft: number;
   timerPaused?: boolean;
+  top10State?: Top10RoundState | null;
 }
 
 export interface UserGameMatch {

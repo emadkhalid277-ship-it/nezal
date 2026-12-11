@@ -1,5 +1,8 @@
 import { auth } from '../lib/firebase';
 
+const PUBLIC_CATALOG_ETAG_STORAGE_KEY = 'nizal_public_catalog_etag_v1';
+const PUBLIC_CATALOG_CHECKED_AT_KEY = 'nizal_public_catalog_checked_at_v1';
+
 let inFlightInvalidatePromise: Promise<void> | null = null;
 
 /**
@@ -7,6 +10,15 @@ let inFlightInvalidatePromise: Promise<void> | null = null;
  * Never throws so Firestore write success UX is unaffected even when offline or Vite-only.
  */
 export async function invalidateSharedPublicCatalogBestEffort(): Promise<void> {
+  try {
+    if (typeof localStorage !== 'undefined') {
+      localStorage.removeItem(PUBLIC_CATALOG_ETAG_STORAGE_KEY);
+      localStorage.removeItem(PUBLIC_CATALOG_CHECKED_AT_KEY);
+    }
+  } catch {
+    // ignore storage access issues
+  }
+
   if (typeof window === 'undefined' || typeof fetch !== 'function') return;
   if (inFlightInvalidatePromise) return inFlightInvalidatePromise;
 
@@ -19,7 +31,7 @@ export async function invalidateSharedPublicCatalogBestEffort(): Promise<void> {
       await fetch('/api/public-catalog/invalidate', {
         method: 'POST',
         headers: {
-          Authorization: `Bearer ${idToken}`,
+          'X-Firebase-Auth': `Bearer ${idToken}`,
         },
       });
     } catch {

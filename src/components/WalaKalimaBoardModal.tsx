@@ -345,6 +345,9 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
         teamName: activeTeam.name,
         playerName: chosenName,
         contentType: contentMeta.id,
+        subcategoryId: subcategoryId || contentMeta.subcategoryId,
+        subcategoryName: subcategoryName || contentMeta.label,
+        contentTypeLabel: subcategoryName || contentMeta.label,
         points: selectedPoints,
         preferredDifficulty: selectedLevelMeta.difficulty,
       });
@@ -508,7 +511,9 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
               </span>
             </div>
             <h3 className="font-display text-base sm:text-xl font-bold text-white">
-              {contentMeta.label}
+              {effectiveStatus?.contentTypeLabel ||
+                sharedOnlineSession?.contentTypeLabel ||
+                contentMeta.label}
             </h3>
           </div>
 

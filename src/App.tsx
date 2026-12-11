@@ -1,4 +1,4 @@
-import { useState, useEffect, useCallback, useMemo, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useCallback, useMemo, useRef, Suspense } from 'react';
 import { onAuthStateChanged, User } from 'firebase/auth';
 import { AnimatePresence, motion, MotionConfig } from 'motion/react';
 import {
@@ -44,11 +44,15 @@ import {
   fetchMainCategoriesFromFirestore,
   isQuestionsCacheInvalidatedSince,
   loadExpandedQuestionsBank,
+  markQuestionsCacheInvalidatedByAdmin,
   matchesSubcategoryQuestion,
   mergeActiveQuestionsWithManifest,
   readPersistentActiveSubcategories,
+  readPersistentActiveSubcategoriesAsync,
   readPersistentAdminSubcategories,
+  readPersistentAdminSubcategoriesAsync,
   readPersistentContactSettings,
+  readPersistentDeletedBuiltinIdsFallback,
   readPersistentMainCategories,
   recordGameSessionInFirestore,
   seedInitialQuestionsToFirestore,
@@ -73,38 +77,47 @@ import { WalaKalimaPlayerPage } from './pages/WalaKalimaPlayerPage';
 import {
   DEFAULT_WALA_KALIMA_SETTINGS,
   isWalaKalimaCategory,
+  isWalaKalimaOptionEnabled,
   resolveWalaKalimaContentType,
   WalaKalimaSettings,
 } from './types/walaKalima';
 import { fetchWalaKalimaPublicConfig } from './services/walaKalimaService';
-import { fetchPublicCatalogBootstrap } from './services/publicBootstrapService';
+import {
+  clearStoredPublicCatalogEtag,
+  fetchPublicCatalogBootstrap,
+  PublicCatalogBootstrapResult,
+  revalidatePublicCatalogInBackground,
+} from './services/publicBootstrapService';
 import { invalidateSharedPublicCatalogBestEffort } from './utils/publicCatalogInvalidation';
 
+import { lazyWithRetry } from './utils/lazyWithRetry';
+import { RouteErrorBoundary } from './components/RouteErrorBoundary';
+
 // Code-split online-only & admin pages to keep initial bundle light
-const AdminDashboardPage = lazy(() =>
+const AdminDashboardPage = lazyWithRetry(() =>
   import('./pages/AdminDashboardPage').then((m) => ({
     default: m.AdminDashboardPage,
   }))
 );
-const ContactPage = lazy(() =>
+const ContactPage = lazyWithRetry(() =>
   import('./pages/ContactPage').then((m) => ({ default: m.ContactPage }))
 );
-const MyQuestionListsPage = lazy(() =>
+const MyQuestionListsPage = lazyWithRetry(() =>
   import('./pages/MyQuestionListsPage').then((m) => ({
     default: m.MyQuestionListsPage,
   }))
 );
-const OnlineMultiplayerPage = lazy(() =>
+const OnlineMultiplayerPage = lazyWithRetry(() =>
   import('./pages/OnlineMultiplayerPage').then((m) => ({
     default: m.OnlineMultiplayerPage,
   }))
 );
-const MyMatchesPage = lazy(() =>
+const MyMatchesPage = lazyWithRetry(() =>
   import('./pages/MyMatchesPage').then((m) => ({
     default: m.MyMatchesPage,
   }))
 );
-const FriendsPage = lazy(() =>
+const FriendsPage = lazyWithRetry(() =>
   import('./pages/FriendsPage').then((m) => ({
     default: m.FriendsPage,
   }))
@@ -129,7 +142,11 @@ import {
   syncPublicPlayerProfile,
 } from './services/presenceService';
 import { PresenceStatus } from './types/social';
-import { isFirestoreQuotaPaused, trackFirestoreOp } from './utils/firestoreDiagnostics';
+import {
+  isFirestoreQuotaExceededError,
+  isFirestoreQuotaPaused,
+  trackFirestoreOp,
+} from './utils/firestoreDiagnostics';
 import { useOnlineStatus } from './hooks/useOnlineStatus';
 import { OfflineIndicator } from './components/OfflineIndicator';
 import { PWAInstallBanner } from './components/PWAInstallButton';
@@ -422,9 +439,14 @@ export default function App() {
   playModeRef.current = playMode;
   const userRef = useRef<User | null>(user);
   userRef.current = user;
+  const isAdminRef = useRef<boolean>(isAdmin);
+  isAdminRef.current = isAdmin;
+  const isOnlineRef = useRef<boolean>(isOnline);
+  isOnlineRef.current = isOnline;
 
   const [loadingQuestions, setLoadingQuestions] = useState(false);
   const [seeding, setSeeding] = useState(false);
+  const [refreshingCatalog, setRefreshingCatalog] = useState(false);
 
   // Game Session State (Persisted across page refreshes)
   const [isGameLocked, setIsGameLocked] = useState<boolean>(() => {
@@ -528,15 +550,33 @@ export default function App() {
   }, [teams.length, activeTeamIndex, selectingTeamIndex]);
 
   const effectiveMainCategories = useMemo(() => {
+    const wkSubcategoriesAvailable = subcategories.some(
+      (s) =>
+        s.isActive &&
+        !s.isDeleted &&
+        isWalaKalimaCategory({
+          subcategoryId: s.id,
+          subcategoryName: s.name,
+          mainCategoryId: s.mainCategoryId,
+          mainCategoryName: s.mainCategory,
+        }) &&
+        isWalaKalimaOptionEnabled(walaKalimaSettings, {
+          ...resolveWalaKalimaContentType({
+            subcategoryId: s.id,
+            subcategoryName: s.name,
+          }),
+          subcategoryId: s.id,
+        })
+    );
     const wkAvailable =
       walaKalimaSettings.enabled &&
-      walaKalimaSettings.enabledContentTypes.length > 0;
+      (walaKalimaSettings.enabledContentTypes.length > 0 || wkSubcategoriesAvailable);
     return mainCategories.map((m) =>
       isWalaKalimaCategory({ mainCategoryId: m.id, mainCategoryName: m.name })
         ? { ...m, isActive: m.isActive && wkAvailable }
         : m
     );
-  }, [mainCategories, walaKalimaSettings]);
+  }, [mainCategories, subcategories, walaKalimaSettings]);
 
   // Only subcategories that are active AND belong to an active, non-deleted main category appear in new games
   const activeSubcategories = useMemo(() => {
@@ -572,8 +612,14 @@ export default function App() {
         const ct = resolveWalaKalimaContentType({
           subcategoryId: s.id,
           subcategoryName: s.name,
+          subcategories,
         });
-        if (ct && !walaKalimaSettings.enabledContentTypes.includes(ct.id)) {
+        if (
+          !isWalaKalimaOptionEnabled(walaKalimaSettings, {
+            ...ct,
+            subcategoryId: s.id,
+          })
+        ) {
           return false;
         }
       }
@@ -774,9 +820,28 @@ export default function App() {
 
   const PUBLIC_QUESTIONS_FRESH_MS = 6 * 60 * 60 * 1000;
   const ADMIN_QUESTIONS_FRESH_MS = 60 * 60 * 1000;
+  const OFFLINE_BUILTIN_SIG_KEY = 'nizal_offline_builtin_sig_v1';
+  const OFFLINE_BUILTIN_SIG_VALUE = 'builtin_v4_top10_6cats';
   const bootstrappedCatalogScopeRef = useRef<'none' | 'public' | 'admin'>('none');
   const publicQuestionsLoadedRef = useRef(false);
   const adminQuestionsLoadedFromServerRef = useRef(false);
+
+  const isOfflineBuiltinSigCurrent = (): boolean => {
+    if (typeof navigator !== 'undefined' && navigator.onLine === false) return true;
+    try {
+      return localStorage.getItem(OFFLINE_BUILTIN_SIG_KEY) === OFFLINE_BUILTIN_SIG_VALUE;
+    } catch {
+      return true;
+    }
+  };
+
+  const markOfflineBuiltinSigCurrent = () => {
+    try {
+      localStorage.setItem(OFFLINE_BUILTIN_SIG_KEY, OFFLINE_BUILTIN_SIG_VALUE);
+    } catch {
+      // ignore storage quota errors
+    }
+  };
 
   const pageRequiresFullQuestions = (page: PageView): boolean =>
     page === 'categories' ||
@@ -789,9 +854,9 @@ export default function App() {
   const loadQuestions = useCallback(async (adminAccess: boolean, forceRefresh = false) => {
     setLoadingQuestions(true);
     try {
+      const offlineSnap = await loadActiveOfflineDataset();
       const canUseIndexedDbSnapshot = !adminAccess || activePageRef.current !== 'admin';
       if (!forceRefresh && canUseIndexedDbSnapshot) {
-        const offlineSnap = await loadActiveOfflineDataset();
         const freshWindowMs = adminAccess
           ? ADMIN_QUESTIONS_FRESH_MS
           : PUBLIC_QUESTIONS_FRESH_MS;
@@ -800,7 +865,8 @@ export default function App() {
           offlineSnap.source === 'firebase' &&
           offlineSnap.questions.length > 0 &&
           Date.now() - offlineSnap.syncedAt < freshWindowMs &&
-          !isQuestionsCacheInvalidatedSince(offlineSnap.syncedAt)
+          !isQuestionsCacheInvalidatedSince(offlineSnap.syncedAt) &&
+          isOfflineBuiltinSigCurrent()
         ) {
           trackFirestoreOp(
             'questions_bootstrap',
@@ -810,8 +876,34 @@ export default function App() {
           );
           publicQuestionsLoadedRef.current = true;
           setAllQuestions(offlineSnap.questions);
+          const currentSubs = subcategoriesRef.current;
+          const currentHasInlineImgs = currentSubs.some((s) => Boolean(s.imageUrl?.trim()));
+          const offlineHasInlineImgs = offlineSnap.subcategories.some((s) => Boolean(s.imageUrl?.trim()));
+          if (currentHasInlineImgs && !offlineHasInlineImgs) {
+            void syncOfflineDatasetAtomically(
+              {
+                mainCategories: mainCategoriesRef.current,
+                subcategories: currentSubs,
+                questions: offlineSnap.questions,
+                source: 'firebase',
+              },
+              { precacheMedia: false }
+            );
+          }
           return offlineSnap.questions;
         }
+      }
+
+      if (isFirestoreQuotaPaused() && offlineSnap && offlineSnap.questions.length > 0) {
+        const builtinForEnrich = await loadExpandedQuestionsBank().catch(() => []);
+        const merged = mergeActiveQuestionsWithManifest({
+          firestoreQuestions: offlineSnap.questions,
+          builtinQuestions: builtinForEnrich,
+          deletedBuiltinIds: readPersistentDeletedBuiltinIdsFallback(),
+        });
+        publicQuestionsLoadedRef.current = true;
+        setAllQuestions(merged);
+        return merged;
       }
 
       const needsAdminAllQuestions = adminAccess && activePageRef.current === 'admin';
@@ -875,21 +967,41 @@ export default function App() {
           },
           { precacheMedia: false, force: forceRefresh }
         );
-        if (syncRes.ok && !syncRes.skipped) {
-          const nextStatus = await getOfflineDataStatus();
-          setOfflineStatus({ ...nextStatus, syncing: false });
+        if (syncRes.ok) {
+          markOfflineBuiltinSigCurrent();
+          if (!syncRes.skipped) {
+            const nextStatus = await getOfflineDataStatus();
+            setOfflineStatus({ ...nextStatus, syncing: false });
+          }
         }
       }
 
       return mergedList;
     } catch (err) {
-      console.error('Failed to load questions from Firestore:', err);
-      const [fallbackQuestions, deletedBuiltinIds] = await Promise.all([
+      if (isFirestoreQuotaExceededError(err) || isFirestoreQuotaPaused()) {
+        console.warn('Questions load paused due to Firestore quota; using cached snapshot:', err);
+      } else {
+        console.error('Failed to load questions from Firestore:', err);
+      }
+      const [offlineSnap, fallbackQuestions] = await Promise.all([
+        loadActiveOfflineDataset().catch(() => null),
         loadExpandedQuestionsBank(),
-        isFirestoreQuotaPaused()
-          ? Promise.resolve(new Set<string>())
-          : fetchDeletedBuiltinQuestionIds(false).catch(() => new Set<string>()),
       ]);
+      if (offlineSnap && offlineSnap.questions.length > 0) {
+        const merged = mergeActiveQuestionsWithManifest({
+          firestoreQuestions: offlineSnap.questions,
+          builtinQuestions: fallbackQuestions,
+          deletedBuiltinIds: readPersistentDeletedBuiltinIdsFallback(),
+        });
+        publicQuestionsLoadedRef.current = true;
+        setAllQuestions(merged);
+        return merged;
+      }
+      const deletedBuiltinIds = isFirestoreQuotaPaused()
+        ? readPersistentDeletedBuiltinIdsFallback()
+        : await fetchDeletedBuiltinQuestionIds(false).catch(() =>
+            readPersistentDeletedBuiltinIdsFallback()
+          );
       const filteredFallback = fallbackQuestions.filter(
         (q) => !deletedBuiltinIds.has(q.id)
       );
@@ -941,8 +1053,11 @@ export default function App() {
       } catch (err) {
         console.error('Failed to load subcategories from Firestore:', err);
         const persistent =
-          (adminAccess ? readPersistentAdminSubcategories() : null) ||
-          readPersistentActiveSubcategories();
+          (adminAccess
+            ? readPersistentAdminSubcategories() || (await readPersistentAdminSubcategoriesAsync())
+            : null) ||
+          readPersistentActiveSubcategories() ||
+          (await readPersistentActiveSubcategoriesAsync());
         if (persistent && persistent.length > 0) {
           setSubcategories(persistent);
           return persistent;
@@ -1099,6 +1214,16 @@ export default function App() {
 
             setCategoriesLoaded(true);
 
+            if (bootstrap.source === 'client_cache' || bootstrap.source === 'client_swr') {
+              scheduleDeferredTask(() => {
+                void revalidatePublicCatalogInBackground({ minIntervalMs: 15_000 }).then((res) => {
+                  if (res.changed && res.payload) {
+                    applyRevalidatedCatalog(res.payload, true);
+                  }
+                });
+              }, 800);
+            }
+
             if (needsFullOnBoot) {
               if (adminStatus && activePageRef.current === 'admin') {
                 loadedQuestions = await loadQuestions(true, false);
@@ -1109,7 +1234,8 @@ export default function App() {
                   offlineSnap.source === 'firebase' &&
                   offlineSnap.questions.length > 0 &&
                   Date.now() - offlineSnap.syncedAt < PUBLIC_QUESTIONS_FRESH_MS &&
-                  !isQuestionsCacheInvalidatedSince(offlineSnap.syncedAt)
+                  !isQuestionsCacheInvalidatedSince(offlineSnap.syncedAt) &&
+                  isOfflineBuiltinSigCurrent()
                 ) {
                   const builtinForEnrich = await loadExpandedQuestionsBank().catch(() => []);
                   loadedQuestions = enrichQuestionsWithBuiltinAcceptedAnswers(
@@ -1133,11 +1259,31 @@ export default function App() {
             }
           } catch (bootstrapErr) {
             console.warn('Bootstrap catalog fallback to local defaults:', bootstrapErr);
+            const fallbackSubs =
+              (await readPersistentActiveSubcategoriesAsync().catch(() => null)) || loadedSubs;
             setMainCategories(loadedMains);
-            setSubcategories(loadedSubs);
+            setSubcategories(fallbackSubs);
             setContactSettings(readPersistentContactSettings() || DEFAULT_CONTACT_SETTINGS);
             setVisualEffectsSettings(loadCachedVisualEffectsSettings());
             setCategoriesLoaded(true);
+            if (needsFullOnBoot) {
+              const [offlineSnap, builtinForFallback] = await Promise.all([
+                loadActiveOfflineDataset().catch(() => null),
+                loadExpandedQuestionsBank().catch(() => []),
+              ]);
+              if (offlineSnap && offlineSnap.questions.length > 0) {
+                loadedQuestions = enrichQuestionsWithBuiltinAcceptedAnswers(
+                  offlineSnap.questions,
+                  builtinForFallback
+                );
+                setAllQuestions(loadedQuestions);
+                publicQuestionsLoadedRef.current = true;
+              } else if (builtinForFallback.length > 0) {
+                const deletedIds = readPersistentDeletedBuiltinIdsFallback();
+                loadedQuestions = builtinForFallback.filter((q) => !deletedIds.has(q.id));
+                setAllQuestions((prev) => (prev.length > 0 ? prev : loadedQuestions));
+              }
+            }
           }
         } else {
           setMainCategories(loadedMains);
@@ -1145,6 +1291,20 @@ export default function App() {
           setContactSettings(readPersistentContactSettings() || DEFAULT_CONTACT_SETTINGS);
           setVisualEffectsSettings(loadCachedVisualEffectsSettings());
           setCategoriesLoaded(true);
+          if (needsFullOnBoot) {
+            const [offlineSnap, builtinForFallback] = await Promise.all([
+              loadActiveOfflineDataset().catch(() => null),
+              loadExpandedQuestionsBank().catch(() => []),
+            ]);
+            if (offlineSnap && offlineSnap.questions.length > 0) {
+              loadedQuestions = enrichQuestionsWithBuiltinAcceptedAnswers(
+                offlineSnap.questions,
+                builtinForFallback
+              );
+              setAllQuestions(loadedQuestions);
+              publicQuestionsLoadedRef.current = true;
+            }
+          }
         }
 
         if (adminStatus && currentUser && !isFirestoreQuotaPaused() && needsFullOnBoot) {
@@ -1169,7 +1329,9 @@ export default function App() {
               console.error('Cleanup/convert legacy data error:', err)
             );
             const hasLegacyOptions = (loadedQuestions || []).some(
-              (q) => q.questionType !== 'direct' || (Array.isArray(q.options) && q.options.length > 0)
+              (q) =>
+                q.questionType === 'mcq' ||
+                (Array.isArray(q.options) && q.options.length > 0)
             );
             if (hasLegacyOptions) {
               convertExistingQuestionsToDirectInFirestore().catch((err) =>
@@ -1210,6 +1372,7 @@ export default function App() {
                 { precacheMedia: false }
               );
               if (syncRes.ok) {
+                markOfflineBuiltinSigCurrent();
                 if (!syncRes.skipped) {
                   const nextStatus = await getOfflineDataStatus();
                   setOfflineStatus({ ...nextStatus, syncing: false });
@@ -1312,13 +1475,24 @@ export default function App() {
           if (!readPersistentMainCategories()) {
             setMainCategories(snap.mainCategories);
           }
-          if (!readPersistentActiveSubcategories()) {
+          const persistentSubs =
+            readPersistentActiveSubcategories() ||
+            (await readPersistentActiveSubcategoriesAsync().catch(() => null));
+          if (persistentSubs && persistentSubs.length > 0) {
+            setSubcategories(persistentSubs);
+          } else {
             setSubcategories(snap.subcategories);
           }
         }
         setAllQuestions((prev) => (prev.length > 0 ? prev : snap.questions));
         setCategoriesLoaded(true);
       } else {
+        if (bootstrappedCatalogScopeRef.current === 'none') {
+          const persistentSubs = await readPersistentActiveSubcategoriesAsync().catch(() => null);
+          if (active && persistentSubs && persistentSubs.length > 0) {
+            setSubcategories(persistentSubs);
+          }
+        }
         setOfflineStatus((prev) => ({
           ready: false,
           syncing: prev.syncing,
@@ -1361,6 +1535,91 @@ export default function App() {
         .catch(() => {});
     }
   }, []);
+
+  const applyRevalidatedCatalog = useCallback(
+    (payload: PublicCatalogBootstrapResult, invalidateQuestions: boolean) => {
+      setMainCategories(payload.mainCategories);
+      if (!isAdminRef.current || activePageRef.current !== 'admin') {
+        setSubcategories(payload.subcategories);
+      }
+      setContactSettings(payload.contactSettings);
+      setQuestionDedupSettings(payload.questionDedupSettings);
+      setVisualEffectsSettings(payload.visualEffectsSettings);
+      setWalaKalimaSettings(payload.walaKalimaConfig);
+      deletedBuiltinIdsCountRef.current = payload.deletedBuiltinIds.length;
+
+      if (invalidateQuestions && !isGameLockedRef.current) {
+        publicQuestionsLoadedRef.current = false;
+        markQuestionsCacheInvalidatedByAdmin();
+      }
+    },
+    []
+  );
+
+  const checkCatalogUpdates = useCallback(
+    async (options?: { minIntervalMs?: number; force?: boolean }) => {
+      if (
+        !isOnlineRef.current ||
+        playModeRef.current === 'offline_local' ||
+        isFirestoreQuotaPaused()
+      ) {
+        return;
+      }
+      if (options?.force) {
+        setRefreshingCatalog(true);
+      }
+      try {
+        const res = await revalidatePublicCatalogInBackground(options);
+        if (res.changed && res.payload) {
+          applyRevalidatedCatalog(res.payload, true);
+        }
+      } finally {
+        if (options?.force) {
+          setRefreshingCatalog(false);
+        }
+      }
+    },
+    [applyRevalidatedCatalog]
+  );
+
+  // Regular & automatic background synchronization for latest features & newly added categories
+  useEffect(() => {
+    if (!isOnline || playMode === 'offline_local') return;
+
+    const triggerCheck = (minIntervalMs = 30_000) => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') {
+        return;
+      }
+      void checkCatalogUpdates({ minIntervalMs });
+    };
+
+    if (activePage === 'home' || activePage === 'categories') {
+      triggerCheck(30_000);
+    }
+
+    const handleVisibility = () => {
+      if (document.visibilityState === 'visible') {
+        triggerCheck(30_000);
+      }
+    };
+    const handleFocus = () => triggerCheck(30_000);
+    const handleOnlineEvent = () => triggerCheck(5_000);
+
+    document.addEventListener('visibilitychange', handleVisibility);
+    window.addEventListener('focus', handleFocus);
+    window.addEventListener('online', handleOnlineEvent);
+
+    const intervalId = window.setInterval(() => {
+      triggerCheck(90_000);
+    }, 120_000);
+
+    return () => {
+      document.removeEventListener('visibilitychange', handleVisibility);
+      window.removeEventListener('focus', handleFocus);
+      window.removeEventListener('online', handleOnlineEvent);
+      window.clearInterval(intervalId);
+    };
+  }, [activePage, isOnline, playMode, checkCatalogUpdates]);
 
   // Lazy-load full question bank only when user opens gameplay/catalog pages or Admin opens Admin page
   useEffect(() => {
@@ -1761,7 +2020,14 @@ export default function App() {
     async (requestedPage?: PageView) => {
       let snapshot = await loadActiveOfflineDataset();
 
-      if (!snapshot && isOnline) {
+      const isSnapshotFresh =
+        Boolean(snapshot) &&
+        snapshot!.questions.length > 0 &&
+        isOfflineBuiltinSigCurrent() &&
+        !isQuestionsCacheInvalidatedSince(snapshot!.syncedAt) &&
+        Date.now() - snapshot!.syncedAt < PUBLIC_QUESTIONS_FRESH_MS;
+
+      if (isOnline && !isFirestoreQuotaPaused() && !isSnapshotFresh) {
         await handleSyncOfflineData();
         snapshot = await loadActiveOfflineDataset();
       } else if (
@@ -1777,12 +2043,31 @@ export default function App() {
         return;
       }
 
-      // Hydrate from verified local IndexedDB snapshot when offline or not yet synced
-      if (!isOnline || !categoriesLoaded) {
+      // Hydrate from verified local IndexedDB snapshot when offline, not yet synced, or refreshed
+      if (
+        !isOnline ||
+        !categoriesLoaded ||
+        !isSnapshotFresh ||
+        !publicQuestionsLoadedRef.current
+      ) {
+        const builtinForMerge =
+          !isOnline || !isOfflineBuiltinSigCurrent()
+            ? await loadExpandedQuestionsBank().catch(() => [])
+            : [];
+        const resolvedQuestions =
+          builtinForMerge.length > 0
+            ? mergeActiveQuestionsWithManifest({
+                firestoreQuestions: snapshot.questions,
+                builtinQuestions: builtinForMerge,
+                deletedBuiltinIds: readPersistentDeletedBuiltinIdsFallback(),
+              })
+            : snapshot.questions;
+
         setMainCategories(snapshot.mainCategories);
         setSubcategories(snapshot.subcategories);
-        setAllQuestions(snapshot.questions);
+        setAllQuestions(resolvedQuestions);
         setCategoriesLoaded(true);
+        publicQuestionsLoadedRef.current = true;
       }
 
       setPlayMode('offline_local');
@@ -1793,7 +2078,13 @@ export default function App() {
       setActivePage(destination);
       window.scrollTo({ top: 0, behavior: 'smooth' });
     },
-    [isOnline, categoriesLoaded, handleSyncOfflineData, isGameLocked]
+    [
+      isOnline,
+      categoriesLoaded,
+      handleSyncOfflineData,
+      isGameLocked,
+      PUBLIC_QUESTIONS_FRESH_MS,
+    ]
   );
 
   const handleNavigate = (page: PageView) => {
@@ -2313,7 +2604,11 @@ export default function App() {
             exit={{ opacity: 0, y: -6 }}
             transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
           >
-            <Suspense fallback={<PageFallback />}>
+            <RouteErrorBoundary
+              resetKey={activePage}
+              onNavigateHome={() => handleNavigate('home')}
+            >
+              <Suspense fallback={<PageFallback />}>
               {activePage === 'home' && (
               <HomePage
                 onStartCategorySelection={() => {
@@ -2334,6 +2629,8 @@ export default function App() {
                 offlineStatus={offlineStatus}
                 isOnline={isOnline}
                 onSyncOfflineData={() => void handleSyncOfflineData()}
+                onRefreshLatestUpdates={() => void checkCatalogUpdates({ force: true })}
+                refreshingLatestUpdates={refreshingCatalog}
               />
             )}
 
@@ -2518,10 +2815,12 @@ export default function App() {
                   onOpenAuthModal={() => setIsAuthModalOpen(true)}
                   onLogout={handleLogout}
                   onRefreshQuestions={async () => {
+                    clearStoredPublicCatalogEtag();
                     await invalidateSharedPublicCatalogBestEffort();
                     await loadQuestions(isAdmin, true);
                   }}
                   onRefreshMainCategories={async () => {
+                    clearStoredPublicCatalogEtag();
                     await invalidateSharedPublicCatalogBestEffort();
                     const mains = await loadMainCategories(true);
                     const subs = await loadSubcategories(isAdmin, mains, true);
@@ -2541,6 +2840,7 @@ export default function App() {
                     }
                   }}
                   onRefreshSubcategories={async () => {
+                    clearStoredPublicCatalogEtag();
                     await invalidateSharedPublicCatalogBestEffort();
                     const subs = await loadSubcategories(isAdmin, undefined, true);
                     const activeQs = allQuestionsRef.current.filter(
@@ -2559,18 +2859,24 @@ export default function App() {
                     }
                   }}
                   onRefreshContactSettings={async () => {
+                    clearStoredPublicCatalogEtag();
                     await invalidateSharedPublicCatalogBestEffort();
                     await loadContactSettings(true);
                   }}
                   onRefreshQuestionDedupSettings={async () => {
+                    clearStoredPublicCatalogEtag();
                     await invalidateSharedPublicCatalogBestEffort();
                     await loadQuestionDedupSettings(true);
                   }}
                   onRefreshVisualEffectsSettings={async () => {
+                    clearStoredPublicCatalogEtag();
                     await invalidateSharedPublicCatalogBestEffort();
                     await loadVisualEffectsSettings(true);
                   }}
-                  onWalaKalimaSettingsUpdated={setWalaKalimaSettings}
+                  onWalaKalimaSettingsUpdated={(cfg) => {
+                    clearStoredPublicCatalogEtag();
+                    setWalaKalimaSettings(cfg);
+                  }}
                   onSeedFoundationalPack={handleSeedFoundationalPack}
                   seeding={seeding}
                 />
@@ -2594,9 +2900,12 @@ export default function App() {
                   offlineStatus={offlineStatus}
                   isOnline={isOnline}
                   onSyncOfflineData={() => void handleSyncOfflineData()}
+                  onRefreshLatestUpdates={() => void checkCatalogUpdates({ force: true })}
+                  refreshingLatestUpdates={refreshingCatalog}
                 />
               ))}
             </Suspense>
+            </RouteErrorBoundary>
           </motion.div>
         </AnimatePresence>
       </main>

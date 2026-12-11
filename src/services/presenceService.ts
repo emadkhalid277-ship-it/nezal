@@ -698,17 +698,45 @@ export function subscribeToPlayerProfiles(
     unsubscribers = [];
     if (disposed || isFirestoreQuotaPaused()) return;
 
+    if (mode === 'fallback') {
+      uniqueUids.forEach((targetUid) => {
+        const docRef = doc(db, SOCIAL_FALLBACK_COLLECTION, `soc_prof_${targetUid}`);
+        trackFirestoreOp('presence', 'listener_attach', 1, 'playerProfiles_fallback_doc');
+        const unsub = onSnapshot(
+          docRef,
+          (snap) => {
+            trackFirestoreOp('presence', 'listener_snapshot', snap.exists() ? 1 : 0, 'playerProfiles_fallback');
+            if (!snap.exists()) {
+              delete profilesMap[targetUid];
+            } else {
+              const data = snap.data() as PlayerProfile & { _deleted?: boolean };
+              if (data._deleted) {
+                delete profilesMap[targetUid];
+              } else {
+                const resolvedUid = data.uid || targetUid;
+                profilesMap[resolvedUid] = { ...data, uid: resolvedUid };
+              }
+            }
+            onUpdate({ ...profilesMap });
+          },
+          (err) => {
+            if (isFirestoreQuotaExceededError(err)) {
+              triggerFirestoreQuotaCooldown('presence', err);
+            } else {
+              console.warn('Error subscribing to fallback friend profile:', err);
+            }
+          }
+        );
+        unsubscribers.push(unsub);
+      });
+      return;
+    }
+
     for (let i = 0; i < uniqueUids.length; i += 30) {
       const chunk = uniqueUids.slice(i, i + 30);
-      const docIds =
-        mode === 'fallback' ? chunk.map((u) => `soc_prof_${u}`) : chunk;
-      const colName =
-        mode === 'fallback'
-          ? SOCIAL_FALLBACK_COLLECTION
-          : PLAYER_PROFILES_COLLECTION;
       const q = query(
-        collection(db, colName),
-        where(documentId(), 'in', docIds)
+        collection(db, PLAYER_PROFILES_COLLECTION),
+        where(documentId(), 'in', chunk)
       );
       trackFirestoreOp('presence', 'listener_attach', 1, `playerProfiles:${chunk.length}`);
       const unsub = onSnapshot(

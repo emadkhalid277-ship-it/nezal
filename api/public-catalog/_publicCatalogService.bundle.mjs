@@ -1,5 +1,8 @@
 // server/publicCatalogService.ts
 import crypto2 from "node:crypto";
+import fs3 from "node:fs";
+import os from "node:os";
+import path3 from "node:path";
 
 // server/cloudinarySignCore.ts
 import crypto from "node:crypto";
@@ -180,7 +183,7 @@ async function withJitteredRetry(operation, options) {
 }
 
 // server/firestoreRestClient.ts
-var SERVER_QUOTA_COOLDOWN_MS = 2e4;
+var SERVER_QUOTA_COOLDOWN_MS = 45e3;
 var SERVER_QUOTA_EXCEEDED_MESSAGE = "\u062A\u0645 \u062A\u062C\u0627\u0648\u0632 \u062D\u0635\u0629 \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A (Firestore Quota Exceeded) \u0645\u0624\u0642\u062A\u0627\u064B. \u062A\u0645 \u0625\u064A\u0642\u0627\u0641 \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0627\u0644\u0645\u062A\u0643\u0631\u0631\u0629 \u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u062D\u0635\u0629\u060C \u064A\u0631\u062C\u0649 \u0627\u0644\u0627\u0646\u062A\u0638\u0627\u0631 \u0642\u0644\u064A\u0644\u0627\u064B \u0648\u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u062C\u062F\u062F\u0627\u064B.";
 var FirestoreHttpError = class extends Error {
   constructor(status, code, message, retryAfterMs) {
@@ -320,16 +323,19 @@ function docFieldsToObject(fields) {
   return out;
 }
 async function parseFirestoreError(res) {
+  const defaultMsg = res.status === 429 ? "Quota exceeded (HTTP 429)." : `Firestore request failed (HTTP ${res.status})`;
+  const defaultCode = res.status === 429 ? "RESOURCE_EXHAUSTED" : `HTTP_${res.status}`;
   try {
     const payload = await res.json();
+    const errObj = Array.isArray(payload) ? payload[0]?.error : payload?.error;
     return {
-      code: payload?.error?.status || `HTTP_${res.status}`,
-      message: payload?.error?.message || `Firestore request failed (HTTP ${res.status})`
+      code: errObj?.status || defaultCode,
+      message: errObj?.message || defaultMsg
     };
   } catch {
     return {
-      code: `HTTP_${res.status}`,
-      message: `Firestore request failed (HTTP ${res.status})`
+      code: defaultCode,
+      message: defaultMsg
     };
   }
 }
@@ -593,13 +599,17 @@ var WALA_KALIMA_CONTENT_TYPES = [
     description: "\u0627\u0628\u062A\u0643\u0627\u0631\u0627\u062A \u063A\u064A\u0631\u062A \u0627\u0644\u062A\u0627\u0631\u064A\u062E \u0648\u0638\u0648\u0627\u0647\u0631 \u0639\u0644\u0645\u064A\u0629 \u0645\u0634\u0647\u0648\u0631\u0629 \u0628\u0627\u0644\u062A\u0645\u062B\u064A\u0644 \u0627\u0644\u0635\u0627\u0645\u062A."
   }
 ];
+var BUILT_IN_WALA_KALIMA_CONTENT_TYPE_IDS = new Set(
+  WALA_KALIMA_CONTENT_TYPES.map((ct) => ct.id)
+);
 var DEFAULT_WALA_KALIMA_SETTINGS = {
   enabled: true,
   timerSeconds: 45,
   maxSkips: 3,
   wordsPerRound: 4,
   pointsPerCorrectWord: 100,
-  enabledContentTypes: WALA_KALIMA_CONTENT_TYPES.map((ct) => ct.id)
+  enabledContentTypes: WALA_KALIMA_CONTENT_TYPES.map((ct) => ct.id),
+  disabledContentTypes: []
 };
 var WALA_KALIMA_SUB_ID_SET = new Set(
   WALA_KALIMA_CONTENT_TYPES.map((ct) => ct.subcategoryId)
@@ -609,6 +619,14 @@ var WALA_KALIMA_SUB_NAME_SET = new Set(
 );
 
 // server/walaKalimaEngine.ts
+var liveCatalogReader = null;
+function registerWalaKalimaCatalogReader(reader) {
+  liveCatalogReader = reader;
+}
+var SAFE_CONTENT_TYPE_RE = /^[a-zA-Z0-9_-]{2,100}$/;
+function isValidContentTypeKey(raw) {
+  return typeof raw === "string" && SAFE_CONTENT_TYPE_RE.test(raw.trim());
+}
 var SEED_WORDS_BY_TYPE = {
   football_players: [
     { word: "\u0644\u064A\u0648\u0646\u064A\u0644 \u0645\u064A\u0633\u064A", forbiddenWords: ["\u0627\u0644\u0623\u0631\u062C\u0646\u062A\u064A\u0646", "\u0628\u0631\u0634\u0644\u0648\u0646\u0629", "\u0627\u0644\u0628\u0631\u063A\u0648\u062B", "\u0625\u0646\u062A\u0631 \u0645\u064A\u0627\u0645\u064A"], difficulty: "\u0633\u0647\u0644" },
@@ -759,6 +777,45 @@ var SEED_WORDS_BY_TYPE = {
     { word: "\u0627\u0644\u062A\u0637\u0639\u064A\u0645 (\u0627\u0644\u0644\u0642\u0627\u062D)", forbiddenWords: [], difficulty: "\u0645\u062A\u0648\u0633\u0637" }
   ]
 };
+var CUSTOM_SUBCATEGORY_STARTER_SEEDS = [
+  {
+    contentType: "sub-1796152029144-1tsh",
+    subcategoryId: "sub-1796152029144-1tsh",
+    subcategoryName: "\u0648\u0644\u0627 \u0643\u0644\u0645\u0629 \u0645\u0647\u0646 \u0648\u0648\u0638\u0627\u0626\u0641",
+    items: [
+      { word: "\u0637\u0628\u064A\u0628", forbiddenWords: [], difficulty: "\u0633\u0647\u0644" },
+      { word: "\u0637\u0628\u0627\u062E", forbiddenWords: [], difficulty: "\u0633\u0647\u0644" },
+      { word: "\u062D\u0644\u0627\u0642", forbiddenWords: [], difficulty: "\u0633\u0647\u0644" },
+      { word: "\u0631\u062C\u0644 \u0625\u0637\u0641\u0627\u0621", forbiddenWords: [], difficulty: "\u0633\u0647\u0644" },
+      { word: "\u0637\u064A\u0627\u0631", forbiddenWords: [], difficulty: "\u0645\u062A\u0648\u0633\u0637" },
+      { word: "\u0645\u0647\u0646\u062F\u0633 \u0645\u0639\u0645\u0627\u0631\u064A", forbiddenWords: [], difficulty: "\u0645\u062A\u0648\u0633\u0637" },
+      { word: "\u0645\u0635\u0648\u0631 \u0641\u0648\u062A\u0648\u063A\u0631\u0627\u0641\u064A", forbiddenWords: [], difficulty: "\u0645\u062A\u0648\u0633\u0637" },
+      { word: "\u0631\u0627\u0626\u062F \u0641\u0636\u0627\u0621", forbiddenWords: [], difficulty: "\u0635\u0639\u0628" },
+      { word: "\u0642\u0628\u0637\u0627\u0646 \u0633\u0641\u064A\u0646\u0629", forbiddenWords: [], difficulty: "\u0635\u0639\u0628" },
+      { word: "\u062C\u0631\u0627\u062D \u0639\u0638\u0627\u0645", forbiddenWords: [], difficulty: "\u0635\u0639\u0628 \u062C\u062F\u0627\u064B" },
+      { word: "\u0645\u062E\u0631\u062C \u0633\u064A\u0646\u0645\u0627\u0626\u064A", forbiddenWords: [], difficulty: "\u062E\u0628\u064A\u0631" }
+    ]
+  },
+  {
+    contentType: "sub-1796152101272-r50z",
+    subcategoryId: "sub-1796152101272-r50z",
+    subcategoryName: "\u0648\u0644\u0627 \u0643\u0644\u0645\u0629 \u0627\u0645\u062B\u0627\u0644 \u0648\u0627\u0644\u063A\u0627\u0632",
+    items: [
+      { word: "\u0627\u0644\u0648\u0642\u062A \u0643\u0627\u0644\u0633\u064A\u0641", forbiddenWords: [], difficulty: "\u0633\u0647\u0644" },
+      { word: "\u0627\u0644\u0635\u062F\u064A\u0642 \u0648\u0642\u062A \u0627\u0644\u0636\u064A\u0642", forbiddenWords: [], difficulty: "\u0633\u0647\u0644" },
+      { word: "\u0627\u0644\u0642\u0631\u062F \u0641\u064A \u0639\u064A\u0646 \u0623\u0645\u0647 \u063A\u0632\u0627\u0644", forbiddenWords: [], difficulty: "\u0633\u0647\u0644" },
+      { word: "\u0645\u0646 \u062C\u062F \u0648\u062C\u062F", forbiddenWords: [], difficulty: "\u0633\u0647\u0644" },
+      { word: "\u0627\u0644\u0639\u0642\u0644 \u0627\u0644\u0633\u0644\u064A\u0645 \u0641\u064A \u0627\u0644\u062C\u0633\u0645 \u0627\u0644\u0633\u0644\u064A\u0645", forbiddenWords: [], difficulty: "\u0645\u062A\u0648\u0633\u0637" },
+      { word: "\u0639\u0635\u0641\u0648\u0631 \u0641\u064A \u0627\u0644\u064A\u062F \u062E\u064A\u0631 \u0645\u0646 \u0639\u0634\u0631\u0629 \u0639\u0644\u0649 \u0627\u0644\u0634\u062C\u0631\u0629", forbiddenWords: [], difficulty: "\u0645\u062A\u0648\u0633\u0637" },
+      { word: "\u062A\u0623\u062A\u064A \u0627\u0644\u0631\u064A\u0627\u062D \u0628\u0645\u0627 \u0644\u0627 \u062A\u0634\u062A\u0647\u064A \u0627\u0644\u0633\u0641\u0646", forbiddenWords: [], difficulty: "\u0645\u062A\u0648\u0633\u0637" },
+      { word: "\u0627\u0644\u0637\u064A\u0648\u0631 \u0639\u0644\u0649 \u0623\u0634\u0643\u0627\u0644\u0647\u0627 \u062A\u0642\u0639", forbiddenWords: [], difficulty: "\u0635\u0639\u0628" },
+      { word: "\u0631\u0628 \u0635\u062F\u0641\u0629 \u062E\u064A\u0631 \u0645\u0646 \u0623\u0644\u0641 \u0645\u064A\u0639\u0627\u062F", forbiddenWords: [], difficulty: "\u0635\u0639\u0628" },
+      { word: "\u0645\u0627 \u0643\u0644 \u0645\u0627 \u064A\u062A\u0645\u0646\u0649 \u0627\u0644\u0645\u0631\u0621 \u064A\u062F\u0631\u0643\u0647", forbiddenWords: [], difficulty: "\u0635\u0639\u0628 \u062C\u062F\u0627\u064B" },
+      { word: "\u0625\u0630\u0627 \u0647\u0628\u062A \u0631\u064A\u0627\u062D\u0643 \u0641\u0627\u063A\u062A\u0646\u0645\u0647\u0627", forbiddenWords: [], difficulty: "\u062E\u0628\u064A\u0631" }
+    ]
+  }
+];
+var CUSTOM_STARTER_SEED_VERSION = "custom_user_subcategories_2026_v1";
 var DATA_DIR = path2.resolve(process.cwd(), ".data");
 var DB_FILE = path2.join(DATA_DIR, "wala-kalima-db.json");
 var CHARADES_MECHANICS_VERSION = "charades_v1";
@@ -792,15 +849,69 @@ function buildInitialWords() {
       });
     });
   }
+  for (const group of CUSTOM_SUBCATEGORY_STARTER_SEEDS) {
+    group.items.forEach((item, idx) => {
+      entries.push({
+        id: `wk-seed-${group.contentType}-${idx + 1}`,
+        word: item.word,
+        forbiddenWords: [],
+        contentType: group.contentType,
+        subcategoryId: group.subcategoryId,
+        subcategoryName: group.subcategoryName,
+        difficulty: item.difficulty,
+        isActive: true,
+        createdAt: nowIso,
+        updatedAt: nowIso
+      });
+    });
+  }
   return entries;
 }
+function appendMissingCustomStarterSeeds(words, seededCustomGroups) {
+  if (seededCustomGroups.includes(CUSTOM_STARTER_SEED_VERSION)) {
+    return { words, seededCustomGroups, changed: false };
+  }
+  const nowIso = (/* @__PURE__ */ new Date()).toISOString();
+  const nextWords = [...words];
+  const existingIds = new Set(nextWords.map((w) => w.id));
+  for (const group of CUSTOM_SUBCATEGORY_STARTER_SEEDS) {
+    group.items.forEach((item, idx) => {
+      const id = `wk-seed-${group.contentType}-${idx + 1}`;
+      if (!existingIds.has(id)) {
+        existingIds.add(id);
+        nextWords.push({
+          id,
+          word: item.word,
+          forbiddenWords: [],
+          contentType: group.contentType,
+          subcategoryId: group.subcategoryId,
+          subcategoryName: group.subcategoryName,
+          difficulty: item.difficulty,
+          isActive: true,
+          createdAt: nowIso,
+          updatedAt: nowIso
+        });
+      }
+    });
+  }
+  return {
+    words: nextWords,
+    seededCustomGroups: [...seededCustomGroups, CUSTOM_STARTER_SEED_VERSION],
+    changed: true
+  };
+}
 function sanitizeSettings(raw) {
-  const validContentIds = new Set(
-    WALA_KALIMA_CONTENT_TYPES.map((ct) => ct.id)
-  );
-  const enabledContentTypes = Array.isArray(raw?.enabledContentTypes) ? raw.enabledContentTypes.filter(
-    (id) => validContentIds.has(id)
-  ) : DEFAULT_WALA_KALIMA_SETTINGS.enabledContentTypes;
+  const disabledContentTypes = Array.isArray(raw?.disabledContentTypes) ? Array.from(
+    new Set(
+      raw.disabledContentTypes.map((id) => String(id || "").trim()).filter((id) => isValidContentTypeKey(id))
+    )
+  ) : [];
+  const disabledSet = new Set(disabledContentTypes);
+  const rawEnabled = Array.isArray(raw?.enabledContentTypes) ? Array.from(
+    new Set(
+      raw.enabledContentTypes.map((id) => String(id || "").trim()).filter((id) => isValidContentTypeKey(id) && !disabledSet.has(id))
+    )
+  ) : DEFAULT_WALA_KALIMA_SETTINGS.enabledContentTypes.filter((id) => !disabledSet.has(id));
   const timerSeconds = Math.max(
     15,
     Math.min(300, Math.round(Number(raw?.timerSeconds) || DEFAULT_WALA_KALIMA_SETTINGS.timerSeconds))
@@ -825,7 +936,8 @@ function sanitizeSettings(raw) {
     maxSkips,
     wordsPerRound,
     pointsPerCorrectWord,
-    enabledContentTypes: enabledContentTypes.length > 0 ? Array.from(new Set(enabledContentTypes)) : DEFAULT_WALA_KALIMA_SETTINGS.enabledContentTypes,
+    enabledContentTypes: rawEnabled.length > 0 ? rawEnabled : DEFAULT_WALA_KALIMA_SETTINGS.enabledContentTypes,
+    disabledContentTypes,
     updatedAt: typeof raw?.updatedAt === "string" ? raw.updatedAt : (/* @__PURE__ */ new Date()).toISOString()
   };
 }
@@ -834,6 +946,7 @@ function loadDatabase() {
     if (fs2.existsSync(DB_FILE)) {
       const parsed = JSON.parse(fs2.readFileSync(DB_FILE, "utf8"));
       if (parsed && Array.isArray(parsed.words) && parsed.words.length > 0) {
+        const prevSeededGroups = Array.isArray(parsed.seededCustomGroups) ? parsed.seededCustomGroups.map(String) : [];
         if (parsed.mechanicsVersion !== CHARADES_MECHANICS_VERSION) {
           const seedMap = new Map(
             buildInitialWords().map((w) => [w.id, w])
@@ -865,6 +978,9 @@ function loadDatabase() {
           const prevTimer = parsed.settings?.timerSeconds;
           const migrated = {
             mechanicsVersion: CHARADES_MECHANICS_VERSION,
+            seededCustomGroups: Array.from(
+              /* @__PURE__ */ new Set([...prevSeededGroups, CUSTOM_STARTER_SEED_VERSION])
+            ),
             settings: sanitizeSettings({
               ...parsed.settings,
               timerSeconds: !prevTimer || prevTimer === 60 ? 45 : prevTimer,
@@ -876,11 +992,17 @@ function loadDatabase() {
           saveDatabase(migrated);
           return migrated;
         }
-        return {
+        const customSeeded = appendMissingCustomStarterSeeds(parsed.words, prevSeededGroups);
+        const loaded = {
           mechanicsVersion: CHARADES_MECHANICS_VERSION,
+          seededCustomGroups: customSeeded.seededCustomGroups,
           settings: sanitizeSettings(parsed.settings),
-          words: parsed.words
+          words: customSeeded.words
         };
+        if (customSeeded.changed) {
+          saveDatabase(loaded);
+        }
+        return loaded;
       }
     }
   } catch (err) {
@@ -888,6 +1010,7 @@ function loadDatabase() {
   }
   const initial = {
     mechanicsVersion: CHARADES_MECHANICS_VERSION,
+    seededCustomGroups: [CUSTOM_STARTER_SEED_VERSION],
     settings: { ...DEFAULT_WALA_KALIMA_SETTINGS, updatedAt: (/* @__PURE__ */ new Date()).toISOString() },
     words: buildInitialWords()
   };
@@ -1701,14 +1824,18 @@ var LEGACY_SUBCATEGORY_NAME_UPGRADES = {
 function isDeletedBuiltinManifestDoc(id, data) {
   return id === DELETED_BUILTIN_MANIFEST_DOC_ID || data?.status === "manifest";
 }
-function normalizeCatalogTimestamp(val) {
+function normalizeOptionalCatalogTimestamp(val) {
   if (typeof val === "string" && val.trim()) {
-    return val;
+    const parsed = Date.parse(val);
+    return Number.isFinite(parsed) ? val : void 0;
   }
   if (val && typeof val === "object" && typeof val.toDate === "function") {
     return val.toDate().toISOString();
   }
-  return (/* @__PURE__ */ new Date()).toISOString();
+  return void 0;
+}
+function normalizeCatalogTimestamp(val) {
+  return normalizeOptionalCatalogTimestamp(val) || (/* @__PURE__ */ new Date()).toISOString();
 }
 function resolveMainCategoryIdByName(mainName, mainCategories = MAIN_CATEGORIES) {
   const trimmed = mainName.trim();
@@ -1718,8 +1845,11 @@ function resolveMainCategoryIdByName(mainName, mainCategories = MAIN_CATEGORIES)
   const defMatch = MAIN_CATEGORIES.find((m) => m.name.trim() === trimmed);
   return defMatch ? defMatch.id : "main-general";
 }
-function requiresMcqOptionsToMakeSense(questionText, correctAnswer) {
+function requiresMcqOptionsToMakeSense(questionText, correctAnswer, questionType) {
   const qText = (questionText || "").trim();
+  if (questionType === "top10") {
+    return qText.length < 3;
+  }
   const cAns = (correctAnswer || "").trim();
   if (!cAns || qText.length < 3) return true;
   return /(أي مما يلي|أيٌّ مما يلي|أي من التالي|من بين الخيارات|اختر من الخيارات|من الخيارات التالية|أي من الخيارات|أيّ من التالي)/.test(
@@ -1732,7 +1862,8 @@ function mapRawDocToQuestion(id, data, options) {
   const rawStatus = data.status || "approved";
   const needsReview = requiresMcqOptionsToMakeSense(
     questionText,
-    correctAnswer
+    correctAnswer,
+    typeof data.questionType === "string" ? data.questionType : void 0
   );
   const effectiveStatus = rawStatus === "approved" && needsReview ? "pending" : rawStatus;
   const rawImageUrl = typeof data.imageUrl === "string" ? data.imageUrl.trim() : "";
@@ -1751,18 +1882,44 @@ function mapRawDocToQuestion(id, data, options) {
   const rawAuthorId = String(data.authorId || "");
   const safeAuthorId = options?.sanitizeAuthor ? rawAuthorId === "system" ? "system" : "" : rawAuthorId;
   const rawAcceptedAnswers = Array.isArray(data.acceptedAnswers) ? data.acceptedAnswers.filter((v) => typeof v === "string" && v.trim().length > 0).map((v) => v.trim()) : void 0;
+  const parsedTop10Entries = Array.isArray(data.top10Entries) ? data.top10Entries.filter(
+    (item) => Boolean(item) && typeof item === "object"
+  ).map((item) => ({
+    rank: Number(item.rank),
+    answer: String(item.answer || "").trim(),
+    ...Array.isArray(item.acceptedAnswers) ? {
+      acceptedAnswers: item.acceptedAnswers.filter((a) => typeof a === "string" && a.trim().length > 0).map((a) => a.trim())
+    } : {}
+  })).filter((item) => Number.isInteger(item.rank) && item.rank >= 1 && item.rank <= 10 && item.answer.length > 0).sort((a, b) => a.rank - b.rank) : void 0;
+  const isTop10Type = data.questionType === "top10" && Boolean(parsedTop10Entries && parsedTop10Entries.length === 10);
+  const parsedTop10Tiebreakers = isTop10Type && Array.isArray(data.top10Tiebreakers) ? data.top10Tiebreakers.filter(
+    (item) => Boolean(item) && typeof item === "object"
+  ).map((item, idx) => ({
+    id: String(item.id || `tb-${idx + 1}`).trim(),
+    prompt: String(item.prompt || "").trim(),
+    correctAnswer: String(item.correctAnswer || "").trim(),
+    ...Array.isArray(item.acceptedAnswers) ? {
+      acceptedAnswers: item.acceptedAnswers.filter((a) => typeof a === "string" && a.trim().length > 0).map((a) => a.trim())
+    } : {}
+  })).filter((item) => item.prompt.length > 0 && item.correctAnswer.length > 0) : void 0;
   return {
     id: typeof data.id === "string" && data.id ? data.id : id,
     subcategoryId: typeof data.subcategoryId === "string" ? data.subcategoryId : void 0,
     category: String(data.category || ""),
     questionText,
-    questionType: "direct",
+    questionType: isTop10Type ? "top10" : "direct",
     mediaType: resolvedMediaType,
     difficulty: data.difficulty,
     points: Number(data.points || 100),
     options: [],
     correctAnswer,
     ...rawAcceptedAnswers && rawAcceptedAnswers.length > 0 ? { acceptedAnswers: rawAcceptedAnswers } : {},
+    ...isTop10Type && parsedTop10Entries ? {
+      top10Entries: parsedTop10Entries,
+      ...typeof data.top10Criteria === "string" && data.top10Criteria.trim() ? { top10Criteria: data.top10Criteria.trim() } : {},
+      ...typeof data.top10RelevantDate === "string" && data.top10RelevantDate.trim() ? { top10RelevantDate: data.top10RelevantDate.trim() } : {},
+      ...parsedTop10Tiebreakers && parsedTop10Tiebreakers.length > 0 ? { top10Tiebreakers: parsedTop10Tiebreakers } : {}
+    } : {},
     explanation: String(data.explanation || ""),
     source: String(data.source || ""),
     status: effectiveStatus,
@@ -1793,8 +1950,8 @@ function mapRawDocToSubcategory(id, data, options) {
     isDeleted: data.isDeleted === true,
     imageUrl: typeof data.imageUrl === "string" ? data.imageUrl : "",
     authorId: options?.sanitizeAuthor ? "" : rawAuthorId,
-    createdAt: normalizeCatalogTimestamp(data.createdAt),
-    updatedAt: normalizeCatalogTimestamp(data.updatedAt)
+    createdAt: normalizeOptionalCatalogTimestamp(data.createdAt),
+    updatedAt: normalizeOptionalCatalogTimestamp(data.updatedAt)
   };
 }
 function mergeMainCategoriesFromDocs(docs, options) {
@@ -1866,7 +2023,7 @@ function mergeMainCategoriesFromDocs(docs, options) {
       borderTint: typeof data.borderTint === "string" && data.borderTint.trim() ? data.borderTint.trim() : existingDef?.borderTint || "#C5DDD1",
       iconName: resolvedIcon,
       updatedBy: options?.sanitizeAuthor ? "" : String(data.updatedBy || ""),
-      updatedAt: normalizeCatalogTimestamp(data.updatedAt)
+      updatedAt: normalizeOptionalCatalogTimestamp(data.updatedAt)
     });
   }
   return Array.from(byId.values()).sort((a, b) => a.sortOrder - b.sortOrder);
@@ -1985,13 +2142,55 @@ function normalizeQuestionDedupDoc(data, options) {
 }
 
 // server/publicCatalogService.ts
-var SERVER_CATALOG_FRESH_MS = 15 * 60 * 1e3;
-var SERVER_CATALOG_STALE_MS = 6 * 60 * 60 * 1e3;
+var SERVER_CATALOG_FRESH_MS = 10 * 60 * 1e3;
+var SERVER_CATALOG_STALE_MS = 24 * 60 * 60 * 1e3;
 var liteCache = null;
 var fullCache = null;
 var inFlightLitePromise = null;
 var inFlightFullPromise = null;
 var catalogEpoch = 1;
+var diskPersistenceEnabled = process.env.NODE_ENV !== "test";
+function getDiskCatalogPath(scope) {
+  return path3.join(os.tmpdir(), `nizal-public-catalog-${scope}-v1.json`);
+}
+function readDiskCatalogBucket(scope) {
+  if (!diskPersistenceEnabled) return null;
+  try {
+    const filePath = getDiskCatalogPath(scope);
+    if (!fs3.existsSync(filePath)) return null;
+    const raw = fs3.readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || !parsed.payload || typeof parsed.staleUntil !== "number" || Date.now() >= parsed.staleUntil) {
+      return null;
+    }
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+function writeDiskCatalogBucket(scope, bucket) {
+  if (!diskPersistenceEnabled) return;
+  try {
+    const filePath = getDiskCatalogPath(scope);
+    fs3.writeFileSync(filePath, JSON.stringify(bucket), "utf8");
+  } catch {
+  }
+}
+function markDiskCatalogBucketsInvalidated() {
+  if (!diskPersistenceEnabled) return;
+  for (const scope of ["lite", "full"]) {
+    try {
+      const filePath = getDiskCatalogPath(scope);
+      if (!fs3.existsSync(filePath)) continue;
+      const parsed = JSON.parse(fs3.readFileSync(filePath, "utf8"));
+      if (parsed && typeof parsed === "object") {
+        parsed.freshUntil = 0;
+        fs3.writeFileSync(filePath, JSON.stringify(parsed), "utf8");
+      }
+    } catch {
+    }
+  }
+}
 function computePayloadEtag(payload) {
   const digest = crypto2.createHash("sha1").update(JSON.stringify({ ...payload, generatedAt: 0, stale: false })).digest("hex").slice(0, 16);
   return `"nizal-${payload.scope}-v${catalogEpoch}-${digest}"`;
@@ -2104,6 +2303,9 @@ async function fetchPublicFullFromFirestore() {
 }
 async function getOrLoadLiteBucket(forceRefresh = false) {
   const now = Date.now();
+  if (!liteCache) {
+    liteCache = readDiskCatalogBucket("lite");
+  }
   if (!forceRefresh && liteCache && now < liteCache.freshUntil) {
     return liteCache;
   }
@@ -2111,6 +2313,7 @@ async function getOrLoadLiteBucket(forceRefresh = false) {
     if (!inFlightLitePromise && !getServerFirestoreDiagnostics().cooldownActive) {
       inFlightLitePromise = fetchPublicLiteFromFirestore().then((fresh) => {
         liteCache = fresh;
+        writeDiskCatalogBucket("lite", fresh);
         return fresh;
       }).catch(() => liteCache).finally(() => {
         inFlightLitePromise = null;
@@ -2130,13 +2333,16 @@ async function getOrLoadLiteBucket(forceRefresh = false) {
   }
   const run = fetchPublicLiteFromFirestore().then((fresh) => {
     liteCache = fresh;
+    writeDiskCatalogBucket("lite", fresh);
     return fresh;
   }).catch((err) => {
-    if (liteCache) {
+    const fallbackBucket = liteCache || readDiskCatalogBucket("lite");
+    if (fallbackBucket) {
+      liteCache = fallbackBucket;
       return {
-        ...liteCache,
+        ...fallbackBucket,
         payload: {
-          ...liteCache.payload,
+          ...fallbackBucket.payload,
           walaKalimaConfig: getPublicWalaKalimaConfig(),
           stale: true
         }
@@ -2151,6 +2357,9 @@ async function getOrLoadLiteBucket(forceRefresh = false) {
 }
 async function getOrLoadFullBucket(forceRefresh = false) {
   const now = Date.now();
+  if (!fullCache) {
+    fullCache = readDiskCatalogBucket("full");
+  }
   if (!forceRefresh && fullCache && now < fullCache.freshUntil) {
     return fullCache;
   }
@@ -2158,6 +2367,7 @@ async function getOrLoadFullBucket(forceRefresh = false) {
     if (!inFlightFullPromise && !getServerFirestoreDiagnostics().cooldownActive) {
       inFlightFullPromise = fetchPublicFullFromFirestore().then((fresh) => {
         fullCache = fresh;
+        writeDiskCatalogBucket("full", fresh);
         return fresh;
       }).catch(() => fullCache).finally(() => {
         inFlightFullPromise = null;
@@ -2177,13 +2387,16 @@ async function getOrLoadFullBucket(forceRefresh = false) {
   }
   const run = fetchPublicFullFromFirestore().then((fresh) => {
     fullCache = fresh;
+    writeDiskCatalogBucket("full", fresh);
     return fresh;
   }).catch((err) => {
-    if (fullCache) {
+    const fallbackBucket = fullCache || readDiskCatalogBucket("full");
+    if (fallbackBucket) {
+      fullCache = fallbackBucket;
       return {
-        ...fullCache,
+        ...fallbackBucket,
         payload: {
-          ...fullCache.payload,
+          ...fallbackBucket.payload,
           walaKalimaConfig: getPublicWalaKalimaConfig(),
           stale: true
         }
@@ -2237,14 +2450,17 @@ function peekWarmPublicCategoryMeta() {
     subcategoriesById: warmCategoryMetaIndex.subcategoriesById
   };
 }
+registerWalaKalimaCatalogReader(peekWarmPublicCategoryMeta);
 function invalidatePublicCatalogCache() {
   catalogEpoch += 1;
   liteCache = null;
   fullCache = null;
   warmFullQuestionIndex = null;
   warmCategoryMetaIndex = null;
+  markDiskCatalogBucketsInvalidated();
 }
 function resetPublicCatalogCacheForTest() {
+  diskPersistenceEnabled = false;
   catalogEpoch = 1;
   liteCache = null;
   fullCache = null;
@@ -2298,7 +2514,7 @@ async function handlePublicCatalogRequest(req, res) {
   try {
     const { payload, etag } = await getPublicCatalogData(scope, wantsBypass);
     const ifNoneMatch = String(req.headers["if-none-match"] || "").trim();
-    const cacheHeader = wantsBypass ? "no-store" : "public, max-age=120, s-maxage=900, stale-while-revalidate=21600";
+    const cacheHeader = wantsBypass ? "no-store" : "public, max-age=0, must-revalidate";
     if (!wantsBypass && ifNoneMatch && ifNoneMatch === etag) {
       res.statusCode = 304;
       res.setHeader("ETag", etag);
@@ -2349,7 +2565,8 @@ async function handlePublicCatalogInvalidateRequest(req, res) {
     });
     return;
   }
-  const authHeader = String(req.headers.authorization || "");
+  const rawAuth = req.headers["x-firebase-auth"] ?? req.headers.authorization ?? "";
+  const authHeader = Array.isArray(rawAuth) ? rawAuth[0] || "" : String(rawAuth);
   const tokenMatch = authHeader.match(/^Bearer\s+(.+)$/i);
   if (!tokenMatch?.[1]) {
     sendJsonResponse(res, 401, {

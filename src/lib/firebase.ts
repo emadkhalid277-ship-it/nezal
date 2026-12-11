@@ -155,13 +155,14 @@ function writeUserProfileSyncCache(uid: string, role: 'admin' | 'user', sig: str
 // Automatically save/update user profile in Firestore upon sign in (throttled across reloads)
 export async function syncUserProfile(user: User, forceSync = false): Promise<UserProfileData> {
   const userRef = doc(db, 'users', user.uid);
+  const isEmailVerified = Boolean(user.emailVerified);
   const isAdminUser =
-    isUserAdminEmail(user.email) ||
-    (await checkUserIsAdminDirect(user.uid));
+    isEmailVerified &&
+    (isUserAdminEmail(user.email) || (await checkUserIsAdminDirect(user.uid)));
 
   const role: 'admin' | 'user' = isAdminUser ? 'admin' : 'user';
   const resolvedDisplayName = user.displayName || user.email?.split('@')[0] || 'لاعب نِزال';
-  const profileSig = `${resolvedDisplayName}|${user.photoURL || ''}|${role}`;
+  const profileSig = `${resolvedDisplayName}|${user.photoURL || ''}|${role}|${isEmailVerified ? 'v' : 'u'}`;
 
   if (!forceSync) {
     const cachedSync = readUserProfileSyncCache(user.uid);
@@ -211,7 +212,25 @@ export async function syncUserProfile(user: User, forceSync = false): Promise<Us
     } else {
       const data = existingSnap.data() as UserProfileData;
       const mergedDisplayName = user.displayName || data.displayName || 'لاعب نِزال';
-      const resolvedRole: 'admin' | 'user' = data.role === 'admin' || isAdminUser ? 'admin' : 'user';
+      const resolvedRole: 'admin' | 'user' =
+        isEmailVerified && (data.role === 'admin' || isAdminUser) ? 'admin' : 'user';
+
+      // Firestore rules forbid non-admin / unverified sessions from modifying a user doc whose existing role is 'admin'
+      if (data.role === 'admin' && !isAdminUser) {
+        writeUserProfileSyncCache(
+          user.uid,
+          'user',
+          `${mergedDisplayName}|${user.photoURL || ''}|user|u`
+        );
+        syncPublicPlayerProfile(user, {
+          displayName: mergedDisplayName,
+        }).catch(() => {});
+        return {
+          ...data,
+          role: 'user',
+        };
+      }
+
       trackFirestoreOp('auth_profile', 'write', 1, 'users_profile_update');
       await setDoc(
         userRef,
@@ -223,7 +242,11 @@ export async function syncUserProfile(user: User, forceSync = false): Promise<Us
         },
         { merge: true }
       );
-      writeUserProfileSyncCache(user.uid, resolvedRole, `${mergedDisplayName}|${user.photoURL || ''}|${resolvedRole}`);
+      writeUserProfileSyncCache(
+        user.uid,
+        resolvedRole,
+        `${mergedDisplayName}|${user.photoURL || ''}|${resolvedRole}|${isEmailVerified ? 'v' : 'u'}`
+      );
       syncPublicPlayerProfile(user, {
         displayName: mergedDisplayName,
       }).catch(() => {});
@@ -318,7 +341,7 @@ async function checkUserIsAdminDirect(uid: string): Promise<boolean> {
 }
 
 export async function checkUserIsAdmin(user: User | null): Promise<boolean> {
-  if (!user || !user.email) return false;
+  if (!user || !user.email || !user.emailVerified) return false;
   if (isUserAdminEmail(user.email)) return true;
   return checkUserIsAdminDirect(user.uid);
 }
