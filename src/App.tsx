@@ -821,7 +821,7 @@ export default function App() {
   const PUBLIC_QUESTIONS_FRESH_MS = 6 * 60 * 60 * 1000;
   const ADMIN_QUESTIONS_FRESH_MS = 60 * 60 * 1000;
   const OFFLINE_BUILTIN_SIG_KEY = 'nizal_offline_builtin_sig_v1';
-  const OFFLINE_BUILTIN_SIG_VALUE = 'builtin_v4_top10_6cats';
+  const OFFLINE_BUILTIN_SIG_VALUE = 'builtin_v5_all_cats_top10';
   const bootstrappedCatalogScopeRef = useRef<'none' | 'public' | 'admin'>('none');
   const publicQuestionsLoadedRef = useRef(false);
   const adminQuestionsLoadedFromServerRef = useRef(false);
@@ -2560,7 +2560,7 @@ export default function App() {
       <div
         id="top"
         dir="rtl"
-        className="min-h-screen flex flex-col bg-[#F3F5E9] text-[#1B1F1C]"
+        className="min-h-screen flex flex-col bg-[#F3F5E9] dark:bg-[#0F1411] text-[#1B1F1C] dark:text-[#F1F4EE] transition-colors duration-200"
       >
       <AnimatePresence>
         {showInitialLoadingScreen && (

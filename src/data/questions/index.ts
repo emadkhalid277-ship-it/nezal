@@ -21,6 +21,9 @@ import { GENERAL_AVAILABLE_EXPANSION } from './availableExpansion/generalAvailab
 import { GEOGRAPHY_AVAILABLE_EXPANSION } from './availableExpansion/geographyAvailable.ts';
 import { RELIGION_AVAILABLE_EXPANSION } from './availableExpansion/religionAvailable.ts';
 import { SPORTS_AVAILABLE_EXPANSION } from './availableExpansion/sportsAvailable.ts';
+import { SCIENCE_TECH_AVAILABLE_EXPANSION } from './availableExpansion/scienceTechAvailable.ts';
+import { WAVE2_GENERAL_SPORT_GEO_RELIGION } from './availableExpansion/wave2GeneralSportGeoReligion.ts';
+import { WAVE2_ANIME_GAMES } from './availableExpansion/wave2AnimeGames.ts';
 import { TOP10_QUESTIONS } from './top10.ts';
 import type { TriviaQuestion } from '../../types/game.ts';
 import { DEFAULT_SUBCATEGORIES } from '../categoriesAndSeed.ts';
@@ -128,6 +131,34 @@ const LIVE_AVAILABLE_SUBCATEGORIES_META: SubcategoryMeta[] = [
   { id: 'sub-1793870093102-m2zb', name: 'فيفا', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
   { id: 'sub-1793870111720-nbmz', name: 'خمن الشخصية', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
   { id: 'sub-1793870120396-hyhl', name: 'خمن اللعبة', mainCategoryId: 'main-games', mainCategory: 'ألعاب' },
+];
+
+/**
+ * Additional live & upcoming subcategories in Firestore (العلوم والتكنولوجيا + coming soon عام/جغرافيا).
+ */
+const EXTENDED_SUBCATEGORIES_META: SubcategoryMeta[] = [
+  // العلوم والتكنولوجيا (9)
+  { id: 'sub-1795374965069-9k51', name: 'الأحياء وعلوم الحياة', mainCategoryId: 'main-1795374560704-m47w', mainCategory: 'العلوم والتكنولوجيا' },
+  { id: 'sub-1795374988133-q9e6', name: 'علوم الكيمياء', mainCategoryId: 'main-1795374560704-m47w', mainCategory: 'العلوم والتكنولوجيا' },
+  { id: 'sub-1795375017196-8wy4', name: 'علوم الفيزياء', mainCategoryId: 'main-1795374560704-m47w', mainCategory: 'العلوم والتكنولوجيا' },
+  { id: 'sub-1795375036660-hvlw', name: 'الفضاء والفلك', mainCategoryId: 'main-1795374560704-m47w', mainCategory: 'العلوم والتكنولوجيا' },
+  { id: 'sub-1795375060514-yaxe', name: 'الطب والعلوم الصحية', mainCategoryId: 'main-1795374560704-m47w', mainCategory: 'العلوم والتكنولوجيا' },
+  { id: 'sub-1795375080434-y9mu', name: 'الأرض والطبيعة', mainCategoryId: 'main-1795374560704-m47w', mainCategory: 'العلوم والتكنولوجيا' },
+  { id: 'sub-1795375102897-4dp4', name: 'التكنولوجيا والهندسة', mainCategoryId: 'main-1795374560704-m47w', mainCategory: 'العلوم والتكنولوجيا' },
+  { id: 'sub-1795375125034-fgav', name: 'الرياضيات', mainCategoryId: 'main-1795374560704-m47w', mainCategory: 'العلوم والتكنولوجيا' },
+  { id: 'sub-1795375151403-wjz7', name: 'معلومات علمية متنوعة', mainCategoryId: 'main-1795374560704-m47w', mainCategory: 'العلوم والتكنولوجيا' },
+
+  // عام (قريباً / في التوسعة)
+  { id: 'sub-1795373161407-m5f1', name: 'حيوانات', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1795373654795-2lym', name: 'اختراعات واكتشافات', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1795375678319-xwes', name: 'المهن والوظائف', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1795375939268-s9en', name: 'موسوعة غينيس', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1796142842965-rpg5', name: 'يوتيوبرز ومشهاير', mainCategoryId: 'main-general', mainCategory: 'عام' },
+  { id: 'sub-1796142872217-zc2y', name: 'ما الرابط ؟', mainCategoryId: 'main-general', mainCategory: 'عام' },
+
+  // جغرافيا وتاريخ (قريباً / في التوسعة)
+  { id: 'sub-1795373580371-aiwo', name: 'معالم حول العالم', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
+  { id: 'sub-1795375730289-rv30', name: 'اطعمة حول العالم', mainCategoryId: 'main-geo-history', mainCategory: 'جغرافيا وتاريخ' },
 ];
 
 function normalizeName(name: string): string {
@@ -499,6 +530,70 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
       const meta = liveAvailableMetaById.get(subId);
       if (meta) {
         appendAvailableExpansionBatch(meta, qList);
+      }
+    }
+  }
+
+  const wave5MetaById = new Map<string, SubcategoryMeta>([
+    ...LIVE_AVAILABLE_SUBCATEGORIES_META.map((meta): [string, SubcategoryMeta] => [meta.id, meta]),
+    ...EXTENDED_SUBCATEGORIES_META.map((meta): [string, SubcategoryMeta] => [meta.id, meta]),
+  ]);
+
+  const wave5ExpansionDicts: Record<string, QuestionTemplate[]>[] = [
+    SCIENCE_TECH_AVAILABLE_EXPANSION,
+    WAVE2_GENERAL_SPORT_GEO_RELIGION,
+    WAVE2_ANIME_GAMES,
+  ];
+
+  const appendWave5Batch = (meta: SubcategoryMeta, qList: QuestionTemplate[]) => {
+    const startOffset = perSubcategoryCount.get(meta.id) ?? 0;
+
+    qList.forEach((q, idx) => {
+      const id = `q-v5-${meta.id}-${q.points}-${idx + 1}`;
+
+      let imageUrl: string | undefined = undefined;
+      let imageDescription: string | undefined = undefined;
+
+      for (const [keyword, visual] of Object.entries(VISUAL_IMAGES_MAP)) {
+        if (q.questionText.includes(keyword) || q.correctAnswer.includes(keyword)) {
+          imageUrl = visual.url;
+          imageDescription = visual.desc;
+          break;
+        }
+      }
+
+      results.push({
+        id,
+        subcategoryId: meta.id,
+        category: meta.name,
+        questionText: q.questionText,
+        questionType: 'direct',
+        difficulty: q.difficulty,
+        points: q.points,
+        options: [],
+        correctAnswer: q.correctAnswer,
+        ...(Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.length > 0
+          ? { acceptedAnswers: q.acceptedAnswers }
+          : {}),
+        explanation: q.explanation || '',
+        source: q.source || 'بنك أسئلة نِزال المعتمد',
+        status: 'approved',
+        imageUrl,
+        imageDescription,
+        authorId: 'system',
+        createdAt: '2026-12-12T00:00:00.000Z',
+        reviewedAt: '2026-12-12T00:00:00.000Z',
+      });
+    });
+
+    perSubcategoryCount.set(meta.id, startOffset + qList.length);
+  };
+
+  for (const dict of wave5ExpansionDicts) {
+    for (const [subId, qList] of Object.entries(dict)) {
+      const meta = wave5MetaById.get(subId);
+      if (meta) {
+        appendWave5Batch(meta, qList);
       }
     }
   }

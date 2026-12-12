@@ -42,6 +42,7 @@ import { AdminSeenQuestionsSection } from '../components/AdminSeenQuestionsSecti
 import { AdminVisualEffectsSection } from '../components/AdminVisualEffectsSection';
 import { AdminWalaKalimaSection } from '../components/AdminWalaKalimaSection';
 import { QuestionAudioPlayer } from '../components/QuestionAudioPlayer';
+import { getAdaptiveCategorySurface, useThemeMode } from '../services/themeService';
 import {
   isWalaKalimaCategory,
   WALA_KALIMA_MAIN_CATEGORY_ID,
@@ -214,38 +215,38 @@ const SubcategoryAdminRow = React.memo<SubcategoryAdminRowProps>(
             alt={sub.name}
             loading="lazy"
             decoding="async"
-            className="w-11 h-11 rounded-xl object-cover border border-[#E5E8DD] bg-[#F3F5E9] shrink-0"
+            className="w-11 h-11 rounded-xl object-cover border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9] dark:bg-[#1E2722] shrink-0"
           />
         ) : (
-          <div className="w-11 h-11 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] flex items-center justify-center text-[#52574E] shrink-0">
+          <div className="w-11 h-11 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-center text-[#52574E] dark:text-[#B5BFB7] shrink-0">
             <ImageIcon className="w-4 h-4" />
           </div>
         )}
         <div className="space-y-1 min-w-0 flex-1">
           <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono tabular-nums text-[11px] font-bold text-[#52574E]">
+            <span className="font-mono tabular-nums text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
               #{sub.sortOrder}
             </span>
-            <span className="font-display text-sm font-bold text-[#1B1F1C] truncate">
+            <span className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
               {sub.name}
             </span>
             {sub.isComingSoon && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#D9602B] bg-[#FEF2EC] border border-[#F07842]/30 px-2 py-0.5 rounded-md">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#D9602B] dark:text-[#FF9E70] bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/30 px-2 py-0.5 rounded-md">
                 <Clock className="w-3 h-3" />
                 <span>قريباً</span>
               </span>
             )}
             {!sub.isActive && (
-              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 bg-rose-50 border border-rose-200 px-2 py-0.5 rounded-md">
+              <span className="inline-flex items-center gap-1 text-[11px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 px-2 py-0.5 rounded-md">
                 <EyeOff className="w-3 h-3" />
                 <span>مخفية</span>
               </span>
             )}
           </div>
-          <div className="text-xs text-[#52574E] flex flex-wrap items-center gap-1.5 truncate">
+          <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] flex flex-wrap items-center gap-1.5 truncate">
             <span className="truncate">{sub.description || 'بدون وصف'}</span>
             <span aria-hidden="true" className="text-[#E5E8DD]">·</span>
-            <span className="font-mono tabular-nums font-bold text-[#14543D] shrink-0">
+            <span className="font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4] shrink-0">
               {qCount} سؤال
             </span>
           </div>
@@ -264,8 +265,8 @@ const SubcategoryAdminRow = React.memo<SubcategoryAdminRowProps>(
           }
           className={`min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] px-2.5 sm:px-2 rounded-lg border cursor-pointer transition-colors flex items-center justify-center gap-1 ${
             sub.isComingSoon
-              ? 'bg-[#FEF2EC] border-[#F07842]/35 text-[#F07842] hover:bg-[#FDE4D7]'
-              : 'bg-[#FFFFFF] border-[#E5E8DD] text-[#52574E] hover:text-[#F07842] hover:border-[#F07842]/40'
+              ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-[#F07842]/35 text-[#F07842] hover:bg-[#FDE4D7]'
+              : 'bg-[#FFFFFF] dark:bg-[#171E1A] border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#F07842] hover:border-[#F07842]/40'
           }`}
         >
           <Clock className="w-3.5 h-3.5" />
@@ -279,7 +280,7 @@ const SubcategoryAdminRow = React.memo<SubcategoryAdminRowProps>(
               ? 'تغيير صورة الفئة الفرعية من الجهاز'
               : 'اختيار صورة للفئة الفرعية من الجهاز'
           }
-          className="min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 text-xs sm:text-[11px] font-bold text-[#F07842] bg-[#FEF2EC] hover:bg-[#FDE4D7] border border-[#F07842]/25 rounded-lg flex items-center gap-1.5 cursor-pointer transition-colors"
+          className="min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 py-1 text-xs sm:text-[11px] font-bold text-[#F07842] bg-[#FEF2EC] dark:bg-[#2F1D16] hover:bg-[#FDE4D7] border border-[#F07842]/25 rounded-lg flex items-center gap-1.5 cursor-pointer transition-colors"
         >
           <ImageIcon className="w-3.5 h-3.5 shrink-0" />
           <span>{sub.imageUrl ? 'تغيير الصورة' : 'إضافة صورة'}</span>
@@ -289,7 +290,7 @@ const SubcategoryAdminRow = React.memo<SubcategoryAdminRowProps>(
           disabled={actionLoading}
           onClick={() => onMoveOrder(sub, 'up')}
           title="تقديم الترتيب"
-          className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center text-[#52574E] hover:text-[#1B1F1C] bg-[#F3F5E9] hover:bg-[#E5E8DD] rounded-lg cursor-pointer transition-colors"
+          className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] rounded-lg cursor-pointer transition-colors"
         >
           <ArrowUp className="w-3.5 h-3.5" />
         </button>
@@ -298,7 +299,7 @@ const SubcategoryAdminRow = React.memo<SubcategoryAdminRowProps>(
           disabled={actionLoading}
           onClick={() => onMoveOrder(sub, 'down')}
           title="تأخير الترتيب"
-          className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center text-[#52574E] hover:text-[#1B1F1C] bg-[#F3F5E9] hover:bg-[#E5E8DD] rounded-lg cursor-pointer transition-colors"
+          className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] rounded-lg cursor-pointer transition-colors"
         >
           <ArrowDown className="w-3.5 h-3.5" />
         </button>
@@ -309,7 +310,7 @@ const SubcategoryAdminRow = React.memo<SubcategoryAdminRowProps>(
           title={
             sub.isActive ? 'إخفاء الفئة الفرعية' : 'إظهار الفئة الفرعية'
           }
-          className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center text-[#14543D] bg-[#EAF2EE]/70 hover:bg-[#EAF2EE] rounded-lg cursor-pointer transition-colors"
+          className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center text-[#14543D] dark:text-[#5CE0A4] bg-[#EAF2EE]/70 dark:bg-[#143326]/70 hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] rounded-lg cursor-pointer transition-colors"
         >
           {sub.isActive ? (
             <Eye className="w-3.5 h-3.5" />
@@ -321,7 +322,7 @@ const SubcategoryAdminRow = React.memo<SubcategoryAdminRowProps>(
           type="button"
           onClick={() => onEdit(sub)}
           title="تعديل أو إعادة تسمية أو نقل الفئة"
-          className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center text-[#1B1F1C] bg-[#F3F5E9] hover:bg-[#E5E8DD] rounded-lg cursor-pointer transition-colors"
+          className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center text-[#1B1F1C] dark:text-[#F1F4EE] bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] rounded-lg cursor-pointer transition-colors"
         >
           <Edit3 className="w-3.5 h-3.5" />
         </button>
@@ -330,7 +331,7 @@ const SubcategoryAdminRow = React.memo<SubcategoryAdminRowProps>(
           disabled={actionLoading}
           onClick={() => onDelete(sub)}
           title="حذف الفئة الفرعية"
-          className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-lg cursor-pointer transition-colors"
+          className="min-h-[44px] min-w-[44px] sm:min-h-[34px] sm:min-w-[34px] flex items-center justify-center text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 rounded-lg cursor-pointer transition-colors"
         >
           <Trash2 className="w-3.5 h-3.5" />
         </button>
@@ -363,6 +364,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   onSeedFoundationalPack,
   seeding,
 }) => {
+  const { isDark } = useThemeMode();
   const [adminTab, setAdminTab] = useState<AdminTab>('overview');
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
 
@@ -2711,9 +2713,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   // 1. Not Logged In View
   if (!user) {
     return (
-      <div className="min-h-[75dvh] bg-[#F3F5E9] flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-[540px] bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-6 sm:p-10 text-center space-y-6">
-          <div className="w-14 h-14 rounded-2xl bg-[#FEF2EC] border border-[#F07842]/25 flex items-center justify-center mx-auto">
+      <div className="min-h-[75dvh] bg-[#F3F5E9] dark:bg-[#1E2722] flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-[540px] bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-6 sm:p-10 text-center space-y-6">
+          <div className="w-14 h-14 rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/25 flex items-center justify-center mx-auto">
             <ShieldCheck className="w-7 h-7 text-[#F07842]" />
           </div>
 
@@ -2721,10 +2723,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <div className="text-xs font-bold text-[#F07842]">
               منطقة المشرفين · منصة نِزال
             </div>
-            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1B1F1C]">
+            <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               لوحة تحكم نِزال
             </h1>
-            <p className="text-sm text-[#52574E] leading-relaxed">
+            <p className="text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
               تتطلب إدارة الفئات الرئيسية، الفئات الفرعية، الصور، بنك الأسئلة، وإعدادات المنصة تسجيل الدخول بحساب المشرف المعتمد.
             </p>
           </div>
@@ -2756,16 +2758,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   // 2. Logged In But Not Authorized Admin
   if (!isAdmin) {
     return (
-      <div className="min-h-[75dvh] bg-[#F3F5E9] flex items-center justify-center px-4 py-10">
-        <div className="w-full max-w-[560px] bg-[#FFFFFF] border border-[#F07842]/50 rounded-2xl p-6 sm:p-10 text-center space-y-6">
-          <div className="w-14 h-14 rounded-2xl bg-[#FEF2EC] border border-[#F07842]/25 flex items-center justify-center mx-auto">
+      <div className="min-h-[75dvh] bg-[#F3F5E9] dark:bg-[#1E2722] flex items-center justify-center px-4 py-10">
+        <div className="w-full max-w-[560px] bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#F07842]/50 rounded-2xl p-6 sm:p-10 text-center space-y-6">
+          <div className="w-14 h-14 rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/25 flex items-center justify-center mx-auto">
             <AlertTriangle className="w-7 h-7 text-[#F07842]" />
           </div>
           <div className="space-y-2">
-            <h1 className="font-display text-2xl font-bold text-[#1B1F1C]">
+            <h1 className="font-display text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               هذا الحساب لا يملك صلاحية الإدارة
             </h1>
-            <p className="text-sm text-[#52574E] leading-relaxed">
+            <p className="text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
               أنت مسجل الدخول حالياً بالحساب ({user.email})، ولكن صلاحية تعديل الفئات وبنك الأسئلة محصورة للمشرفين المعتمدين فقط لحماية قاعدة البيانات.
             </p>
           </div>
@@ -2773,7 +2775,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <button
               type="button"
               onClick={onLogout}
-              className="min-h-[44px] px-6 py-2.5 text-xs font-bold text-[#1B1F1C] bg-[#F3F5E9] hover:bg-[#E5E8DD] border border-[#E5E8DD] rounded-xl flex items-center gap-2 cursor-pointer"
+              className="min-h-[44px] px-6 py-2.5 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl flex items-center gap-2 cursor-pointer"
             >
               <LogOut className="w-4 h-4" />
               <span>تسجيل الخروج وتبديل الحساب</span>
@@ -2953,16 +2955,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const renderSidebarNavigation = () => (
     <div className="flex flex-col h-full">
       {/* Sidebar Brand Header */}
-      <div className="px-5 py-4 border-b border-[#E5E8DD] flex items-center justify-between gap-3">
+      <div className="px-5 py-4 border-b border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
           <div className="w-9 h-9 rounded-xl bg-[#F07842] text-white flex items-center justify-center shrink-0">
             <ShieldCheck className="w-5 h-5" />
           </div>
           <div className="min-w-0">
-            <div className="font-display text-base font-bold text-[#1B1F1C] leading-tight">
+            <div className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-tight">
               إدارة نِزال
             </div>
-            <div className="text-[11px] text-[#52574E] truncate" dir="ltr">
+            <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate" dir="ltr">
               {user.email}
             </div>
           </div>
@@ -2971,7 +2973,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           type="button"
           onClick={() => setMobileSidebarOpen(false)}
           aria-label="إغلاق القائمة الجانبية"
-          className="lg:hidden min-w-[44px] min-h-[44px] rounded-xl bg-[#F3F5E9] text-[#1B1F1C] flex items-center justify-center cursor-pointer"
+          className="lg:hidden min-w-[44px] min-h-[44px] rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center justify-center cursor-pointer"
         >
           <X className="w-5 h-5" />
         </button>
@@ -2981,7 +2983,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       <nav aria-label="أقسام لوحة المشرف" className="flex-1 overflow-y-auto p-3.5 space-y-5">
         {navGroups.map((group) => (
           <div key={group.groupLabel} className="space-y-1">
-            <div className="px-3 pb-1 text-[11px] font-bold text-[#52574E]">
+            <div className="px-3 pb-1 text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
               {group.groupLabel}
             </div>
             <div className="space-y-1">
@@ -2994,12 +2996,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     onClick={() => handleSelectAdminTab(item.id)}
                     className={`w-full min-h-[44px] sm:min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                       isActive
-                        ? 'bg-[#FEF2EC] text-[#1B1F1C] border border-[#F07842]/35'
-                        : 'text-[#52574E] hover:bg-[#F3F5E9]/80 hover:text-[#1B1F1C] border border-transparent'
+                        ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#1B1F1C] dark:text-[#F1F4EE] border border-[#F07842]/35'
+                        : 'text-[#52574E] dark:text-[#B5BFB7] hover:bg-[#F3F5E9]/80 hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] border border-transparent'
                     }`}
                   >
                     <span className="flex items-center gap-2.5 min-w-0">
-                      <span className={isActive ? 'text-[#F07842]' : 'text-[#52574E]'}>
+                      <span className={isActive ? 'text-[#F07842]' : 'text-[#52574E] dark:text-[#B5BFB7]'}>
                         {item.icon}
                       </span>
                       <span className="truncate">{item.label}</span>
@@ -3013,7 +3015,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       {typeof item.count === 'number' && (
                         <span
                           className={`font-mono tabular-nums text-[11px] ${
-                            isActive ? 'text-[#F07842] font-bold' : 'text-[#52574E]'
+                            isActive ? 'text-[#F07842] font-bold' : 'text-[#52574E] dark:text-[#B5BFB7]'
                           }`}
                         >
                           {item.count}
@@ -3029,13 +3031,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       </nav>
 
       {/* Sidebar Footer */}
-      <div className="p-3.5 border-t border-[#E5E8DD]">
+      <div className="p-3.5 border-t border-[#E5E8DD] dark:border-[#2B3830]">
         <button
           type="button"
           onClick={onLogout}
-          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] hover:bg-[#E5E8DD] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] flex items-center justify-center gap-2 transition-colors cursor-pointer"
+          className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center justify-center gap-2 transition-colors cursor-pointer"
         >
-          <LogOut className="w-4 h-4 text-[#52574E]" />
+          <LogOut className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7]" />
           <span>تسجيل الخروج</span>
         </button>
       </div>
@@ -3044,7 +3046,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   // 3. Authorized Admin Dashboard
   return (
-    <div className="min-h-[calc(100dvh-64px)] bg-[#F3F5E9] text-[#1B1F1C]">
+    <div className="min-h-[calc(100dvh-64px)] bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE]">
       {/* Hidden File Input for Category Image Upload (JPG, JPEG, PNG, WEBP) */}
       <input
         ref={imageUploadInputRef}
@@ -3098,7 +3100,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             className="fixed inset-0 bg-[#1B1F1C]/50 backdrop-blur-xs"
             onClick={() => setMobileSidebarOpen(false)}
           />
-          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-[#FFFFFF] border-l border-[#E5E8DD] shadow-2xl">
+          <aside className="relative z-10 w-72 max-w-[85vw] h-full bg-[#FFFFFF] dark:bg-[#171E1A] border-l border-[#E5E8DD] dark:border-[#2B3830] shadow-2xl">
             {renderSidebarNavigation()}
           </aside>
         </div>
@@ -3107,26 +3109,26 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       {/* Workspace Container */}
       <div className="max-w-[1440px] mx-auto px-3 sm:px-5 lg:px-6 py-4 lg:py-6 flex flex-col lg:flex-row items-start gap-5 lg:gap-6">
         {/* Persistent Desktop Sidebar */}
-        <aside className="hidden lg:block w-64 xl:w-72 shrink-0 sticky top-20 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl overflow-hidden max-h-[calc(100dvh-100px)]">
+        <aside className="hidden lg:block w-64 xl:w-72 shrink-0 sticky top-20 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl overflow-hidden max-h-[calc(100dvh-100px)]">
           {renderSidebarNavigation()}
         </aside>
 
         {/* Main Workspace Column */}
         <div className="flex-1 min-w-0 w-full space-y-5">
           {/* Top Bar */}
-          <header className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <header className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl px-4 sm:px-6 py-3.5 flex flex-wrap items-center justify-between gap-3">
             <div className="flex items-center gap-3 min-w-0">
               <button
                 type="button"
                 onClick={() => setMobileSidebarOpen(true)}
                 aria-label="فتح قائمة لوحة المشرف"
-                className="lg:hidden min-w-[44px] min-h-[44px] rounded-xl bg-[#F3F5E9] hover:bg-[#E5E8DD] border border-[#E5E8DD] text-[#1B1F1C] flex items-center justify-center cursor-pointer shrink-0"
+                className="lg:hidden min-w-[44px] min-h-[44px] rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center justify-center cursor-pointer shrink-0"
               >
                 <Menu className="w-5 h-5" />
               </button>
 
               <div className="min-w-0 space-y-0.5">
-                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#52574E]">
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
                   <button
                     type="button"
                     onClick={() => handleSelectAdminTab('overview')}
@@ -3139,7 +3141,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     {tabMetaMap[adminTab].title}
                   </span>
                 </div>
-                <h1 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] truncate">
+                <h1 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                   {tabMetaMap[adminTab].title}
                 </h1>
               </div>
@@ -3165,11 +3167,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     onRefreshContactSettings(),
                   ]);
                 }}
-                className="min-h-[44px] min-w-[44px] sm:min-h-[42px] sm:min-w-[42px] px-3 text-xs font-bold text-[#1B1F1C] bg-[#F3F5E9] hover:bg-[#E5E8DD] border border-[#E5E8DD] rounded-xl flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
+                className="min-h-[44px] min-w-[44px] sm:min-h-[42px] sm:min-w-[42px] px-3 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl flex items-center justify-center gap-1.5 cursor-pointer whitespace-nowrap transition-colors"
                 title="تحديث البيانات من Firebase"
               >
                 <RefreshCw
-                  className={`w-4 h-4 text-[#52574E] ${loadingQuestions ? 'animate-spin' : ''}`}
+                  className={`w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] ${loadingQuestions ? 'animate-spin' : ''}`}
                 />
                 <span className="hidden sm:inline">تحديث</span>
               </button>
@@ -3200,16 +3202,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           {adminTab === 'overview' && (
             <div className="space-y-6">
               {/* Welcome Banner */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-7 flex flex-col md:flex-row md:items-center justify-between gap-5">
                 <div className="space-y-1.5">
                   <div className="text-xs font-bold text-[#F07842] flex items-center gap-1.5">
                     <ShieldCheck className="w-4 h-4" />
                     <span>مرحباً بك في لوحة إدارة نِزال</span>
                   </div>
-                  <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C]">
+                  <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     نظرة شاملة على المحتوى والجاهزية
                   </h2>
-                  <p className="text-xs sm:text-sm text-[#52574E] max-w-2xl leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] max-w-2xl leading-relaxed">
                     تحكم مركزي في الفئات الرئيسية والفرعية، الصور المرفوعة، وبنك الأسئلة المعتمد من بيانات المنصة الفعلية المحمّلة حالياً.
                   </p>
                 </div>
@@ -3218,7 +3220,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <button
                     type="button"
                     onClick={openAddMainCategoryModal}
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F3F5E9] hover:bg-[#E5E8DD] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     <LayoutGrid className="w-4 h-4 text-[#F07842]" />
                     <span>إضافة فئة رئيسية</span>
@@ -3226,7 +3228,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <button
                     type="button"
                     onClick={() => openAddSubcategoryModal()}
-                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1B1F1C] hover:bg-[#2F3531] text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer transition-colors"
+                    className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2F3531] text-xs font-bold text-white flex items-center gap-1.5 cursor-pointer transition-colors"
                   >
                     <FolderTree className="w-4 h-4 text-[#F07842]" />
                     <span>إضافة فئة فرعية</span>
@@ -3236,72 +3238,72 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
               {/* Real Stat Cards (Derived from loaded props — zero redundant queries) */}
               <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-3">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#52574E]">الفئات الرئيسية</span>
+                    <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">الفئات الرئيسية</span>
                     <LayoutGrid className="w-4 h-4 text-[#F07842]" />
                   </div>
-                  <div className="font-mono tabular-nums text-3xl font-bold text-[#1B1F1C]">
+                  <div className="font-mono tabular-nums text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {sortedMainCategories.length}
                   </div>
-                  <div className="text-xs text-[#52574E] font-mono tabular-nums">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
                     متاحة {overviewStats.activeMain} · قريباً {overviewStats.comingSoonMain} · مخفية {overviewStats.hiddenMain}
                   </div>
                 </div>
 
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-3">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#52574E]">الفئات الفرعية</span>
+                    <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">الفئات الفرعية</span>
                     <FolderTree className="w-4 h-4 text-[#F07842]" />
                   </div>
-                  <div className="font-mono tabular-nums text-3xl font-bold text-[#1B1F1C]">
+                  <div className="font-mono tabular-nums text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {subcategories.length}
                   </div>
-                  <div className="text-xs text-[#52574E] font-mono tabular-nums">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
                     مفعّلة {overviewStats.activeSub} · مرفوعة الصور {subImagesCount}
                   </div>
                 </div>
 
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-3">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#52574E]">إجمالي بنك الأسئلة</span>
+                    <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">إجمالي بنك الأسئلة</span>
                     <FileQuestion className="w-4 h-4 text-[#F07842]" />
                   </div>
                   <div className="flex items-baseline gap-2">
-                    <span className="font-mono tabular-nums text-3xl font-bold text-[#1B1F1C]">
+                    <span className="font-mono tabular-nums text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {counts.total}
                     </span>
-                    <span className="font-mono tabular-nums text-xs text-[#52574E]">
+                    <span className="font-mono tabular-nums text-xs text-[#52574E] dark:text-[#B5BFB7]">
                       / {TARGET_TOTAL_QUESTIONS}
                     </span>
                   </div>
-                  <div className="text-xs text-[#52574E] font-mono tabular-nums">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
                     نصي {counts.textOnly} · صورة {counts.illustrated} · صوت {counts.audioOnly}
                   </div>
                 </div>
 
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-3">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-3">
                   <div className="flex items-center justify-between">
-                    <span className="text-xs font-bold text-[#52574E]">الأسئلة المعتمدة</span>
-                    <CheckCircle2 className="w-4 h-4 text-[#14543D]" />
+                    <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">الأسئلة المعتمدة</span>
+                    <CheckCircle2 className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
                   </div>
-                  <div className="font-mono tabular-nums text-3xl font-bold text-[#14543D]">
+                  <div className="font-mono tabular-nums text-3xl font-bold text-[#14543D] dark:text-[#5CE0A4]">
                     {counts.approved}
                   </div>
-                  <div className="text-xs text-[#52574E] font-mono tabular-nums">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
                     مراجعة {counts.pending} · مرفوض {counts.rejected}
                   </div>
                 </div>
               </div>
 
               {/* Quick Actions */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-4">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-4">
                 <div className="flex items-center justify-between gap-2">
                   <div>
-                    <h3 className="font-display text-base font-bold text-[#1B1F1C]">
+                    <h3 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       إجراءات سريعة
                     </h3>
-                    <p className="text-xs text-[#52574E]">
+                    <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                       انتقل مباشرة إلى المهام الإدارية الأكثر استخداماً
                     </p>
                   </div>
@@ -3311,129 +3313,129 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <button
                     type="button"
                     onClick={openAddModal}
-                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div className="w-10 h-10 rounded-xl bg-[#F07842] text-white flex items-center justify-center shrink-0">
                         <Plus className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-display text-sm font-bold text-[#1B1F1C]">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           إضافة سؤال جديد
                         </div>
-                        <div className="text-[11px] text-[#52574E] truncate">
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
                           نصي أو مصوّر أو صوتي
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-[#52574E] shrink-0" />
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleSelectAdminTab('questions')}
-                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-[#F07842] flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#F07842] flex items-center justify-center shrink-0">
                         <FileQuestion className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-display text-sm font-bold text-[#1B1F1C]">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           مراجعة بنك الأسئلة
                         </div>
-                        <div className="text-[11px] text-[#52574E] font-mono tabular-nums truncate">
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums truncate">
                           {counts.total} سؤال مسجل
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-[#52574E] shrink-0" />
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleSelectAdminTab('images')}
-                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-[#F07842] flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#F07842] flex items-center justify-center shrink-0">
                         <ImageIcon className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-display text-sm font-bold text-[#1B1F1C]">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           إدارة صور الفئات
                         </div>
-                        <div className="text-[11px] text-[#52574E] font-mono tabular-nums truncate">
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums truncate">
                           {mainImagesCount + subImagesCount} صورة مرفوعة
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-[#52574E] shrink-0" />
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleSelectAdminTab('contributions')}
-                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-[#F07842] flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#F07842] flex items-center justify-center shrink-0">
                         <Inbox className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-display text-sm font-bold text-[#1B1F1C]">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           مساهمات المستخدمين
                         </div>
-                        <div className="text-[11px] text-[#52574E] font-mono tabular-nums truncate">
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums truncate">
                           {pendingContributionsCount > 0
                             ? `${pendingContributionsCount} مساهمة بانتظار المراجعة`
                             : `${contributions.length} إجمالي المساهمات`}
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-[#52574E] shrink-0" />
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleSelectAdminTab('player_analytics')}
-                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-[#14543D] flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center shrink-0">
                         <BarChart3 className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-display text-sm font-bold text-[#1B1F1C]">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           إحصائيات اللاعبين
                         </div>
-                        <div className="text-[11px] text-[#52574E] truncate">
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
                           المباريات المحلية والأونلاين والفئات
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-[#52574E] shrink-0" />
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
                   </button>
 
                   <button
                     type="button"
                     onClick={() => handleSelectAdminTab('wala_kalima')}
-                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
                     <div className="flex items-center gap-3 min-w-0">
-                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-[#F07842] flex items-center justify-center shrink-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#F07842] flex items-center justify-center shrink-0">
                         <QrCode className="w-5 h-5" />
                       </div>
                       <div className="min-w-0">
-                        <div className="font-display text-sm font-bold text-[#1B1F1C]">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           كلمات «ولا كلمة» (QR)
                         </div>
-                        <div className="text-[11px] text-[#52574E] truncate">
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
                           إدارة البطاقات وإعدادات التمثيل الصامت
                         </div>
                       </div>
                     </div>
-                    <ChevronLeft className="w-4 h-4 text-[#52574E] shrink-0" />
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
                   </button>
                 </div>
               </div>
@@ -3441,13 +3443,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               {/* Two-Column Distribution & Real System Status */}
               <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
                 {/* Category Distribution (7 cols) */}
-                <div className="xl:col-span-7 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-4">
-                  <div className="flex items-center justify-between gap-2 border-b border-[#E5E8DD] pb-3.5">
+                <div className="xl:col-span-7 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-4">
+                  <div className="flex items-center justify-between gap-2 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3.5">
                     <div>
-                      <h3 className="font-display text-base font-bold text-[#1B1F1C]">
+                      <h3 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         توزيع الأسئلة حسب الفئات الرئيسية
                       </h3>
-                      <p className="text-xs text-[#52574E]">
+                      <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                         اضغط على أي فئة للانتقال مباشرة إلى أسئلتها
                       </p>
                     </div>
@@ -3477,29 +3479,29 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             setCategoryFilter('الكل');
                             setAdminTab('questions');
                           }}
-                          className="w-full text-right p-3 rounded-xl border border-[#E5E8DD] hover:border-[#F07842]/50 bg-[#F3F5E9]/40 hover:bg-[#FEF2EC]/40 transition-colors space-y-2 cursor-pointer"
+                          className="w-full text-right p-3 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/50 bg-[#F3F5E9]/40 dark:bg-[#1E2722]/40 hover:bg-[#FEF2EC]/40 dark:hover:bg-[#2F1D16]/40 transition-colors space-y-2 cursor-pointer"
                         >
                           <div className="flex items-center justify-between gap-2 text-xs">
                             <div className="flex items-center gap-2 min-w-0">
-                              <span className="font-display font-bold text-[#1B1F1C] truncate">
+                              <span className="font-display font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                                 {mainCat.name}
                               </span>
                               {mainCat.isComingSoon && (
-                                <span className="text-[10px] font-bold text-[#D9602B] bg-[#FEF2EC] px-1.5 py-0.5 rounded">
+                                <span className="text-[10px] font-bold text-[#D9602B] dark:text-[#FF9E70] bg-[#FEF2EC] dark:bg-[#2F1D16] px-1.5 py-0.5 rounded">
                                   قريباً
                                 </span>
                               )}
                               {!mainCat.isActive && (
-                                <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-1.5 py-0.5 rounded">
+                                <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 px-1.5 py-0.5 rounded">
                                   مخفية
                                 </span>
                               )}
                             </div>
-                            <div className="font-mono tabular-nums text-[11px] text-[#52574E] shrink-0">
-                              <strong className="text-[#1B1F1C]">{qCount}</strong> سؤال · {subCount} فرعية
+                            <div className="font-mono tabular-nums text-[11px] text-[#52574E] dark:text-[#B5BFB7] shrink-0">
+                              <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">{qCount}</strong> سؤال · {subCount} فرعية
                             </div>
                           </div>
-                          <div className="h-2 rounded-full bg-[#E5E8DD] overflow-hidden">
+                          <div className="h-2 rounded-full bg-[#E5E8DD] dark:bg-[#26322B] overflow-hidden">
                             <div
                               className="h-full rounded-full bg-[#F07842] transition-all"
                               style={{ width: `${pct}%` }}
@@ -3513,33 +3515,33 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                 {/* Real Content Status & Maintenance Tools (5 cols) */}
                 <div className="xl:col-span-5 space-y-5">
-                  <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-4">
-                    <div className="border-b border-[#E5E8DD] pb-3.5">
-                      <h3 className="font-display text-base font-bold text-[#1B1F1C]">
+                  <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-4">
+                    <div className="border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3.5">
+                      <h3 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         حالة النظام والمحتوى الفعلي
                       </h3>
-                      <p className="text-xs text-[#52574E]">
+                      <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                         مؤشرات حقيقية محسوبة من البيانات المحمّلة حالياً
                       </p>
                     </div>
 
-                    <div className="divide-y divide-[#E5E8DD] text-xs">
+                    <div className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830] text-xs">
                       <div className="py-3 flex items-center justify-between gap-3">
-                        <span className="text-[#52574E]">تغطية صور الفئات الرئيسية</span>
-                        <span className="font-mono tabular-nums font-bold text-[#1B1F1C]">
+                        <span className="text-[#52574E] dark:text-[#B5BFB7]">تغطية صور الفئات الرئيسية</span>
+                        <span className="font-mono tabular-nums font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           {mainImagesCount} / {sortedMainCategories.length}
                         </span>
                       </div>
 
                       <div className="py-3 flex items-center justify-between gap-3">
-                        <span className="text-[#52574E]">تغطية صور الفئات الفرعية</span>
-                        <span className="font-mono tabular-nums font-bold text-[#1B1F1C]">
+                        <span className="text-[#52574E] dark:text-[#B5BFB7]">تغطية صور الفئات الفرعية</span>
+                        <span className="font-mono tabular-nums font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           {subImagesCount} / {subcategories.length}
                         </span>
                       </div>
 
                       <div className="py-3 flex items-center justify-between gap-3">
-                        <span className="text-[#52574E]">فئات فرعية بدون صور مخصصة</span>
+                        <span className="text-[#52574E] dark:text-[#B5BFB7]">فئات فرعية بدون صور مخصصة</span>
                         <button
                           type="button"
                           onClick={() => handleSelectAdminTab('images')}
@@ -3550,14 +3552,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </div>
 
                       <div className="py-3 flex items-center justify-between gap-3">
-                        <span className="text-[#52574E]">فئات فرعية بدون أسئلة حالياً</span>
-                        <span className="font-mono tabular-nums font-bold text-[#1B1F1C]">
+                        <span className="text-[#52574E] dark:text-[#B5BFB7]">فئات فرعية بدون أسئلة حالياً</span>
+                        <span className="font-mono tabular-nums font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           {overviewStats.emptySub} فئة
                         </span>
                       </div>
 
                       <div className="py-3 flex items-center justify-between gap-3">
-                        <span className="text-[#52574E]">أسئلة مكررة محتملة</span>
+                        <span className="text-[#52574E] dark:text-[#B5BFB7]">أسئلة مكررة محتملة</span>
                         <button
                           type="button"
                           onClick={() => {
@@ -3571,11 +3573,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </div>
 
                       <div className="py-3 flex items-center justify-between gap-3">
-                        <span className="text-[#52574E]">مساهمات بانتظار المراجعة</span>
+                        <span className="text-[#52574E] dark:text-[#B5BFB7]">مساهمات بانتظار المراجعة</span>
                         <button
                           type="button"
                           onClick={() => handleSelectAdminTab('contributions')}
-                          className="font-mono tabular-nums font-bold text-[#14543D] hover:underline cursor-pointer"
+                          className="font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4] hover:underline cursor-pointer"
                         >
                           {pendingContributionsCount} مساهمة
                         </button>
@@ -3584,19 +3586,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </div>
 
                   {/* Foundational Pack Sync Card */}
-                  <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-[#1B1F1C]">
+                  <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-3">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       <Database className="w-4 h-4 text-[#F07842]" />
                       <span>أداة مزامنة بنك الأسئلة التأسيسي</span>
                     </div>
-                    <p className="text-xs text-[#52574E] leading-relaxed">
+                    <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
                       مزامنة وتحديث حزمة الأسئلة التأسيسية ({TARGET_TOTAL_QUESTIONS.toLocaleString('en-US')} سؤال) على دفعات منظمة مع احترام قائمة المحذوفات المعتمدة.
                     </p>
                     <button
                       type="button"
                       disabled={seeding}
                       onClick={onSeedFoundationalPack}
-                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F3F5E9] hover:bg-[#E5E8DD] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors"
+                      className="w-full min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-50 transition-colors"
                       title="حفظ وتزامن الأسئلة التأسيسية في Firestore بدفعات منظمة"
                     >
                       <RefreshCw className={`w-4 h-4 text-[#F07842] ${seeding ? 'animate-spin' : ''}`} />
@@ -3613,15 +3615,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           {/* TAB 1: FULL MAIN CATEGORY MANAGEMENT (إدارة الفئات الرئيسية) */}
           {adminTab === 'main_categories' && (
             <div className="space-y-6">
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
                   <div className="text-xs font-bold text-[#F07842]">
                     المستوى الأول · الأقسام الرئيسية
                   </div>
-                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C]">
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     الفئات الرئيسية ({sortedMainCategories.length})
                   </h2>
-                  <p className="text-xs text-[#52574E]">
+                  <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                     أضف فئة رئيسية جديدة، عدّل الاسم والوصف والصورة وترتيب الظهور، أو أخفِ وأظهر أي فئة مع معاينة فورية.
                   </p>
                 </div>
@@ -3637,8 +3639,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {sortedMainCategories.length === 0 ? (
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl py-16 text-center space-y-4">
-                  <p className="font-display text-base font-bold text-[#1B1F1C]">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl py-16 text-center space-y-4">
+                  <p className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     لا توجد فئات رئيسية حالياً
                   </p>
                   <button
@@ -3666,23 +3668,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           mainCat.isComingSoon
                             ? 'border-[#F07842]/50'
                             : mainCat.isActive
-                            ? 'border-[#E5E8DD]'
-                            : 'border-dashed border-rose-300 opacity-85'
+                            ? 'border-[#E5E8DD] dark:border-[#2B3830]'
+                            : 'border-dashed border-rose-300 dark:border-rose-700/60 opacity-85'
                         }`}
                       >
                         <div className="space-y-3.5">
                           {/* Top Status & Order Bar */}
                           <div className="flex items-center justify-between gap-2">
                             <div className="flex items-center gap-2 flex-wrap text-xs">
-                              <span className="font-mono tabular-nums font-bold text-[#52574E]">
+                              <span className="font-mono tabular-nums font-bold text-[#52574E] dark:text-[#B5BFB7]">
                                 #{mainCat.sortOrder}
                               </span>
                               <span aria-hidden="true" className="text-[#E5E8DD]">·</span>
                               <span
                                 className={`inline-flex items-center gap-1 font-bold ${
                                   mainCat.isActive
-                                    ? 'text-[#14543D]'
-                                    : 'text-rose-700'
+                                    ? 'text-[#14543D] dark:text-[#5CE0A4]'
+                                    : 'text-rose-700 dark:text-rose-300'
                                 }`}
                               >
                                 {mainCat.isActive ? (
@@ -3693,7 +3695,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 <span>{mainCat.isActive ? 'ظاهرة' : 'مخفية'}</span>
                               </span>
                               {mainCat.isComingSoon && (
-                                <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#FEF2EC] text-[#D9602B] border border-[#F07842]/30 inline-flex items-center gap-1">
+                                <span className="px-2 py-0.5 rounded-md text-[11px] font-bold bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9602B] dark:text-[#FF9E70] border border-[#F07842]/30 inline-flex items-center gap-1">
                                   <Clock className="w-3 h-3" />
                                   <span>قريباً</span>
                                 </span>
@@ -3708,7 +3710,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   handleMoveMainCategoryOrder(mainCat, 'up')
                                 }
                                 title="تقديم ترتيب الظهور"
-                                className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-lg bg-[#F3F5E9] hover:bg-[#E5E8DD] text-[#1B1F1C] disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                                className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-lg bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] disabled:opacity-35 flex items-center justify-center cursor-pointer"
                               >
                                 <ArrowUp className="w-3.5 h-3.5" />
                               </button>
@@ -3722,7 +3724,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   handleMoveMainCategoryOrder(mainCat, 'down')
                                 }
                                 title="تأخير ترتيب الظهور"
-                                className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-lg bg-[#F3F5E9] hover:bg-[#E5E8DD] text-[#1B1F1C] disabled:opacity-35 flex items-center justify-center cursor-pointer"
+                                className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-lg bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] disabled:opacity-35 flex items-center justify-center cursor-pointer"
                               >
                                 <ArrowDown className="w-3.5 h-3.5" />
                               </button>
@@ -3730,7 +3732,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 type="button"
                                 onClick={() => setPreviewMainCategory(mainCat)}
                                 title="معاينة شكل الفئة في الموقع"
-                                className="min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 rounded-lg bg-[#F3F5E9] hover:bg-[#E5E8DD] text-xs sm:text-[11px] font-bold text-[#1B1F1C] cursor-pointer"
+                                className="min-h-[44px] sm:min-h-[34px] px-3 sm:px-2.5 rounded-lg bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] text-xs sm:text-[11px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] cursor-pointer"
                               >
                                 معاينة
                               </button>
@@ -3741,7 +3743,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <div
                             onClick={() => setPreviewMainCategory(mainCat)}
                             title="اضغط لمعاينة شكل البطاقة في الموقع"
-                            className="group relative aspect-[16/10] w-full rounded-xl overflow-hidden border border-[#E5E8DD] bg-[#14543D] flex flex-col justify-end cursor-pointer"
+                            className="group relative aspect-[16/10] w-full rounded-xl overflow-hidden border border-[#E5E8DD] dark:border-[#2B3830] bg-[#14543D] flex flex-col justify-end cursor-pointer"
                           >
                             <div className="absolute inset-0">
                               <CategoryCardArtwork
@@ -3791,14 +3793,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           {/* Category Metadata Summary */}
                           <div className="pt-1 space-y-1 text-xs">
                             <div className="flex items-center justify-between gap-2">
-                              <span className="font-display font-bold text-[#1B1F1C] truncate">
+                              <span className="font-display font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                                 {mainCat.name}
                               </span>
-                              <span className="font-mono tabular-nums text-[11px] text-[#14543D] font-bold shrink-0">
+                              <span className="font-mono tabular-nums text-[11px] text-[#14543D] dark:text-[#5CE0A4] font-bold shrink-0">
                                 {subsInMain.length} فرعية · {qsInMainCount} سؤال
                               </span>
                             </div>
-                            <p className="text-[#52574E] line-clamp-2 leading-relaxed">
+                            <p className="text-[#52574E] dark:text-[#B5BFB7] line-clamp-2 leading-relaxed">
                               {mainCat.description ||
                                 mainCat.tagline ||
                                 'لا يوجد وصف مضاف لهذه الفئة حالياً.'}
@@ -3807,12 +3809,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </div>
 
                         {/* Action Controls */}
-                        <div className="space-y-2 pt-2 border-t border-[#E5E8DD]">
+                        <div className="space-y-2 pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830]">
                           <div className="grid grid-cols-2 gap-2">
                             <button
                               type="button"
                               onClick={() => openEditMainCategoryModal(mainCat)}
-                              className="min-h-[44px] sm:min-h-[40px] py-2 px-3 rounded-xl bg-[#1B1F1C] hover:bg-[#2E3430] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[40px] py-2 px-3 rounded-xl bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2E3430] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                             >
                               <Edit3 className="w-3.5 h-3.5" />
                               <span>تعديل</span>
@@ -3841,8 +3843,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               onClick={() => handleToggleMainCategoryComingSoon(mainCat)}
                               className={`min-h-[44px] sm:min-h-[38px] py-1.5 px-2 rounded-xl text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer border ${
                                 mainCat.isComingSoon
-                                  ? 'bg-[#EAF2EE] hover:bg-[#D7E6DF] text-[#14543D] border-[#14543D]/25'
-                                  : 'bg-[#FEF2EC] hover:bg-[#FDE4D7] text-[#D9602B] border-[#F07842]/25'
+                                  ? 'bg-[#EAF2EE] dark:bg-[#143326] hover:bg-[#D7E6DF] text-[#14543D] dark:text-[#5CE0A4] border-[#14543D]/25 dark:border-[#5CE0A4]/30'
+                                  : 'bg-[#FEF2EC] dark:bg-[#2F1D16] hover:bg-[#FDE4D7] text-[#D9602B] dark:text-[#FF9E70] border-[#F07842]/25'
                               }`}
                             >
                               <Clock className="w-3.5 h-3.5 shrink-0" />
@@ -3853,16 +3855,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               type="button"
                               disabled={actionLoading}
                               onClick={() => handleToggleMainCategoryActive(mainCat)}
-                              className="min-h-[44px] sm:min-h-[38px] py-1.5 px-2 rounded-xl bg-[#F3F5E9] hover:bg-[#E5E8DD] border border-[#E5E8DD] text-[#1B1F1C] text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[38px] py-1.5 px-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
                             >
                               {mainCat.isActive ? (
                                 <>
-                                  <EyeOff className="w-3.5 h-3.5 text-[#52574E] shrink-0" />
+                                  <EyeOff className="w-3.5 h-3.5 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
                                   <span>إخفاء</span>
                                 </>
                               ) : (
                                 <>
-                                  <Eye className="w-3.5 h-3.5 text-[#14543D] shrink-0" />
+                                  <Eye className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4] shrink-0" />
                                   <span>إظهار</span>
                                 </>
                               )}
@@ -3873,7 +3875,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               disabled={actionLoading}
                               onClick={() => openDeleteMainCategoryDialog(mainCat)}
                               title="حذف الفئة الرئيسية"
-                              className="min-h-[44px] sm:min-h-[38px] py-1.5 px-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
+                              className="min-h-[44px] sm:min-h-[38px] py-1.5 px-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-bold flex items-center justify-center gap-1 transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-3.5 h-3.5 shrink-0" />
                               <span>حذف</span>
@@ -3891,13 +3893,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           {/* TAB 2: SUBCATEGORIES MANAGEMENT (إدارة الفئات الفرعية) */}
           {adminTab === 'subcategories' && (
             <div className="space-y-6">
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-4">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-4">
                 <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                   <div className="space-y-1">
-                    <h2 className="font-display text-lg font-bold text-[#1B1F1C]">
+                    <h2 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       الفئات الفرعية وتنظيمها ({subcategories.length})
                     </h2>
-                    <p className="text-xs text-[#52574E]">
+                    <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                       أضف فئات فرعية جديدة، عدّل أسماءها وصورها، انقلها بين الفئات الرئيسية، أو أخفها واحذفها بأمان.
                     </p>
                   </div>
@@ -3913,18 +3915,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                 <div className="flex flex-col sm:flex-row gap-3 items-stretch sm:items-center justify-between pt-1">
                   <div className="relative flex-1 max-w-md">
-                    <Search className="w-4 h-4 text-[#52574E] absolute right-3.5 top-1/2 -translate-y-1/2" />
+                    <Search className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] absolute right-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={subSearchQuery}
                       onChange={(e) => setSubSearchQuery(e.target.value)}
                       placeholder="ابحث في الفئات الفرعية بالاسم أو الوصف..."
-                      className="w-full min-h-[42px] pr-10 pl-3.5 py-2 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:bg-[#FFFFFF]"
+                      className="w-full min-h-[42px] pr-10 pl-3.5 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] focus:bg-[#FFFFFF] dark:focus:bg-[#171E1A]"
                     />
                   </div>
-                  <div className="text-xs text-[#52574E] font-semibold">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] font-semibold">
                     النتائج:{' '}
-                    <strong className="font-mono tabular-nums text-[#1B1F1C]">
+                    <strong className="font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {filteredSubcategoriesCount}
                     </strong>{' '}
                     فئة فرعية
@@ -3937,8 +3939,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     onClick={() => setSubMainFilter('الكل')}
                     className={`min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                       subMainFilter === 'الكل'
-                        ? 'bg-[#1B1F1C] text-white border-[#1B1F1C]'
-                        : 'bg-[#F3F5E9] text-[#52574E] border-[#E5E8DD] hover:text-[#1B1F1C]'
+                        ? 'bg-[#1B1F1C] dark:bg-[#26322B] text-white border-[#1B1F1C] dark:border-[#3A4A40]'
+                        : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border-[#E5E8DD] dark:border-[#2B3830] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                     }`}
                   >
                     كل الأقسام ({sortedMainCategories.length})
@@ -3956,7 +3958,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         className={`min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors flex items-center gap-1.5 cursor-pointer ${
                           activeFilter
                             ? 'bg-[#F07842] text-white border-[#F07842]'
-                            : 'bg-[#FFFFFF] text-[#1B1F1C] border-[#E5E8DD] hover:bg-[#F3F5E9]'
+                            : 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722]'
                         }`}
                       >
                         <span>{mainCat.name}</span>
@@ -3970,25 +3972,31 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {singlePageSubcategoryGroups.length === 0 ? (
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl py-12 text-center text-xs text-[#52574E]">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl py-12 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
                   لا توجد فئات فرعية مطابقة لمعايير البحث الحالية.
                 </div>
               ) : (
                 <div className="grid grid-cols-1 xl:grid-cols-2 gap-5">
                   {singlePageSubcategoryGroups.map(({ mainCat, subs: groupSubs, totalInMain }) => {
+                    const mainSurface = getAdaptiveCategorySurface(
+                      mainCat.accentColor,
+                      mainCat.bgTint,
+                      mainCat.borderTint,
+                      isDark
+                    );
                     return (
                       <div
                         key={mainCat.id}
-                        className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 flex flex-col justify-between space-y-4 [content-visibility:auto] [contain-intrinsic-size:auto_380px]"
+                        className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 flex flex-col justify-between space-y-4 [content-visibility:auto] [contain-intrinsic-size:auto_380px]"
                       >
                         <div className="space-y-3">
-                          <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E5E8DD]">
+                          <div className="flex items-center justify-between gap-3 pb-3 border-b border-[#E5E8DD] dark:border-[#2B3830]">
                             <div className="flex items-center gap-3 min-w-0">
                               <div
-                                className="w-10 h-10 rounded-xl flex items-center justify-center border border-[#E5E8DD] shrink-0"
+                                className="w-10 h-10 rounded-xl flex items-center justify-center border border-[#E5E8DD] dark:border-[#2B3830] shrink-0"
                                 style={{
-                                  backgroundColor: mainCat.bgTint,
-                                  color: mainCat.accentColor,
+                                  backgroundColor: mainSurface.backgroundColor,
+                                  color: mainSurface.accentTextColor,
                                 }}
                               >
                                 <CategoryIcon
@@ -3998,21 +4006,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </div>
                               <div className="min-w-0">
                                 <div className="flex flex-wrap items-center gap-2">
-                                  <h3 className="font-display text-base font-bold text-[#1B1F1C] truncate">
+                                  <h3 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                                     {mainCat.name}
                                   </h3>
                                   {mainCat.isComingSoon && (
-                                    <span className="text-[10px] font-bold text-[#D9602B] bg-[#FEF2EC] border border-[#F07842]/30 px-2 py-0.5 rounded-md">
+                                    <span className="text-[10px] font-bold text-[#D9602B] dark:text-[#FF9E70] bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/30 px-2 py-0.5 rounded-md">
                                       قريباً
                                     </span>
                                   )}
                                   {!mainCat.isActive && (
-                                    <span className="text-[10px] font-bold text-rose-700 bg-rose-50 px-2 py-0.5 rounded-md">
+                                    <span className="text-[10px] font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 px-2 py-0.5 rounded-md">
                                       قسم مخفي
                                     </span>
                                   )}
                                 </div>
-                                <p className="text-[11px] text-[#52574E] font-mono tabular-nums">
+                                <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
                                   {totalInMain} فئة فرعية مسجلة
                                 </p>
                               </div>
@@ -4021,7 +4029,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <button
                               type="button"
                               onClick={() => openAddSubcategoryModal(mainCat)}
-                              className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 text-xs font-bold text-[#1B1F1C] bg-[#F3F5E9] hover:bg-[#E5E8DD] border border-[#E5E8DD] rounded-xl flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                              className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
                             >
                               <Plus className="w-3.5 h-3.5 text-[#F07842]" />
                               <span>إضافة هنا</span>
@@ -4029,11 +4037,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           </div>
 
                           {groupSubs.length === 0 ? (
-                            <div className="py-8 text-center text-xs text-[#52574E]">
+                            <div className="py-8 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
                               لا توجد فئات فرعية في هذا القسم حالياً.
                             </div>
                           ) : (
-                            <div className="divide-y divide-[#E5E8DD]">
+                            <div className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                               {groupSubs.map((sub) => (
                                 <SubcategoryAdminRow
                                   key={sub.id}
@@ -4063,16 +4071,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           {adminTab === 'images' && (
             <div className="space-y-8">
               {/* PART A: MAIN CATEGORIES IMAGES */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-5">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-5">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
                   <div className="space-y-1">
                     <div className="text-xs font-bold text-[#F07842]">
                       المستوى الأول · الفئات الرئيسية
                     </div>
-                    <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C]">
+                    <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       صور الفئات الرئيسية ({mainImagesCount} / {sortedMainCategories.length})
                     </h2>
-                    <p className="text-xs text-[#52574E]">
+                    <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                       ارفع أو استبدل أو احذف صورة كل قسم رئيسي بشكل مستقل. الصيغ المدعومة: JPG, JPEG, PNG, WEBP مع القص والتوسيط قبل الحفظ.
                     </p>
                   </div>
@@ -4086,9 +4094,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     return (
                       <div
                         key={mainCat.id}
-                        className="bg-[#F3F5E9]/70 border border-[#E5E8DD] rounded-2xl p-3.5 flex flex-col justify-between space-y-3.5"
+                        className="bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-3.5 flex flex-col justify-between space-y-3.5"
                       >
-                        <div className="group relative aspect-square w-full rounded-xl overflow-hidden border border-[#E5E8DD] bg-[#14543D] flex flex-col justify-end">
+                        <div className="group relative aspect-square w-full rounded-xl overflow-hidden border border-[#E5E8DD] dark:border-[#2B3830] bg-[#14543D] flex flex-col justify-end">
                           <div className="absolute inset-0">
                             <CategoryCardArtwork
                               name={mainCat.name}
@@ -4128,7 +4136,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 mainCat,
                               })
                             }
-                            className="flex-1 min-h-[44px] sm:min-h-[40px] py-2 px-3 rounded-xl bg-[#1B1F1C] hover:bg-[#2F3531] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                            className="flex-1 min-h-[44px] sm:min-h-[40px] py-2 px-3 rounded-xl bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2F3531] text-white text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
                           >
                             <Crop className="w-3.5 h-3.5" />
                             <span>{hasImg ? 'تغيير الصورة' : 'رفع صورة'}</span>
@@ -4140,7 +4148,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               disabled={actionLoading}
                               onClick={() => handleRemoveMainCategoryImage(mainCat)}
                               title="حذف الصورة الحالية"
-                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl bg-[#FFFFFF] hover:bg-rose-50 text-rose-700 border border-[#E5E8DD] flex items-center justify-center transition-colors cursor-pointer"
+                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-center transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -4153,28 +4161,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {/* PART B: SUBCATEGORIES IMAGES */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-5">
-                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E5E8DD] pb-4">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-5">
+                <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
                   <div className="space-y-1">
-                    <div className="text-xs font-bold text-[#14543D]">
+                    <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
                       المستوى الثاني · الفئات الفرعية
                     </div>
-                    <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C]">
+                    <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       صور الفئات الفرعية ({subImagesCount} / {subcategories.length})
                     </h2>
-                    <p className="text-xs text-[#52574E]">
+                    <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                       لكل فئة فرعية صورتها المستقلة في بطاقتها المربعة. اختر القسم الرئيسي أو ابحث بالاسم لرفع أو تعديل صورة أي فئة فرعية.
                     </p>
                   </div>
 
                   <div className="relative w-full lg:w-72">
-                    <Search className="w-4 h-4 text-[#52574E] absolute right-3.5 top-1/2 -translate-y-1/2" />
+                    <Search className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] absolute right-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={imgSearchQuery}
                       onChange={(e) => setImgSearchQuery(e.target.value)}
                       placeholder="ابحث عن فئة فرعية..."
-                      className="w-full min-h-[42px] pr-10 pl-3.5 py-2 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:bg-[#FFFFFF]"
+                      className="w-full min-h-[42px] pr-10 pl-3.5 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] focus:bg-[#FFFFFF] dark:focus:bg-[#171E1A]"
                     />
                   </div>
                 </div>
@@ -4185,8 +4193,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     onClick={() => setImgMainFilter('الكل')}
                     className={`min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                       imgMainFilter === 'الكل'
-                        ? 'bg-[#1B1F1C] text-white border-[#1B1F1C]'
-                        : 'bg-[#F3F5E9] text-[#52574E] border-[#E5E8DD]'
+                        ? 'bg-[#1B1F1C] dark:bg-[#26322B] text-white border-[#1B1F1C] dark:border-[#3A4A40]'
+                        : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border-[#E5E8DD] dark:border-[#2B3830]'
                     }`}
                   >
                     كل الفئات ({subcategories.length})
@@ -4203,7 +4211,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         className={`min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                           activeImgMain
                             ? 'bg-[#F07842] text-white border-[#F07842]'
-                            : 'bg-[#FFFFFF] text-[#1B1F1C] border-[#E5E8DD] hover:bg-[#F3F5E9]'
+                            : 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722]'
                         }`}
                       >
                         {mc.name} ({countInMc})
@@ -4213,7 +4221,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
 
                 {filteredImageSubcategories.length === 0 ? (
-                  <div className="py-12 text-center text-xs text-[#52574E]">
+                  <div className="py-12 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
                     لا توجد فئات فرعية مطابقة للبحث الحالي.
                   </div>
                 ) : (
@@ -4225,9 +4233,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       return (
                         <div
                           key={sub.id}
-                          className="bg-[#F3F5E9]/70 border border-[#E5E8DD] rounded-2xl p-3.5 flex flex-col justify-between space-y-3"
+                          className="bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-3.5 flex flex-col justify-between space-y-3"
                         >
-                          <div className="group relative aspect-square w-full rounded-xl overflow-hidden border border-[#E5E8DD] bg-[#14543D] flex flex-col justify-end">
+                          <div className="group relative aspect-square w-full rounded-xl overflow-hidden border border-[#E5E8DD] dark:border-[#2B3830] bg-[#14543D] flex flex-col justify-end">
                             <div className="absolute inset-0">
                               <CategoryCardArtwork
                                 name={sub.name}
@@ -4281,7 +4289,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 disabled={actionLoading}
                                 onClick={() => handleRemoveSubcategoryImage(sub)}
                                 title="حذف صورة الفئة الفرعية"
-                                className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl bg-[#FFFFFF] hover:bg-rose-50 text-rose-700 border border-[#E5E8DD] flex items-center justify-center transition-colors cursor-pointer"
+                                className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-center transition-colors cursor-pointer"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -4301,41 +4309,41 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             <div className="space-y-5">
               {/* Summary KPI Strip */}
               <div className="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-3.5">
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 space-y-1">
-                  <div className="text-xs text-[#52574E]">الإجمالي الفعلي</div>
-                  <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-1">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">الإجمالي الفعلي</div>
+                  <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {counts.total}{' '}
-                    <span className="text-xs font-normal text-[#52574E]">
+                    <span className="text-xs font-normal text-[#52574E] dark:text-[#B5BFB7]">
                       / {TARGET_TOTAL_QUESTIONS}
                     </span>
                   </div>
                 </div>
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 space-y-1">
-                  <div className="text-xs text-[#52574E]">معتمد</div>
-                  <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D]">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-1">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">معتمد</div>
+                  <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D] dark:text-[#5CE0A4]">
                     {counts.approved}
                   </div>
                 </div>
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 space-y-1">
-                  <div className="text-xs text-[#52574E]">قيد المراجعة</div>
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-1">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">قيد المراجعة</div>
                   <div className="font-mono tabular-nums text-2xl font-bold text-[#F07842]">
                     {counts.pending}
                   </div>
                 </div>
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 space-y-1">
-                  <div className="text-xs text-[#52574E]">مرفوض</div>
-                  <div className="font-mono tabular-nums text-2xl font-bold text-rose-700">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-1">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">مرفوض</div>
+                  <div className="font-mono tabular-nums text-2xl font-bold text-rose-700 dark:text-rose-300">
                     {counts.rejected}
                   </div>
                 </div>
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 space-y-1">
-                  <div className="text-xs text-[#52574E]">أنواع الوسائط</div>
-                  <div className="font-mono tabular-nums text-xs font-bold text-[#1B1F1C] leading-relaxed">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-1">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">أنواع الوسائط</div>
+                  <div className="font-mono tabular-nums text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed">
                     {counts.textOnly} نص · {counts.illustrated} صورة · {counts.audioOnly} صوت
                   </div>
                 </div>
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 space-y-1">
-                  <div className="text-xs text-[#52574E]">تكرارات محتملة</div>
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-1">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">تكرارات محتملة</div>
                   <div className="font-mono tabular-nums text-2xl font-bold text-[#F07842]">
                     {counts.duplicates}
                   </div>
@@ -4343,9 +4351,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {/* Main Category Quick Filter */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 sm:p-5 space-y-3">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-5 space-y-3">
                 <div className="flex items-center justify-between gap-2">
-                  <h2 className="font-display text-sm font-bold text-[#1B1F1C]">
+                  <h2 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     تصفية حسب الفئة الرئيسية
                   </h2>
                   {mainCategoryFilter !== 'الكل' && (
@@ -4377,16 +4385,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         }}
                         className={`p-3 rounded-xl border text-right transition-colors cursor-pointer ${
                           isSelected
-                            ? 'bg-[#FEF2EC] border-[#F07842]'
-                            : 'bg-[#FFFFFF] border-[#E5E8DD] hover:bg-[#F3F5E9]/60'
+                            ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-[#F07842]'
+                            : 'bg-[#FFFFFF] dark:bg-[#171E1A] border-[#E5E8DD] dark:border-[#2B3830] hover:bg-[#F3F5E9]/60'
                         }`}
                       >
-                        <div className="font-display text-xs font-bold text-[#1B1F1C] truncate">
+                        <div className="font-display text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                           {mainCat.name}
                         </div>
-                        <div className="font-mono tabular-nums text-sm font-bold text-[#14543D] mt-1">
+                        <div className="font-mono tabular-nums text-sm font-bold text-[#14543D] dark:text-[#5CE0A4] mt-1">
                           {catCount}{' '}
-                          <span className="text-[11px] font-normal text-[#52574E]">
+                          <span className="text-[11px] font-normal text-[#52574E] dark:text-[#B5BFB7]">
                             / {TARGET_QUESTIONS_PER_CATEGORY}
                           </span>
                         </div>
@@ -4397,16 +4405,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {/* Search, Filters & Import/Export Toolbar */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 sm:p-5 space-y-4">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-5 space-y-4">
                 <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
                   <div className="md:col-span-4 relative">
-                    <Search className="w-4 h-4 text-[#52574E] absolute right-3.5 top-1/2 -translate-y-1/2" />
+                    <Search className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] absolute right-3.5 top-1/2 -translate-y-1/2" />
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="ابحث بنص السؤال أو الإجابة أو الفئة..."
-                      className="w-full min-h-[42px] pr-10 pl-3.5 py-2 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:bg-[#FFFFFF]"
+                      className="w-full min-h-[42px] pr-10 pl-3.5 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] focus:bg-[#FFFFFF] dark:focus:bg-[#171E1A]"
                     />
                   </div>
 
@@ -4415,7 +4423,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       value={categoryFilter}
                       onChange={(e) => setCategoryFilter(e.target.value)}
                       aria-label="تصفية حسب الفئة الفرعية"
-                      className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs text-[#1B1F1C] focus:outline-none focus:border-[#F07842]"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842]"
                     >
                       <option value="الكل">
                         كل الفئات الفرعية ({allSubcategoryNames.length})
@@ -4441,7 +4449,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       value={typeFilter}
                       onChange={(e) => setTypeFilter(e.target.value)}
                       aria-label="تصفية حسب نوع السؤال"
-                      className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs text-[#1B1F1C] focus:outline-none focus:border-[#F07842]"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842]"
                     >
                       <option value="الكل">كل الأنواع</option>
                       <option value="text">سؤال نصي ({counts.textOnly})</option>
@@ -4455,7 +4463,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       value={difficultyFilter}
                       onChange={(e) => setDifficultyFilter(e.target.value)}
                       aria-label="تصفية حسب الصعوبة"
-                      className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs text-[#1B1F1C] focus:outline-none focus:border-[#F07842]"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842]"
                     >
                       <option value="الكل">كل الصعوبات</option>
                       {DIFFICULTIES_LIST.map((diff) => (
@@ -4471,7 +4479,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
                       aria-label="تصفية حسب الحالة"
-                      className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs text-[#1B1F1C] focus:outline-none focus:border-[#F07842]"
+                      className="w-full min-h-[42px] px-3 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842]"
                     >
                       <option value="الكل">كل الحالات</option>
                       <option value="approved">معتمد</option>
@@ -4481,7 +4489,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </div>
                 </div>
 
-                <div className="pt-3 border-t border-[#E5E8DD] flex flex-wrap items-center justify-between gap-3">
+                <div className="pt-3 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-between gap-3">
                   <div className="flex flex-wrap items-center gap-2">
                     <button
                       type="button"
@@ -4489,7 +4497,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       className={`min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                         showDuplicatesOnly
                           ? 'bg-[#F07842] text-white border-[#F07842]'
-                          : 'bg-[#F3F5E9] text-[#1B1F1C] border-[#E5E8DD] hover:bg-[#E5E8DD]'
+                          : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830]'
                       }`}
                     >
                       كشف المكرر ({counts.duplicates})
@@ -4499,7 +4507,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       type="button"
                       disabled={actionLoading}
                       onClick={handleConvertExistingToDirect}
-                      className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold bg-[#EAF2EE] hover:bg-[#D5E6DD] text-[#14543D] border border-[#C5DDD1] flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold bg-[#EAF2EE] dark:bg-[#143326] hover:bg-[#D5E6DD] text-[#14543D] dark:text-[#5CE0A4] border border-[#C5DDD1] flex items-center gap-1.5 cursor-pointer"
                     >
                       <RefreshCw className="w-3.5 h-3.5" />
                       <span>توحيد إلى أسئلة مباشرة</span>
@@ -4508,7 +4516,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <button
                       type="button"
                       onClick={handleExportJSON}
-                      className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold bg-[#F3F5E9] hover:bg-[#E5E8DD] text-[#1B1F1C] border border-[#E5E8DD] flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center gap-1.5 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>تصدير JSON</span>
@@ -4517,7 +4525,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <button
                       type="button"
                       onClick={handleExportCSV}
-                      className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold bg-[#F3F5E9] hover:bg-[#E5E8DD] text-[#1B1F1C] border border-[#E5E8DD] flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center gap-1.5 cursor-pointer"
                     >
                       <Download className="w-3.5 h-3.5" />
                       <span>تصدير CSV</span>
@@ -4534,7 +4542,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       type="button"
                       onClick={() => fileInputRef.current?.click()}
                       disabled={actionLoading}
-                      className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#1B1F1C] hover:bg-[#2F3531] text-white flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl text-xs font-bold bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2F3531] text-white flex items-center gap-1.5 cursor-pointer"
                     >
                       <Upload className="w-3.5 h-3.5 text-[#F07842]" />
                       <span>استيراد JSON / CSV</span>
@@ -4550,7 +4558,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         )
                       }
                       aria-label="عدد الأسئلة المعروضة"
-                      className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] focus:outline-none focus:border-[#F07842]"
+                      className="min-h-[38px] px-2.5 py-1.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842]"
                     >
                       <option value="auto">عرض الكل للفئة (تلقائي)</option>
                       <option value="50">50 لكل صفحة</option>
@@ -4558,16 +4566,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <option value="250">250 لكل صفحة</option>
                       <option value="all">عرض الكل ({filteredQuestions.length})</option>
                     </select>
-                    <div className="text-xs text-[#52574E] font-mono tabular-nums">
-                      المطابق للتصفية: <strong className="text-[#1B1F1C]">{filteredQuestions.length}</strong> سؤال
+                    <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
+                      المطابق للتصفية: <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">{filteredQuestions.length}</strong> سؤال
                     </div>
                   </div>
                 </div>
 
                 {/* Sticky / Highlighted Bulk Actions Bar */}
                 {selectedIds.length > 0 && (
-                  <div className="bg-[#FEF2EC] border border-[#F07842]/45 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
-                    <div className="flex items-center gap-2 text-xs font-bold text-[#1B1F1C]">
+                  <div className="bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/45 rounded-xl px-4 py-3 flex flex-wrap items-center justify-between gap-3">
+                    <div className="flex items-center gap-2 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       <span>تم تحديد</span>
                       <span className="font-mono tabular-nums text-[#F07842] text-sm">
                         {selectedIds.length}
@@ -4602,7 +4610,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       <button
                         type="button"
                         onClick={() => setSelectedIds([])}
-                        className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 text-xs font-bold bg-[#FFFFFF] border border-[#E5E8DD] text-[#52574E] hover:text-[#1B1F1C] rounded-lg cursor-pointer"
+                        className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 text-xs font-bold bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] rounded-lg cursor-pointer"
                       >
                         إلغاء التحديد
                       </button>
@@ -4612,11 +4620,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {/* Questions Data View: Desktop Table + Mobile Cards */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl overflow-hidden">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl overflow-hidden">
                 {/* Mobile Select-All Bar */}
                 {filteredQuestions.length > 0 && (
-                  <div className="md:hidden px-4 py-3 bg-[#F3F5E9]/70 border-b border-[#E5E8DD] flex items-center justify-between gap-2 text-xs">
-                    <label className="flex items-center gap-2.5 font-bold text-[#1B1F1C] cursor-pointer">
+                  <div className="md:hidden px-4 py-3 bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border-b border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-between gap-2 text-xs">
+                    <label className="flex items-center gap-2.5 font-bold text-[#1B1F1C] dark:text-[#F1F4EE] cursor-pointer">
                       <input
                         type="checkbox"
                         className="w-4 h-4 accent-[#F07842]"
@@ -4634,7 +4642,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       />
                       <span>تحديد كل النتائج ({filteredQuestions.length})</span>
                     </label>
-                    <span className="font-mono tabular-nums text-[#52574E]">
+                    <span className="font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                       صفحة {questionsPage} / {totalQuestionPages}
                     </span>
                   </div>
@@ -4642,7 +4650,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                 {filteredQuestions.length === 0 ? (
                   <div className="py-14 px-4 text-center space-y-3">
-                    <p className="text-sm font-bold text-[#1B1F1C]">
+                    <p className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {loadingQuestions
                         ? 'جاري تحميل الأسئلة من قاعدة البيانات...'
                         : 'لا توجد أسئلة مطابقة لمعايير البحث الحالية.'}
@@ -4663,7 +4671,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <div className="hidden md:block overflow-x-auto">
                       <table className="w-full text-right text-xs border-collapse">
                         <thead>
-                          <tr className="bg-[#F3F5E9] border-b border-[#E5E8DD] text-[#52574E]">
+                          <tr className="bg-[#F3F5E9] dark:bg-[#1E2722] border-b border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7]">
                             <th className="py-3.5 px-4 w-10">
                               <input
                                 type="checkbox"
@@ -4690,7 +4698,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             <th className="py-3.5 px-4 font-bold">الإجراءات</th>
                           </tr>
                         </thead>
-                        <tbody className="divide-y divide-[#E5E8DD]">
+                        <tbody className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                           {paginatedQuestions.map((q) => {
                             const isDup = duplicateIdsSet.has(q.id);
                             const isChecked = selectedIdsSet.has(q.id);
@@ -4700,7 +4708,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               <tr
                                 key={q.id}
                                 className={`hover:bg-[#F3F5E9]/50 transition-colors ${
-                                  isChecked ? 'bg-[#FEF2EC]/55' : ''
+                                  isChecked ? 'bg-[#FEF2EC]/55 dark:bg-[#2F1D16]/55' : ''
                                 }`}
                               >
                                 <td className="py-3.5 px-4">
@@ -4723,17 +4731,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   />
                                 </td>
                                 <td className="py-3.5 px-4 whitespace-nowrap">
-                                  <div className="font-bold text-[#1B1F1C]">
+                                  <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                                     {q.category}
                                   </div>
                                   {parentMain && (
-                                    <div className="text-[11px] text-[#52574E]">
+                                    <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                                       {parentMain}
                                     </div>
                                   )}
                                 </td>
                                 <td className="py-3.5 px-4 max-w-md space-y-1">
-                                  <div className="font-semibold text-[#1B1F1C] text-sm leading-snug">
+                                  <div className="font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] text-sm leading-snug">
                                     {q.questionText}
                                     {isDup && (
                                       <span className="mr-2 text-[11px] font-bold text-[#F07842]">
@@ -4741,9 +4749,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       </span>
                                     )}
                                   </div>
-                                  <div className="text-[#52574E]">
+                                  <div className="text-[#52574E] dark:text-[#B5BFB7]">
                                     الإجابة:{' '}
-                                    <strong className="text-[#14543D]">
+                                    <strong className="text-[#14543D] dark:text-[#5CE0A4]">
                                       {q.correctAnswer}
                                     </strong>
                                     {q.source && ` · المصدر: ${q.source}`}
@@ -4756,14 +4764,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                     </span>
                                   ) : mediaKind === 'audio' ? (
                                     <div className="flex items-center gap-2">
-                                      <div className="w-9 h-9 rounded-lg bg-[#EAF2EE] border border-[#C5DDD1] flex items-center justify-center shrink-0">
-                                        <Volume2 className="w-4 h-4 text-[#14543D]" />
+                                      <div className="w-9 h-9 rounded-lg bg-[#EAF2EE] dark:bg-[#143326] border border-[#C5DDD1] flex items-center justify-center shrink-0">
+                                        <Volume2 className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
                                       </div>
                                       <div>
-                                        <div className="text-[#14543D] font-bold">
+                                        <div className="text-[#14543D] dark:text-[#5CE0A4] font-bold">
                                           سؤال صوتي
                                         </div>
-                                        <div className="text-[10px] text-[#52574E]">
+                                        <div className="text-[10px] text-[#52574E] dark:text-[#B5BFB7]">
                                           {q.audioMaxPlays
                                             ? `حد: ${q.audioMaxPlays} ${q.audioMaxPlays === 1 ? 'مرة' : 'مرات'}`
                                             : 'تشغيل مفتوح'}
@@ -4782,7 +4790,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                         alt={q.imageDescription || 'صورة السؤال'}
                                         referrerPolicy="no-referrer"
                                         loading="lazy"
-                                        className="w-10 h-10 rounded-lg object-cover border border-[#E5E8DD] bg-[#F3F5E9] shrink-0 group-hover:border-[#F07842]"
+                                        className="w-10 h-10 rounded-lg object-cover border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9] dark:bg-[#1E2722] shrink-0 group-hover:border-[#F07842]"
                                       />
                                       <div>
                                         <div className="text-[#F07842] font-bold flex items-center gap-1">
@@ -4790,20 +4798,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                           <span>سؤال صورة</span>
                                         </div>
                                         {q.imageDescription && (
-                                          <div className="text-[10px] text-[#52574E] max-w-[120px] truncate">
+                                          <div className="text-[10px] text-[#52574E] dark:text-[#B5BFB7] max-w-[120px] truncate">
                                             {q.imageDescription}
                                           </div>
                                         )}
                                       </div>
                                     </button>
                                   ) : (
-                                    <span className="text-[#52574E] font-semibold">
+                                    <span className="text-[#52574E] dark:text-[#B5BFB7] font-semibold">
                                       سؤال نصي
                                     </span>
                                   )}
                                 </td>
                                 <td className="py-3.5 px-4 whitespace-nowrap">
-                                  <span className="font-semibold text-[#1B1F1C]">
+                                  <span className="font-semibold text-[#1B1F1C] dark:text-[#F1F4EE]">
                                     {q.difficulty}
                                   </span>
                                   <span className="mx-1.5 text-[#E5E8DD]">·</span>
@@ -4813,19 +4821,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 </td>
                                 <td className="py-3.5 px-4 whitespace-nowrap font-bold">
                                   {q.status === 'approved' && (
-                                    <span className="inline-flex items-center gap-1 text-[#14543D]">
+                                    <span className="inline-flex items-center gap-1 text-[#14543D] dark:text-[#5CE0A4]">
                                       <CheckCircle2 className="w-3.5 h-3.5" />
                                       <span>معتمد</span>
                                     </span>
                                   )}
                                   {q.status === 'pending' && (
-                                    <span className="inline-flex items-center gap-1 text-[#D9602B]">
+                                    <span className="inline-flex items-center gap-1 text-[#D9602B] dark:text-[#FF9E70]">
                                       <Clock className="w-3.5 h-3.5" />
                                       <span>قيد المراجعة</span>
                                     </span>
                                   )}
                                   {q.status === 'rejected' && (
-                                    <span className="inline-flex items-center gap-1 text-rose-700">
+                                    <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-300">
                                       <XCircle className="w-3.5 h-3.5" />
                                       <span>مرفوض</span>
                                     </span>
@@ -4838,7 +4846,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       onClick={() => setPreviewQuestion(q)}
                                       title="معاينة السؤال والإجابة"
                                       aria-label="معاينة السؤال والإجابة"
-                                      className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#52574E] hover:text-[#1B1F1C] hover:bg-[#F3F5E9] rounded-lg transition-colors cursor-pointer"
+                                      className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722] rounded-lg transition-colors cursor-pointer"
                                     >
                                       <Eye className="w-4 h-4" />
                                     </button>
@@ -4850,7 +4858,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                         }
                                         title="اعتماد السؤال"
                                         aria-label="اعتماد السؤال"
-                                        className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#14543D] hover:bg-[#EAF2EE] rounded-lg transition-colors cursor-pointer"
+                                        className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] rounded-lg transition-colors cursor-pointer"
                                       >
                                         <CheckCircle2 className="w-4 h-4" />
                                       </button>
@@ -4863,7 +4871,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                         }
                                         title="رفض السؤال"
                                         aria-label="رفض السؤال"
-                                        className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#F07842] hover:bg-[#FEF2EC] rounded-lg transition-colors cursor-pointer"
+                                        className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#F07842] hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] rounded-lg transition-colors cursor-pointer"
                                       >
                                         <XCircle className="w-4 h-4" />
                                       </button>
@@ -4873,7 +4881,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       onClick={() => openEditModal(q)}
                                       title="تعديل السؤال"
                                       aria-label="تعديل السؤال"
-                                      className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#1B1F1C] hover:bg-[#F3F5E9] rounded-lg transition-colors cursor-pointer"
+                                      className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-[#1B1F1C] dark:text-[#F1F4EE] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722] rounded-lg transition-colors cursor-pointer"
                                     >
                                       <Edit3 className="w-4 h-4" />
                                     </button>
@@ -4882,7 +4890,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       onClick={() => requestSingleDelete(q)}
                                       title="حذف السؤال"
                                       aria-label="حذف السؤال"
-                                      className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-rose-700 hover:bg-rose-50 rounded-lg transition-colors cursor-pointer"
+                                      className="min-w-[36px] min-h-[36px] inline-flex items-center justify-center text-rose-700 dark:text-rose-300 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-lg transition-colors cursor-pointer"
                                     >
                                       <Trash2 className="w-4 h-4" />
                                     </button>
@@ -4896,7 +4904,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </div>
 
                     {/* Mobile Card View (Zero Horizontal Overflow) */}
-                    <div className="md:hidden divide-y divide-[#E5E8DD]">
+                    <div className="md:hidden divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                       {paginatedQuestions.map((q) => {
                         const isDup = duplicateIdsSet.has(q.id);
                         const isChecked = selectedIdsSet.has(q.id);
@@ -4926,10 +4934,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   }}
                                 />
                                 <div className="min-w-0">
-                                  <div className="text-xs font-bold text-[#1B1F1C] truncate">
+                                  <div className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                                     {q.category}
                                   </div>
-                                  <div className="text-[11px] text-[#52574E] truncate">
+                                  <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
                                     {parentMain || 'فئة عامة'} · {q.difficulty} ·{' '}
                                     <span className="font-mono tabular-nums font-bold text-[#F07842]">
                                       {q.points}
@@ -4940,19 +4948,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                               <span className="shrink-0 text-[11px] font-bold">
                                 {q.status === 'approved' && (
-                                  <span className="inline-flex items-center gap-1 text-[#14543D]">
+                                  <span className="inline-flex items-center gap-1 text-[#14543D] dark:text-[#5CE0A4]">
                                     <CheckCircle2 className="w-3.5 h-3.5" />
                                     <span>معتمد</span>
                                   </span>
                                 )}
                                 {q.status === 'pending' && (
-                                  <span className="inline-flex items-center gap-1 text-[#D9602B]">
+                                  <span className="inline-flex items-center gap-1 text-[#D9602B] dark:text-[#FF9E70]">
                                     <Clock className="w-3.5 h-3.5" />
                                     <span>قيد المراجعة</span>
                                   </span>
                                 )}
                                 {q.status === 'rejected' && (
-                                  <span className="inline-flex items-center gap-1 text-rose-700">
+                                  <span className="inline-flex items-center gap-1 text-rose-700 dark:text-rose-300">
                                     <XCircle className="w-3.5 h-3.5" />
                                     <span>مرفوض</span>
                                   </span>
@@ -4961,7 +4969,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             </div>
 
                             <div className="space-y-1.5">
-                              <div className="text-sm font-bold text-[#1B1F1C] leading-relaxed">
+                              <div className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed">
                                 {q.questionType === 'top10' && (
                                   <span className="ml-1.5 inline-flex items-center px-2 py-0.5 rounded bg-[#14543D] text-white text-[10px] font-bold">
                                     Top 10
@@ -4974,28 +4982,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                   </span>
                                 )}
                               </div>
-                              <div className="text-xs text-[#52574E]">
+                              <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                                 الإجابة:{' '}
-                                <strong className="text-[#14543D]">{q.correctAnswer}</strong>
+                                <strong className="text-[#14543D] dark:text-[#5CE0A4]">{q.correctAnswer}</strong>
                               </div>
                             </div>
 
                             {(mediaKind === 'image' && q.imageUrl) || mediaKind === 'audio' ? (
-                              <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#F3F5E9]/70 border border-[#E5E8DD] text-xs">
+                              <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border border-[#E5E8DD] dark:border-[#2B3830] text-xs">
                                 {mediaKind === 'image' && q.imageUrl ? (
                                   <>
                                     <img
                                       src={q.imageUrl}
                                       alt={q.imageDescription || 'صورة السؤال'}
                                       loading="lazy"
-                                      className="w-11 h-11 rounded-lg object-cover border border-[#E5E8DD] shrink-0"
+                                      className="w-11 h-11 rounded-lg object-cover border border-[#E5E8DD] dark:border-[#2B3830] shrink-0"
                                     />
                                     <span className="font-bold text-[#F07842]">سؤال بصورة</span>
                                   </>
                                 ) : (
                                   <>
-                                    <Volume2 className="w-4 h-4 text-[#14543D] shrink-0" />
-                                    <span className="font-bold text-[#14543D]">سؤال صوتي</span>
+                                    <Volume2 className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4] shrink-0" />
+                                    <span className="font-bold text-[#14543D] dark:text-[#5CE0A4]">سؤال صوتي</span>
                                   </>
                                 )}
                               </div>
@@ -5005,7 +5013,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => setPreviewQuestion(q)}
-                                className="min-h-[44px] px-3.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] flex items-center gap-1 cursor-pointer"
+                                className="min-h-[44px] px-3.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1 cursor-pointer"
                               >
                                 <Eye className="w-3.5 h-3.5" />
                                 <span>معاينة</span>
@@ -5013,7 +5021,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => openEditModal(q)}
-                                className="min-h-[44px] px-3.5 rounded-xl bg-[#1B1F1C] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
+                                className="min-h-[44px] px-3.5 rounded-xl bg-[#1B1F1C] dark:bg-[#26322B] text-white text-xs font-bold flex items-center gap-1 cursor-pointer"
                               >
                                 <Edit3 className="w-3.5 h-3.5" />
                                 <span>تعديل</span>
@@ -5022,7 +5030,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 <button
                                   type="button"
                                   onClick={() => handleSingleStatusChange(q.id, 'approved')}
-                                  className="min-h-[44px] px-3.5 rounded-xl bg-[#EAF2EE] text-[#14543D] text-xs font-bold flex items-center gap-1 cursor-pointer"
+                                  className="min-h-[44px] px-3.5 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] text-xs font-bold flex items-center gap-1 cursor-pointer"
                                 >
                                   <CheckCircle2 className="w-3.5 h-3.5" />
                                   <span>اعتماد</span>
@@ -5031,7 +5039,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               <button
                                 type="button"
                                 onClick={() => requestSingleDelete(q)}
-                                className="min-h-[44px] px-3.5 rounded-xl bg-rose-50 text-rose-700 text-xs font-bold flex items-center gap-1 cursor-pointer mr-auto"
+                                className="min-h-[44px] px-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center gap-1 cursor-pointer mr-auto"
                               >
                                 <Trash2 className="w-3.5 h-3.5" />
                                 <span>حذف</span>
@@ -5046,18 +5054,18 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                 {/* Pagination Controls for Questions */}
                 {filteredQuestions.length > questionsPerPage && (
-                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 sm:px-6 py-4 border-t border-[#E5E8DD] bg-[#FFFFFF]">
-                    <div className="text-xs text-[#52574E] font-mono tabular-nums">
+                  <div className="flex flex-col sm:flex-row items-center justify-between gap-3 px-4 sm:px-6 py-4 border-t border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A]">
+                    <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
                       عرض{' '}
-                      <strong className="text-[#1B1F1C]">
+                      <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">
                         {(questionsPage - 1) * questionsPerPage + 1}
                       </strong>{' '}
                       -{' '}
-                      <strong className="text-[#1B1F1C]">
+                      <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">
                         {Math.min(questionsPage * questionsPerPage, filteredQuestions.length)}
                       </strong>{' '}
                       من أصل{' '}
-                      <strong className="text-[#1B1F1C]">
+                      <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">
                         {filteredQuestions.length}
                       </strong>{' '}
                       سؤال
@@ -5070,15 +5078,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           setQuestionsPage((p) => Math.max(1, p - 1));
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="min-h-[44px] sm:min-h-[38px] px-4 sm:px-3.5 py-1.5 text-xs font-bold rounded-xl border border-[#E5E8DD] bg-[#FFFFFF] text-[#1B1F1C] hover:bg-[#F3F5E9] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                        className="min-h-[44px] sm:min-h-[38px] px-4 sm:px-3.5 py-1.5 text-xs font-bold rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] text-[#1B1F1C] dark:text-[#F1F4EE] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                       >
                         السابق
                       </button>
-                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#1B1F1C] font-mono tabular-nums">
-                        <span className="px-2.5 py-1 rounded-lg bg-[#FEF2EC] text-[#F07842]">
+                      <div className="flex items-center gap-1.5 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] font-mono tabular-nums">
+                        <span className="px-2.5 py-1 rounded-lg bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#F07842]">
                           {questionsPage}
                         </span>
-                        <span className="text-[#52574E]">/</span>
+                        <span className="text-[#52574E] dark:text-[#B5BFB7]">/</span>
                         <span>{totalQuestionPages}</span>
                       </div>
                       <button
@@ -5088,7 +5096,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           setQuestionsPage((p) => Math.min(totalQuestionPages, p + 1));
                           window.scrollTo({ top: 0, behavior: 'smooth' });
                         }}
-                        className="min-h-[44px] sm:min-h-[38px] px-4 sm:px-3.5 py-1.5 text-xs font-bold rounded-xl border border-[#E5E8DD] bg-[#FFFFFF] text-[#1B1F1C] hover:bg-[#F3F5E9] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
+                        className="min-h-[44px] sm:min-h-[38px] px-4 sm:px-3.5 py-1.5 text-xs font-bold rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] text-[#1B1F1C] dark:text-[#F1F4EE] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722] disabled:opacity-40 disabled:cursor-not-allowed cursor-pointer transition-colors"
                       >
                         التالي
                       </button>
@@ -5101,15 +5109,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
           {/* TAB 5: CONTACT US SETTINGS MANAGEMENT */}
           {adminTab === 'contact' && (
-            <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-8 max-w-3xl space-y-6">
-              <div className="space-y-1 border-b border-[#E5E8DD] pb-4">
+            <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-8 max-w-3xl space-y-6">
+              <div className="space-y-1 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
                 <div className="text-xs font-bold text-[#F07842]">
                   إعدادات صفحة تواصل معنا
                 </div>
-                <h2 className="font-display text-xl font-bold text-[#1B1F1C]">
+                <h2 className="font-display text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   تعديل بيانات وروابط التواصل
                 </h2>
-                <p className="text-xs text-[#52574E]">
+                <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                   جميع الحقول هنا تظهر مباشرة في صفحة «تواصل معنا». اترك أي حقل فارغاً إذا لم ترغب في عرضه حالياً.
                 </p>
               </div>
@@ -5120,7 +5128,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                   <div className="space-y-1.5 sm:col-span-2">
-                    <label className="block font-bold text-[#1B1F1C]">
+                    <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       العنوان الترحيبي الرئيسي
                     </label>
                     <input
@@ -5129,12 +5137,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       value={contactHeading}
                       onChange={(e) => setContactHeading(e.target.value)}
                       placeholder="حنا هنا لمساعدتك!"
-                      className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C]"
+                      className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE]"
                     />
                   </div>
 
                   <div className="space-y-1.5 sm:col-span-2">
-                    <label className="block font-bold text-[#1B1F1C]">
+                    <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       الرسالة الترحيبية القصيرة
                     </label>
                     <textarea
@@ -5142,12 +5150,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       value={contactMessage}
                       onChange={(e) => setContactMessage(e.target.value)}
                       placeholder="اكتب رسالة قصيرة تدعو الزوار للتواصل معكم..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C]"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE]"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block font-bold text-[#1B1F1C]">
+                    <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       رقم أو رابط الواتساب (WhatsApp)
                     </label>
                     <input
@@ -5156,12 +5164,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       onChange={(e) => setContactWhatsappUrl(e.target.value)}
                       placeholder="مثال: https://wa.me/9665... أو رقم الجوال دولياً"
                       dir="ltr"
-                      className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] text-left font-mono"
+                      className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] text-left font-mono"
                     />
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block font-bold text-[#1B1F1C]">
+                    <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       النص الظاهر على زر الواتساب (اختياري)
                     </label>
                     <input
@@ -5169,12 +5177,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       value={contactWhatsappDisplay}
                       onChange={(e) => setContactWhatsappDisplay(e.target.value)}
                       placeholder="مثال: تواصل معنا عبر واتساب"
-                      className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C]"
+                      className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE]"
                     />
                   </div>
 
                   <div className="space-y-1.5 sm:col-span-2">
-                    <label className="block font-bold text-[#1B1F1C]">
+                    <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       البريد الإلكتروني للتواصل (Email)
                     </label>
                     <input
@@ -5183,19 +5191,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       onChange={(e) => setContactEmail(e.target.value)}
                       placeholder="ضع بريد التواصل الرسمي هنا..."
                       dir="ltr"
-                      className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] text-left font-mono"
+                      className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] text-left font-mono"
                     />
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#E5E8DD] space-y-4">
-                  <div className="font-bold text-[#1B1F1C]">
+                <div className="pt-4 border-t border-[#E5E8DD] dark:border-[#2B3830] space-y-4">
+                  <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     روابط حسابات التواصل الاجتماعي (اختيارية)
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                     <div className="space-y-1.5">
-                      <label className="block font-semibold text-[#52574E]">
+                      <label className="block font-semibold text-[#52574E] dark:text-[#B5BFB7]">
                         رابط حساب X (تويتر)
                       </label>
                       <input
@@ -5204,12 +5212,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         onChange={(e) => setContactTwitter(e.target.value)}
                         placeholder="https://x.com/..."
                         dir="ltr"
-                        className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] text-left font-mono"
+                        className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] text-left font-mono"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block font-semibold text-[#52574E]">
+                      <label className="block font-semibold text-[#52574E] dark:text-[#B5BFB7]">
                         رابط حساب إنستغرام (Instagram)
                       </label>
                       <input
@@ -5218,12 +5226,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         onChange={(e) => setContactInstagram(e.target.value)}
                         placeholder="https://instagram.com/..."
                         dir="ltr"
-                        className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] text-left font-mono"
+                        className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] text-left font-mono"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block font-semibold text-[#52574E]">
+                      <label className="block font-semibold text-[#52574E] dark:text-[#B5BFB7]">
                         رابط حساب تيك توك (TikTok)
                       </label>
                       <input
@@ -5232,12 +5240,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         onChange={(e) => setContactTiktok(e.target.value)}
                         placeholder="https://tiktok.com/@..."
                         dir="ltr"
-                        className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] text-left font-mono"
+                        className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] text-left font-mono"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block font-semibold text-[#52574E]">
+                      <label className="block font-semibold text-[#52574E] dark:text-[#B5BFB7]">
                         رابط حساب سناب شات (Snapchat)
                       </label>
                       <input
@@ -5246,13 +5254,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         onChange={(e) => setContactSnapchat(e.target.value)}
                         placeholder="https://snapchat.com/add/..."
                         dir="ltr"
-                        className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] text-left font-mono"
+                        className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] text-left font-mono"
                       />
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#E5E8DD] flex justify-end">
+                <div className="pt-4 border-t border-[#E5E8DD] dark:border-[#2B3830] flex justify-end">
                   <button
                     type="submit"
                     disabled={actionLoading}
@@ -5274,13 +5282,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           {adminTab === 'contributions' && (
             <div className="space-y-5">
               {/* Header & Subtitle */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <div className="flex items-center gap-2 text-[#1B1F1C] font-bold text-sm">
+                  <div className="flex items-center gap-2 text-[#1B1F1C] dark:text-[#F1F4EE] font-bold text-sm">
                     <Inbox className="w-5 h-5 text-[#F07842]" />
                     <span>مراجعة مساهمات اللاعبين والأسئلة المقترحة</span>
                   </div>
-                  <p className="text-xs text-[#52574E]">
+                  <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                     هنا تظهر الأسئلة التي اقترحها المستخدمون من خلال «قائمتي الخاصة». يمكنك مراجعتها واعتمادها أو رفضها مع ذكر السبب.
                   </p>
                 </div>
@@ -5289,7 +5297,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   type="button"
                   onClick={loadContributions}
                   disabled={loadingContributions}
-                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl border border-[#E5E8DD] bg-[#F3F5E9] hover:bg-[#E5E8DD] text-xs font-bold text-[#1B1F1C] flex items-center gap-2 cursor-pointer self-start md:self-auto shrink-0 transition-colors"
+                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-2 cursor-pointer self-start md:self-auto shrink-0 transition-colors"
                 >
                   <RefreshCw
                     className={`w-4 h-4 text-[#F07842] ${loadingContributions ? 'animate-spin' : ''}`}
@@ -5299,15 +5307,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {/* Filter Bar & Search */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3">
                 <div className="flex flex-wrap items-center gap-1.5">
                   <button
                     type="button"
                     onClick={() => setContributionFilter('all')}
                     className={`min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer ${
                       contributionFilter === 'all'
-                        ? 'bg-[#1B1F1C] text-white'
-                        : 'bg-[#F3F5E9] text-[#52574E] hover:text-[#1B1F1C]'
+                        ? 'bg-[#1B1F1C] dark:bg-[#26322B] text-white'
+                        : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                     }`}
                   >
                     الكل ({contributions.length})
@@ -5318,7 +5326,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     className={`min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
                       contributionFilter === 'pending'
                         ? 'bg-[#F07842] text-white'
-                        : 'bg-[#FEF2EC] text-[#D9602B] hover:bg-[#FDE4D7]'
+                        : 'bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9602B] dark:text-[#FF9E70] hover:bg-[#FDE4D7]'
                     }`}
                   >
                     <span>قيد المراجعة</span>
@@ -5332,7 +5340,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     className={`min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
                       contributionFilter === 'approved'
                         ? 'bg-[#14543D] text-white'
-                        : 'bg-[#EAF2EE] text-[#14543D] hover:bg-[#D7E6DF]'
+                        : 'bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#D7E6DF]'
                     }`}
                   >
                     <span>معتمدة</span>
@@ -5346,7 +5354,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     className={`min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold transition-colors cursor-pointer flex items-center gap-1.5 ${
                       contributionFilter === 'rejected'
                         ? 'bg-rose-600 text-white'
-                        : 'bg-rose-50 text-rose-800 hover:bg-rose-100'
+                        : 'bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 hover:bg-rose-100'
                     }`}
                   >
                     <span>مرفوضة</span>
@@ -5358,27 +5366,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                 {/* Search Input */}
                 <div className="relative min-w-0 w-full sm:w-auto sm:min-w-[240px]">
-                  <Search className="w-4 h-4 text-[#52574E] absolute right-3 top-1/2 -translate-y-1/2" />
+                  <Search className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] absolute right-3 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
                     value={contributionSearch}
                     onChange={(e) => setContributionSearch(e.target.value)}
                     placeholder="ابحث بالنص، الإجابة، أو الكاتب..."
-                    className="w-full min-h-[40px] pl-3 pr-9 py-2 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs text-[#1B1F1C] placeholder:text-[#52574E]/70 focus:outline-hidden focus:border-[#F07842]"
+                    className="w-full min-h-[40px] pl-3 pr-9 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#52574E]/70 focus:outline-hidden focus:border-[#F07842]"
                   />
                 </div>
               </div>
 
               {/* List of Contributions */}
               {loadingContributions ? (
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-12 text-center text-xs text-[#52574E]">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-12 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
                   <RefreshCw className="w-6 h-6 animate-spin mx-auto text-[#F07842] mb-2" />
                   <span>جاري تحميل المساهمات من Firestore...</span>
                 </div>
               ) : filteredContributions.length === 0 ? (
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-12 text-center text-xs text-[#52574E] space-y-2">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-12 text-center text-xs text-[#52574E] dark:text-[#B5BFB7] space-y-2">
                   <Inbox className="w-10 h-10 text-[#52574E]/40 mx-auto" />
-                  <div className="font-bold text-[#1B1F1C] text-sm">
+                  <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] text-sm">
                     {contributionFilter === 'pending'
                       ? 'لا توجد مساهمات قيد المراجعة حالياً'
                       : 'لم يتم العثور على أي مساهمات مطابقة'}
@@ -5392,30 +5400,30 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   {filteredContributions.map((item) => (
                     <div
                       key={item.id}
-                      className="bg-[#FFFFFF] border border-[#E5E8DD] hover:border-[#F07842]/40 rounded-2xl p-5 transition-colors space-y-4"
+                      className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/40 rounded-2xl p-5 transition-colors space-y-4"
                     >
                       {/* Top Bar: Author Info & Metadata */}
-                      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5E8DD]">
+                      <div className="flex flex-wrap items-center justify-between gap-3 pb-3 border-b border-[#E5E8DD] dark:border-[#2B3830]">
                         <div className="flex items-center gap-2.5">
-                          <div className="w-8 h-8 rounded-xl bg-[#1B1F1C] text-white flex items-center justify-center text-xs font-bold">
+                          <div className="w-8 h-8 rounded-xl bg-[#1B1F1C] dark:bg-[#26322B] text-white flex items-center justify-center text-xs font-bold">
                             {(item.userName || item.userEmail || 'م')[0].toUpperCase()}
                           </div>
                           <div className="text-right">
-                            <div className="text-xs font-bold text-[#1B1F1C]">
+                            <div className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                               {item.userName || 'مستخدم مساهم'}
                             </div>
-                            <div className="text-[11px] text-[#52574E] font-mono" dir="ltr">
+                            <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono" dir="ltr">
                               {item.userEmail || '—'}
                             </div>
                           </div>
                         </div>
 
                         <div className="flex flex-wrap items-center gap-2 text-xs">
-                          <span className="font-bold text-[#1B1F1C]">
+                          <span className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                             {item.mainCategory}
                           </span>
                           <span aria-hidden="true" className="text-[#E5E8DD]">·</span>
-                          <span className="text-[#52574E]">{item.category}</span>
+                          <span className="text-[#52574E] dark:text-[#B5BFB7]">{item.category}</span>
                           <span aria-hidden="true" className="text-[#E5E8DD]">·</span>
                           <span className="font-mono tabular-nums font-bold text-[#F07842]">
                             {item.points} نقطة
@@ -5423,19 +5431,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <span aria-hidden="true" className="text-[#E5E8DD]">·</span>
 
                           {item.status === 'pending' && (
-                            <span className="inline-flex items-center gap-1 font-bold text-[#D9602B]">
+                            <span className="inline-flex items-center gap-1 font-bold text-[#D9602B] dark:text-[#FF9E70]">
                               <Clock className="w-3.5 h-3.5" />
                               <span>قيد المراجعة</span>
                             </span>
                           )}
                           {item.status === 'approved' && (
-                            <span className="inline-flex items-center gap-1 font-bold text-[#14543D]">
+                            <span className="inline-flex items-center gap-1 font-bold text-[#14543D] dark:text-[#5CE0A4]">
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>معتمد ومنشور</span>
                             </span>
                           )}
                           {item.status === 'rejected' && (
-                            <span className="inline-flex items-center gap-1 font-bold text-rose-700">
+                            <span className="inline-flex items-center gap-1 font-bold text-rose-700 dark:text-rose-300">
                               <XCircle className="w-3.5 h-3.5" />
                               <span>مرفوض</span>
                             </span>
@@ -5446,7 +5454,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       {/* Question & Image Body */}
                       <div className="flex flex-col md:flex-row gap-4 items-start">
                         {item.imageUrl && (
-                          <div className="w-full md:w-40 h-32 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] overflow-hidden shrink-0 group relative">
+                          <div className="w-full md:w-40 h-32 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] overflow-hidden shrink-0 group relative">
                             <img
                               src={item.imageUrl}
                               alt="صورة السؤال"
@@ -5464,34 +5472,34 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                         <div className="flex-1 space-y-3 min-w-0">
                           <div>
-                            <div className="text-[11px] font-bold text-[#52574E] mb-1">
+                            <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7] mb-1">
                               نص السؤال:
                             </div>
-                            <div className="text-sm font-bold text-[#1B1F1C] leading-relaxed">
+                            <div className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed">
                               {item.questionText}
                             </div>
                           </div>
 
-                          <div className="bg-[#EAF2EE] border border-[#14543D]/20 rounded-xl p-3 space-y-1">
-                            <div className="text-[10px] font-bold text-[#14543D]">
+                          <div className="bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 rounded-xl p-3 space-y-1">
+                            <div className="text-[10px] font-bold text-[#14543D] dark:text-[#5CE0A4]">
                               الإجابة النموذجية:
                             </div>
-                            <div className="text-xs font-bold text-[#14543D]">
+                            <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
                               {item.correctAnswer}
                             </div>
                           </div>
 
                           {(item.explanation || item.source) && (
-                            <div className="flex flex-wrap gap-4 text-[11px] text-[#52574E]">
+                            <div className="flex flex-wrap gap-4 text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                               {item.explanation && (
                                 <div>
-                                  <span className="font-bold text-[#1B1F1C]">الشرح: </span>
+                                  <span className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">الشرح: </span>
                                   <span>{item.explanation}</span>
                                 </div>
                               )}
                               {item.source && (
                                 <div>
-                                  <span className="font-bold text-[#1B1F1C]">المصدر: </span>
+                                  <span className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">المصدر: </span>
                                   <span>{item.source}</span>
                                 </div>
                               )}
@@ -5499,7 +5507,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           )}
 
                           {item.status === 'rejected' && item.rejectionReason && (
-                            <div className="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 space-y-0.5">
+                            <div className="bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-xl p-3 text-xs text-rose-800 dark:text-rose-200 space-y-0.5">
                               <div className="font-bold">سبب الرفض المرسل للمستخدم:</div>
                               <div>{item.rejectionReason}</div>
                             </div>
@@ -5508,8 +5516,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </div>
 
                       {/* Actions Footer */}
-                      <div className="pt-3 border-t border-[#E5E8DD] flex flex-wrap items-center justify-between gap-3">
-                        <div className="text-[11px] text-[#52574E] font-mono tabular-nums">
+                      <div className="pt-3 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-between gap-3">
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
                           تاريخ الإرسال: {item.submittedAt ? new Date(item.submittedAt).toLocaleDateString('ar-SA') : 'مؤخراً'}
                         </div>
 
@@ -5517,7 +5525,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           <button
                             type="button"
                             onClick={() => setPreviewContribution(item)}
-                            className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E5E8DD] bg-[#FFFFFF] hover:bg-[#F3F5E9] text-xs font-bold text-[#1B1F1C] flex items-center gap-1.5 cursor-pointer transition-colors"
+                            className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5 cursor-pointer transition-colors"
                           >
                             <Eye className="w-3.5 h-3.5 text-[#F07842]" />
                             <span>معاينة</span>
@@ -5529,7 +5537,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                 type="button"
                                 onClick={() => handleOpenRejectModal(item)}
                                 disabled={actionLoading}
-                                className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl border border-rose-200 bg-rose-50 hover:bg-rose-100 text-xs font-bold text-rose-700 flex items-center gap-1.5 cursor-pointer transition-colors"
+                                className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-xs font-bold text-rose-700 dark:text-rose-300 flex items-center gap-1.5 cursor-pointer transition-colors"
                               >
                                 <XCircle className="w-3.5 h-3.5" />
                                 <span>رفض</span>
@@ -5552,7 +5560,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               type="button"
                               onClick={() => handleApproveContribution(item)}
                               disabled={actionLoading}
-                              className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#14543D] bg-[#FFFFFF] hover:bg-[#EAF2EE] text-xs font-bold text-[#14543D] flex items-center gap-1.5 cursor-pointer transition-colors"
+                              className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#14543D] dark:border-[#5CE0A4]/50 bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center gap-1.5 cursor-pointer transition-colors"
                             >
                               <CheckCircle2 className="w-3.5 h-3.5" />
                               <span>إعادة اعتماد</span>
@@ -5632,9 +5640,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
+            className="w-full max-w-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
           >
-            <div className="bg-[#1B1F1C] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
+            <div className="bg-[#1B1F1C] dark:bg-[#26322B] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
               <h3 className="font-display text-base sm:text-lg font-bold">
                 {editingMainCategory
                   ? `تعديل الفئة الرئيسية: ${editingMainCategory.name}`
@@ -5658,7 +5666,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 {/* Right Column (Form Fields) */}
                 <div className="md:col-span-7 space-y-4">
                   <div className="space-y-1.5">
-                    <label className="block font-bold text-[#1B1F1C]">
+                    <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       اسم الفئة
                     </label>
                     <input
@@ -5668,19 +5676,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       value={mainFormName}
                       onChange={(e) => setMainFormName(e.target.value)}
                       placeholder="مثال: عام، كرة قدم، علوم وتقنية..."
-                      className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] font-bold focus:outline-hidden focus:border-[#F07842]"
+                      className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] font-bold focus:outline-hidden focus:border-[#F07842]"
                     />
                     {editingMainCategory &&
                       editingMainCategory.name !== mainFormName.trim() &&
                       mainFormName.trim().length >= 2 && (
-                        <p className="text-[11px] text-[#14543D] font-semibold">
+                        <p className="text-[11px] text-[#14543D] dark:text-[#5CE0A4] font-semibold">
                           ملاحظة: سيتم تلقائياً تحديث جميع الفئات الفرعية المرتبطة بهذا القسم للاسم الجديد مع الحفاظ على كافة الأسئلة.
                         </p>
                       )}
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block font-bold text-[#1B1F1C]">
+                    <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       وصف الفئة
                     </label>
                     <textarea
@@ -5689,13 +5697,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       value={mainFormDescription}
                       onChange={(e) => setMainFormDescription(e.target.value)}
                       placeholder="وصف مختصر يظهر تحت اسم الفئة الرئيسية في الموقع..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                     />
                   </div>
 
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1.5">
-                      <label className="block font-bold text-[#1B1F1C]">
+                      <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         ترتيب ظهور الفئة
                       </label>
                       <input
@@ -5706,12 +5714,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         onChange={(e) =>
                           setMainFormSortOrder(Number(e.target.value) || 1)
                         }
-                        className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] font-mono tabular-nums focus:outline-hidden focus:border-[#F07842]"
+                        className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] font-mono tabular-nums focus:outline-hidden focus:border-[#F07842]"
                       />
                     </div>
 
                     <div className="space-y-1.5">
-                      <label className="block font-bold text-[#1B1F1C]">
+                      <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         حالة الفئة (ظاهرة / مخفية)
                       </label>
                       <select
@@ -5719,7 +5727,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         onChange={(e) =>
                           setMainFormIsActive(e.target.value === 'visible')
                         }
-                        className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] font-semibold focus:outline-hidden focus:border-[#F07842]"
+                        className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold focus:outline-hidden focus:border-[#F07842]"
                       >
                         <option value="visible">ظاهرة في الموقع</option>
                         <option value="hidden">مخفية عن الألعاب الجديدة</option>
@@ -5728,7 +5736,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label className="block font-bold text-[#1B1F1C]">
+                    <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       أيقونة الفئة (تظهر في أعمدة لوحة اللعب)
                     </label>
                     <select
@@ -5738,7 +5746,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           e.target.value as MainCategoryIconName
                         )
                       }
-                      className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                      className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                     >
                       {ICON_OPTIONS.map((ico) => (
                         <option key={ico.id} value={ico.id}>
@@ -5748,7 +5756,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </select>
                   </div>
 
-                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FEF2EC]/70 border border-[#F07842]/30 cursor-pointer">
+                  <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FEF2EC]/70 dark:bg-[#2F1D16]/70 border border-[#F07842]/30 cursor-pointer">
                     <input
                       type="checkbox"
                       checked={mainFormIsComingSoon}
@@ -5756,11 +5764,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       className="mt-0.5 accent-[#F07842]"
                     />
                     <div className="space-y-0.5">
-                      <div className="font-bold text-[#1B1F1C] flex items-center gap-1.5">
+                      <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5">
                         <Clock className="w-3.5 h-3.5 text-[#F07842]" />
                         <span>تفعيل وضع «قريباً» (تعطيل مؤقت دون حذف)</span>
                       </div>
-                      <p className="text-[11px] text-[#52574E]">
+                      <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                         تظهر البطاقة في الموقع بشارة «قريباً» ويُمنع اختيارها في المباريات مع بقاء جميع الأسئلة والصور محفوظة.
                       </p>
                     </div>
@@ -5769,11 +5777,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                 {/* Left Column (Category Image + Live Card Preview) */}
                 <div className="md:col-span-5 space-y-3">
-                  <label className="block font-bold text-[#1B1F1C]">
+                  <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     صورة الفئة ومعاينة البطاقة
                   </label>
 
-                  <div className="group relative aspect-square w-full rounded-2xl overflow-hidden border-2 border-[#E5E8DD] bg-[#1B1F1C] flex flex-col justify-end">
+                  <div className="group relative aspect-square w-full rounded-2xl overflow-hidden border-2 border-[#E5E8DD] dark:border-[#2B3830] bg-[#1B1F1C] dark:bg-[#26322B] flex flex-col justify-end">
                     <div className="absolute inset-0">
                       <CategoryCardArtwork
                         name={mainFormName || 'اسم الفئة'}
@@ -5839,7 +5847,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         type="button"
                         onClick={() => setMainFormImageUrl('')}
                         title="إزالة الصورة"
-                        className="min-w-[44px] min-h-[44px] sm:min-h-[42px] px-3 rounded-xl bg-[#F3F5E9] hover:bg-rose-50 text-rose-700 border border-[#E5E8DD] flex items-center justify-center cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] sm:min-h-[42px] px-3 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-center cursor-pointer"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -5849,14 +5857,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {/* Required Footer Buttons: حفظ التعديلات / إلغاء / حذف الفئة */}
-              <div className="pt-4 border-t border-[#E5E8DD] flex flex-wrap items-center justify-between gap-3">
+              <div className="pt-4 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-between gap-3">
                 {editingMainCategory ? (
                   <button
                     type="button"
                     onClick={() =>
                       openDeleteMainCategoryDialog(editingMainCategory)
                     }
-                    className="min-h-[44px] sm:min-h-[42px] px-4 py-2.5 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold flex items-center gap-1.5 cursor-pointer"
+                    className="min-h-[44px] sm:min-h-[42px] px-4 py-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 font-bold flex items-center gap-1.5 cursor-pointer"
                   >
                     <Trash2 className="w-4 h-4" />
                     <span>حذف الفئة</span>
@@ -5869,7 +5877,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setMainModalOpen(false)}
-                    className="min-h-[44px] sm:min-h-[42px] px-5 py-2.5 rounded-xl bg-[#F3F5E9] hover:bg-[#E5E8DD] text-[#1B1F1C] font-bold cursor-pointer"
+                    className="min-h-[44px] sm:min-h-[42px] px-5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] font-bold cursor-pointer"
                   >
                     إلغاء
                   </button>
@@ -5898,27 +5906,27 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-[#F3F5E9] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-y-auto max-h-[94dvh] sm:max-h-[92dvh] shadow-2xl p-4 sm:p-6 space-y-5"
+            className="w-full max-w-md bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-y-auto max-h-[94dvh] sm:max-h-[92dvh] shadow-2xl p-4 sm:p-6 space-y-5"
           >
-            <div className="flex items-center justify-between border-b border-[#E5E8DD] pb-3">
+            <div className="flex items-center justify-between border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3">
               <div>
                 <div className="text-[11px] font-bold text-[#F07842]">
                   معاينة حية لظهور الفئة في الموقع
                 </div>
-                <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
+                <h3 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   {previewMainCategory.name}
                 </h3>
               </div>
               <button
                 type="button"
                 onClick={() => setPreviewMainCategory(null)}
-                className="min-h-[44px] sm:min-h-[38px] px-3.5 sm:px-3 py-1.5 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] cursor-pointer"
+                className="min-h-[44px] sm:min-h-[38px] px-3.5 sm:px-3 py-1.5 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] cursor-pointer"
               >
                 إغلاق
               </button>
             </div>
 
-            <div className="group relative aspect-square w-full rounded-2xl overflow-hidden bg-[#FFFFFF] border-2 border-[#E5E8DD] text-right flex flex-col justify-end shadow-sm">
+            <div className="group relative aspect-square w-full rounded-2xl overflow-hidden bg-[#FFFFFF] dark:bg-[#171E1A] border-2 border-[#E5E8DD] dark:border-[#2B3830] text-right flex flex-col justify-end shadow-sm">
               <div className="absolute inset-0">
                 <CategoryCardArtwork
                   name={previewMainCategory.name}
@@ -5974,7 +5982,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               <button
                 type="button"
                 onClick={() => setPreviewMainCategory(null)}
-                className="min-h-[44px] sm:min-h-[42px] px-5 py-2.5 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] cursor-pointer"
+                className="min-h-[44px] sm:min-h-[42px] px-5 py-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] cursor-pointer"
               >
                 تم
               </button>
@@ -5996,17 +6004,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#FFFFFF] border-2 border-rose-200 rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-y-auto max-h-[94dvh] sm:max-h-[92dvh] shadow-2xl p-4 sm:p-6 space-y-5 text-xs"
+            className="w-full max-w-lg bg-[#FFFFFF] dark:bg-[#171E1A] border-2 border-rose-200 dark:border-rose-800/60 rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-y-auto max-h-[94dvh] sm:max-h-[92dvh] shadow-2xl p-4 sm:p-6 space-y-5 text-xs"
           >
             <div className="flex items-start gap-3">
-              <div className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-700 shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 flex items-center justify-center text-rose-700 dark:text-rose-300 shrink-0">
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
+                <h3 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   تأكيد حذف الفئة الرئيسية «{deletingMainCategory.name}»
                 </h3>
-                <p className="text-[#52574E] leading-relaxed">
+                <p className="text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
                   هل أنت متأكد من رغبتك في حذف هذه الفئة الرئيسية؟
                 </p>
               </div>
@@ -6014,8 +6022,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
             {(deletingMainSubs.length > 0 ||
               deletingMainQuestions.length > 0) && (
-              <div className="bg-[#FEF2EC] border border-[#F07842] rounded-xl p-4 space-y-3">
-                <div className="font-bold text-[#D9602B]">
+              <div className="bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842] rounded-xl p-4 space-y-3">
+                <div className="font-bold text-[#D9602B] dark:text-[#FF9E70]">
                   تنبيه حماية البيانات: تحتوي هذه الفئة على{' '}
                   <span className="font-mono tabular-nums">{deletingMainSubs.length}</span> فئة فرعية و{' '}
                   <span className="font-mono tabular-nums">{deletingMainQuestions.length}</span> سؤال مرتبط بها.
@@ -6025,7 +6033,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   {sortedMainCategories.filter(
                     (m) => m.id !== deletingMainCategory.id
                   ).length > 0 && (
-                    <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] cursor-pointer">
+                    <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] cursor-pointer">
                       <input
                         type="radio"
                         name="deleteMainMode"
@@ -6036,7 +6044,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         className="mt-0.5 accent-[#F07842]"
                       />
                       <div className="space-y-2 flex-1">
-                        <div className="font-bold text-[#14543D]">
+                        <div className="font-bold text-[#14543D] dark:text-[#5CE0A4]">
                           نقل الفئات الفرعية وأسئلتها إلى فئة رئيسية أخرى (آمن وموصى به)
                         </div>
                         {deleteMainMode === 'reassign_subcategories' && (
@@ -6045,7 +6053,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             onChange={(e) =>
                               setDeleteMainTargetId(e.target.value)
                             }
-                            className="w-full min-h-[40px] px-3 py-2 rounded-lg bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] font-semibold"
+                            className="w-full min-h-[40px] px-3 py-2 rounded-lg bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold"
                           >
                             {sortedMainCategories
                               .filter((m) => m.id !== deletingMainCategory.id)
@@ -6060,7 +6068,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </label>
                   )}
 
-                  <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] cursor-pointer">
+                  <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] cursor-pointer">
                     <input
                       type="radio"
                       name="deleteMainMode"
@@ -6069,12 +6077,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       className="mt-0.5 accent-rose-600"
                     />
                     <div className="space-y-2 flex-1">
-                      <div className="font-bold text-rose-700">
+                      <div className="font-bold text-rose-700 dark:text-rose-300">
                         حذف الفئة الرئيسية مع جميع فئاتها الفرعية ({deletingMainSubs.length})
                       </div>
                       {deleteMainMode === 'delete_subcategories' &&
                         deletingMainQuestions.length > 0 && (
-                          <label className="flex items-center gap-2 pt-1 text-rose-800 font-semibold cursor-pointer">
+                          <label className="flex items-center gap-2 pt-1 text-rose-800 dark:text-rose-200 font-semibold cursor-pointer">
                             <input
                               type="checkbox"
                               checked={deleteMainConfirmQuestions}
@@ -6094,11 +6102,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             )}
 
-            <div className="pt-3 border-t border-[#E5E8DD] flex flex-wrap items-center justify-end gap-3">
+            <div className="pt-3 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setDeletingMainCategory(null)}
-                className="min-h-[44px] sm:min-h-[42px] px-5 py-2.5 rounded-xl bg-[#F3F5E9] text-[#1B1F1C] font-bold cursor-pointer"
+                className="min-h-[44px] sm:min-h-[42px] px-5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] font-bold cursor-pointer"
               >
                 إلغاء
               </button>
@@ -6132,9 +6140,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
+            className="w-full max-w-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
           >
-            <div className="bg-[#1B1F1C] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
+            <div className="bg-[#1B1F1C] dark:bg-[#26322B] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
               <h3 className="font-display text-base sm:text-lg font-bold">
                 {editingSubcategory
                   ? 'تعديل وتنظيم الفئة الفرعية'
@@ -6159,8 +6167,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   role={subModalFeedback.type === 'error' ? 'alert' : 'status'}
                   className={`rounded-xl px-3.5 py-2.5 text-xs font-semibold border flex items-center justify-between gap-2 ${
                     subModalFeedback.type === 'error'
-                      ? 'bg-rose-50 border-rose-300 text-rose-800'
-                      : 'bg-emerald-50 border-emerald-300 text-emerald-900'
+                      ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-700/60 text-rose-800 dark:text-rose-200'
+                      : 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-300 dark:border-emerald-700/60 text-emerald-900'
                   }`}
                 >
                   <span>{subModalFeedback.text}</span>
@@ -6175,13 +6183,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               )}
 
               <div className="space-y-1.5">
-                <label className="block font-bold text-[#1B1F1C]">
+                <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   الفئة الرئيسية التابعة لها (يمكنك نقل الفئة الفرعية لأي قسم رئيسي)
                 </label>
                 <select
                   value={subFormMainCategoryId}
                   onChange={(e) => setSubFormMainCategoryId(e.target.value)}
-                  className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] font-semibold focus:outline-hidden focus:border-[#F07842]"
+                  className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold focus:outline-hidden focus:border-[#F07842]"
                 >
                   {sortedMainCategories.map((mc) => (
                     <option key={mc.id} value={mc.id}>
@@ -6192,7 +6200,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <label className="block font-bold text-[#1B1F1C]">
+                <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   اسم الفئة الفرعية (تظهر كعمود في لوحة اللعب)
                 </label>
                 <input
@@ -6201,7 +6209,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   value={subFormName}
                   onChange={(e) => setSubFormName(e.target.value)}
                   placeholder="مثال: الدوري السعودي، كأس العالم، ون بيس..."
-                  className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                  className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                 />
                 {editingSubcategory &&
                   editingSubcategory.name !== subFormName.trim() && (
@@ -6212,7 +6220,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <label className="block font-bold text-[#1B1F1C]">
+                <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   وصف مختصر للفئة الفرعية
                 </label>
                 <input
@@ -6220,13 +6228,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   value={subFormDescription}
                   onChange={(e) => setSubFormDescription(e.target.value)}
                   placeholder="وصف قصير يوضح محتوى الأسئلة داخل هذه الفئة..."
-                  className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                  className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                 />
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block font-bold text-[#1B1F1C]">
+                  <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     ترتيب العرض (Sort Order)
                   </label>
                   <input
@@ -6237,12 +6245,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     onChange={(e) =>
                       setSubFormSortOrder(Number(e.target.value) || 1)
                     }
-                    className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] font-mono tabular-nums focus:outline-hidden focus:border-[#F07842]"
+                    className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] font-mono tabular-nums focus:outline-hidden focus:border-[#F07842]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block font-bold text-[#1B1F1C]">
+                  <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     حالة الظهور للاعبين
                   </label>
                   <select
@@ -6250,7 +6258,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     onChange={(e) =>
                       setSubFormIsActive(e.target.value === 'active')
                     }
-                    className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                    className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                   >
                     <option value="active">ظاهرة للاعبين</option>
                     <option value="hidden">مخفية عن الألعاب الجديدة</option>
@@ -6258,7 +6266,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
 
-              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FEF2EC]/70 border border-[#F07842]/30 cursor-pointer">
+              <label className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FEF2EC]/70 dark:bg-[#2F1D16]/70 border border-[#F07842]/30 cursor-pointer">
                 <input
                   type="checkbox"
                   checked={subFormIsComingSoon}
@@ -6266,11 +6274,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   className="mt-0.5 accent-[#F07842]"
                 />
                 <div className="space-y-0.5">
-                  <div className="font-bold text-[#1B1F1C] flex items-center gap-1.5">
+                  <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5">
                     <Clock className="w-3.5 h-3.5 text-[#F07842]" />
                     <span>تفعيل وضع «قريباً» لهذه الفئة الفرعية</span>
                   </div>
-                  <p className="text-[11px] text-[#52574E]">
+                  <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                     تظهر بشارة «قريباً» وتُمنع من اللعب مؤقتاً مع الحفاظ على جميع أسئلتها وصورتها.
                   </p>
                 </div>
@@ -6279,23 +6287,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               {/* Subcategory Image Upload in Modal */}
               <div className="space-y-2.5 pt-1">
                 <div className="flex items-center justify-between">
-                  <label className="block font-bold text-[#1B1F1C]">
+                  <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     صورة الفئة الفرعية
                   </label>
                   {subFormImageUrl ? (
-                    <span className="text-[11px] font-bold text-[#14543D] inline-flex items-center gap-1">
+                    <span className="text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4] inline-flex items-center gap-1">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>مرتبطة بالصورة</span>
                     </span>
                   ) : (
-                    <span className="text-[11px] font-semibold text-[#52574E]">
+                    <span className="text-[11px] font-semibold text-[#52574E] dark:text-[#B5BFB7]">
                       بدون صورة مخصصة
                     </span>
                   )}
                 </div>
 
-                <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-[#F3F5E9]/70 border border-[#E5E8DD]">
-                  <div className="w-20 h-20 rounded-xl overflow-hidden border border-[#E5E8DD] bg-[#1B1F1C] shrink-0">
+                <div className="flex flex-col sm:flex-row sm:items-center gap-3 p-3 rounded-xl bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border border-[#E5E8DD] dark:border-[#2B3830]">
+                  <div className="w-20 h-20 rounded-xl overflow-hidden border border-[#E5E8DD] dark:border-[#2B3830] bg-[#1B1F1C] dark:bg-[#26322B] shrink-0">
                     <CategoryCardArtwork
                       name={subFormName || 'فئة فرعية'}
                       mainCategory={
@@ -6334,24 +6342,24 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             setSubFormImageUrl('');
                             setSubModalFeedback(null);
                           }}
-                          className="min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] hover:bg-rose-50 text-rose-700 font-bold cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-rose-700 dark:text-rose-300 font-bold cursor-pointer"
                         >
                           إزالة الصورة
                         </button>
                       )}
                     </div>
-                    <p className="text-[11px] text-[#52574E] leading-relaxed">
+                    <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
                       الصيغ المدعومة: JPG, JPEG, PNG, WEBP · الحد الأقصى 5 ميجابايت · تُقص وتُرفع إلى Cloudinary ثم تُربط بالفئة عند الحفظ.
                     </p>
                   </div>
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-[#E5E8DD] flex flex-wrap items-center justify-end gap-3">
+              <div className="pt-4 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   onClick={() => setSubModalOpen(false)}
-                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2.5 rounded-xl bg-[#F3F5E9] text-[#1B1F1C] font-semibold cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -6381,25 +6389,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#FFFFFF] border-2 border-rose-200 rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-y-auto max-h-[94dvh] sm:max-h-[92dvh] shadow-2xl p-4 sm:p-6 space-y-5 text-xs"
+            className="w-full max-w-lg bg-[#FFFFFF] dark:bg-[#171E1A] border-2 border-rose-200 dark:border-rose-800/60 rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-y-auto max-h-[94dvh] sm:max-h-[92dvh] shadow-2xl p-4 sm:p-6 space-y-5 text-xs"
           >
             <div className="flex items-start gap-3">
-              <div className="w-11 h-11 rounded-xl bg-rose-50 border border-rose-200 flex items-center justify-center text-rose-700 shrink-0">
+              <div className="w-11 h-11 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 flex items-center justify-center text-rose-700 dark:text-rose-300 shrink-0">
                 <AlertTriangle className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
+                <h3 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   تأكيد حذف الفئة الفرعية «{deletingSubcategory.name}»
                 </h3>
-                <p className="text-[#52574E] leading-relaxed">
+                <p className="text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
                   هل أنت متأكد من حذف هذه الفئة الفرعية؟
                 </p>
               </div>
             </div>
 
             {deletingSubQuestions.length > 0 && (
-              <div className="bg-[#FEF2EC] border border-[#F07842] rounded-xl p-4 space-y-3">
-                <div className="font-bold text-[#D9602B]">
+              <div className="bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842] rounded-xl p-4 space-y-3">
+                <div className="font-bold text-[#D9602B] dark:text-[#FF9E70]">
                   تنبيه: تحتوي هذه الفئة الفرعية على{' '}
                   <span className="font-mono tabular-nums">{deletingSubQuestions.length}</span> سؤال في قاعدة البيانات.
                 </div>
@@ -6407,7 +6415,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <div className="space-y-2">
                   {subcategories.filter((s) => s.id !== deletingSubcategory.id)
                     .length > 0 && (
-                    <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] cursor-pointer">
+                    <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] cursor-pointer">
                       <input
                         type="radio"
                         name="deleteSubMode"
@@ -6416,7 +6424,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         className="mt-0.5 accent-[#F07842]"
                       />
                       <div className="space-y-2 flex-1">
-                        <div className="font-bold text-[#14543D]">
+                        <div className="font-bold text-[#14543D] dark:text-[#5CE0A4]">
                           نقل الأسئلة ({deletingSubQuestions.length}) إلى فئة فرعية أخرى قبل الحذف (موصى به)
                         </div>
                         {deleteSubMode === 'reassign_questions' && (
@@ -6425,7 +6433,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             onChange={(e) =>
                               setDeleteSubTargetId(e.target.value)
                             }
-                            className="w-full min-h-[40px] px-3 py-2 rounded-lg bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] font-semibold"
+                            className="w-full min-h-[40px] px-3 py-2 rounded-lg bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold"
                           >
                             {subcategories
                               .filter((s) => s.id !== deletingSubcategory.id)
@@ -6440,7 +6448,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </label>
                   )}
 
-                  <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] cursor-pointer">
+                  <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] cursor-pointer">
                     <input
                       type="radio"
                       name="deleteSubMode"
@@ -6448,12 +6456,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       onChange={() => setDeleteSubMode('keep_questions')}
                       className="mt-0.5 accent-[#F07842]"
                     />
-                    <div className="font-bold text-[#1B1F1C]">
+                    <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       حذف الفئة الفرعية فقط والاحتفاظ بالأسئلة في بنك الأسئلة
                     </div>
                   </label>
 
-                  <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] cursor-pointer">
+                  <label className="flex items-start gap-2.5 p-2.5 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] cursor-pointer">
                     <input
                       type="radio"
                       name="deleteSubMode"
@@ -6462,11 +6470,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       className="mt-0.5 accent-rose-600"
                     />
                     <div className="space-y-2 flex-1">
-                      <div className="font-bold text-rose-700">
+                      <div className="font-bold text-rose-700 dark:text-rose-300">
                         حذف الفئة الفرعية وحذف جميع أسئلتها نهائياً
                       </div>
                       {deleteSubMode === 'delete_questions' && (
-                        <label className="flex items-center gap-2 text-rose-800 font-semibold cursor-pointer">
+                        <label className="flex items-center gap-2 text-rose-800 dark:text-rose-200 font-semibold cursor-pointer">
                           <input
                             type="checkbox"
                             checked={deleteSubConfirmQuestions}
@@ -6486,11 +6494,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
             )}
 
-            <div className="pt-3 border-t border-[#E5E8DD] flex flex-wrap items-center justify-end gap-3">
+            <div className="pt-3 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-end gap-3">
               <button
                 type="button"
                 onClick={() => setDeletingSubcategory(null)}
-                className="min-h-[44px] sm:min-h-[42px] px-5 py-2.5 rounded-xl bg-[#F3F5E9] text-[#1B1F1C] font-bold cursor-pointer"
+                className="min-h-[44px] sm:min-h-[42px] px-5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] font-bold cursor-pointer"
               >
                 إلغاء
               </button>
@@ -6520,9 +6528,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-2xl bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
+            className="w-full max-w-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
           >
-            <div className="bg-[#1B1F1C] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
+            <div className="bg-[#1B1F1C] dark:bg-[#26322B] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
               <h3 className="font-display text-base sm:text-lg font-bold">
                 {editingQuestionId ? 'تعديل بيانات السؤال' : 'إضافة سؤال جديد'}
               </h3>
@@ -6542,9 +6550,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs"
             >
               {questionModalError && (
-                <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-rose-800 space-y-2">
+                <div className="p-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200 space-y-2">
                   <div className="flex items-start gap-2 font-bold">
-                    <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+                    <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
                     <span>{questionModalError}</span>
                   </div>
                   {(pendingQuestionImageFile || pendingQuestionAudioFile) && (
@@ -6558,7 +6566,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           if (pendingQuestionImageFile) handleRemoveQuestionImage();
                           if (pendingQuestionAudioFile) handleRemoveQuestionAudio();
                         }}
-                        className="px-2.5 py-1 rounded-lg bg-white border border-rose-300 text-rose-700 font-bold hover:bg-rose-100 cursor-pointer shrink-0"
+                        className="px-2.5 py-1 rounded-lg bg-white dark:bg-[#171E1A] border border-rose-300 dark:border-rose-700/60 text-rose-700 dark:text-rose-300 font-bold hover:bg-rose-100 cursor-pointer shrink-0"
                       >
                         إزالة الملف المعلق
                       </button>
@@ -6569,7 +6577,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
               {/* Question Structure Mode Selector (Direct vs Top 10) */}
               <div className="space-y-1.5">
-                <label className="block font-bold text-[#1B1F1C]">
+                <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   نمط السؤال في اللعب
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -6582,8 +6590,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     }}
                     className={`px-3 py-2.5 min-h-[44px] rounded-xl border text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                       formQuestionType === 'direct'
-                        ? 'bg-[#1B1F1C] text-white border-[#1B1F1C]'
-                        : 'bg-[#F3F5E9] text-[#1B1F1C] border-[#E5E8DD]'
+                        ? 'bg-[#1B1F1C] dark:bg-[#26322B] text-white border-[#1B1F1C] dark:border-[#3A4A40]'
+                        : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830]'
                     }`}
                   >
                     <span>سؤال مباشر (Direct)</span>
@@ -6598,8 +6606,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     }}
                     className={`px-3 py-2.5 min-h-[44px] rounded-xl border text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer ${
                       formQuestionType === 'top10'
-                        ? 'bg-[#14543D] text-white border-[#14543D]'
-                        : 'bg-[#F3F5E9] text-[#1B1F1C] border-[#E5E8DD]'
+                        ? 'bg-[#14543D] text-white border-[#14543D] dark:border-[#5CE0A4]/50'
+                        : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830]'
                     }`}
                   >
                     <span>تحدي Top 10 (10 إجابات مرتبة)</span>
@@ -6610,7 +6618,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               {/* Question Media Type Selector (Only for direct questions) */}
               {formQuestionType === 'direct' && (
               <div className="space-y-1.5">
-                <label className="block font-bold text-[#1B1F1C]">
+                <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   نوع الوسائط للسؤال
                 </label>
                 <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 sm:gap-2.5">
@@ -6623,8 +6631,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     }}
                     className={`px-3 py-2.5 min-h-[44px] sm:min-h-[42px] rounded-xl border text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${
                       formMediaType === 'text'
-                        ? 'bg-[#1B1F1C] text-white border-[#1B1F1C]'
-                        : 'bg-[#F3F5E9] text-[#1B1F1C] border-[#E5E8DD] hover:border-[#1B1F1C]/40'
+                        ? 'bg-[#1B1F1C] dark:bg-[#26322B] text-white border-[#1B1F1C] dark:border-[#3A4A40]'
+                        : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#1B1F1C]/40'
                     }`}
                   >
                     <FileQuestion className="w-4 h-4 shrink-0" />
@@ -6641,7 +6649,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     className={`px-3 py-2.5 min-h-[44px] sm:min-h-[42px] rounded-xl border text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${
                       formMediaType === 'image'
                         ? 'bg-[#F07842] text-white border-[#F07842]'
-                        : 'bg-[#F3F5E9] text-[#1B1F1C] border-[#E5E8DD] hover:border-[#F07842]/40'
+                        : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/40'
                     }`}
                   >
                     <ImageIcon className="w-4 h-4 shrink-0" />
@@ -6657,8 +6665,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     }}
                     className={`px-3 py-2.5 min-h-[44px] sm:min-h-[42px] rounded-xl border text-xs font-bold transition-colors flex items-center justify-center gap-1.5 cursor-pointer disabled:opacity-60 ${
                       formMediaType === 'audio'
-                        ? 'bg-[#14543D] text-white border-[#14543D]'
-                        : 'bg-[#F3F5E9] text-[#1B1F1C] border-[#E5E8DD] hover:border-[#14543D]/40'
+                        ? 'bg-[#14543D] text-white border-[#14543D] dark:border-[#5CE0A4]/50'
+                        : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#14543D]/40'
                     }`}
                   >
                     <Volume2 className="w-4 h-4 text-[#F07842] shrink-0" />
@@ -6670,13 +6678,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block font-bold text-[#1B1F1C]">
+                  <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     الفئة الفرعية
                   </label>
                   <select
                     value={formCategory}
                     onChange={(e) => setFormCategory(e.target.value)}
-                    className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                    className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                   >
                     {sortedMainCategories.map((mainCat) => {
                       const subs = getSubcategoriesForMain(mainCat);
@@ -6695,7 +6703,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block font-bold text-[#1B1F1C]">
+                  <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     مستوى الصعوبة والنقاط
                   </label>
                   <select
@@ -6705,7 +6713,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       setFormPoints(pts);
                       setFormDifficulty(POINT_TO_DIFFICULTY[pts]);
                     }}
-                    className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                    className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                   >
                     <option value={100}>100 نقطة — سهل</option>
                     <option value={200}>200 نقطة — متوسط</option>
@@ -6717,7 +6725,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               <div className="space-y-1.5">
-                <label className="block font-bold text-[#1B1F1C]">
+                <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   نص السؤال المباشر
                 </label>
                 <textarea
@@ -6732,20 +6740,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       ? 'مثال: استمع إلى المقطع الصوتي وتعرّف على الصوت أو صاحب النشيد...'
                       : 'اكتب السؤال المباشر بصياغة عربية واضحة ومكتملة بدون الحاجة لخيارات...'
                   }
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                 />
               </div>
 
               {/* Image Upload & Live Preview Section (Shown when mediaType === 'image') */}
               {formMediaType === 'image' && (
-                <div className="bg-[#F3F5E9]/70 border border-[#E5E8DD] rounded-2xl p-4 space-y-3">
+                <div className="bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-3">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="space-y-0.5">
-                      <div className="font-bold text-[#1B1F1C] flex items-center gap-1.5">
+                      <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5">
                         <ImageIcon className="w-4 h-4 text-[#F07842]" />
                         <span>صورة السؤال (مطلوبة لسؤال الصورة)</span>
                       </div>
-                      <p className="text-[11px] text-[#52574E]">
+                      <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                         الصيغ المدعومة: JPG وPNG وWEBP · الحد الأقصى للحجم: 5 ميجابايت · أو أدخل رابط صورة HTTPS موثوق.
                       </p>
                     </div>
@@ -6777,7 +6785,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           type="button"
                           disabled={actionLoading}
                           onClick={handleRemoveQuestionImage}
-                          className="min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold flex items-center gap-1 cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>إزالة الصورة</span>
@@ -6788,7 +6796,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                   {!pendingQuestionImageFile && (
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-[#52574E]">
+                      <label className="block text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
                         أو رابط صورة موثوق (HTTPS):
                       </label>
                       <input
@@ -6800,16 +6808,16 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           setFormImageStoragePath('');
                         }}
                         placeholder="https://..."
-                        className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-[#1B1F1C] text-left font-mono"
+                        className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] text-left font-mono"
                       />
                     </div>
                   )}
 
                   {(pendingQuestionImagePreviewUrl || formImageUrl) && (
-                    <div className="space-y-3 pt-2 border-t border-[#E5E8DD]">
-                      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-xl p-3 flex flex-col items-center gap-2">
-                        <div className="w-full flex items-center justify-between text-[11px] text-[#52574E]">
-                          <span className="font-semibold text-[#14543D]">
+                    <div className="space-y-3 pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830]">
+                      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3 flex flex-col items-center gap-2">
+                        <div className="w-full flex items-center justify-between text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
+                          <span className="font-semibold text-[#14543D] dark:text-[#5CE0A4]">
                             معاينة الصورة قبل الحفظ:
                           </span>
                           <span className="font-mono">
@@ -6828,12 +6836,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             'معاينة صورة السؤال قبل الحفظ'
                           }
                           referrerPolicy="no-referrer"
-                          className="max-h-52 w-auto max-w-full object-contain rounded-lg border border-[#E5E8DD]"
+                          className="max-h-52 w-auto max-w-full object-contain rounded-lg border border-[#E5E8DD] dark:border-[#2B3830]"
                         />
                       </div>
 
                       <div className="space-y-1">
-                        <label className="block font-bold text-[#1B1F1C]">
+                        <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           وصف الصورة (اختياري — لا يظهر قبل الإجابة إذا كان يكشف الحل)
                         </label>
                         <input
@@ -6843,7 +6851,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             setFormImageDescription(e.target.value)
                           }
                           placeholder="وصف بديل مختصر للصورة..."
-                          className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-[#1B1F1C]"
+                          className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE]"
                         />
                       </div>
                     </div>
@@ -6853,14 +6861,14 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
               {/* Audio Upload, Preview & Max Plays Section (Shown when mediaType === 'audio') */}
               {formMediaType === 'audio' && (
-                <div className="bg-[#F3F5E9]/70 border border-[#E5E8DD] rounded-2xl p-4 space-y-3.5">
+                <div className="bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-3.5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="space-y-0.5">
-                      <div className="font-bold text-[#1B1F1C] flex items-center gap-1.5">
-                        <Volume2 className="w-4 h-4 text-[#14543D]" />
+                      <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5">
+                        <Volume2 className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
                         <span>المقطع الصوتي للسؤال (مطلوب للسؤال الصوتي)</span>
                       </div>
-                      <p className="text-[11px] text-[#52574E]">
+                      <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                         الصيغ المدعومة: MP3 وWAV وOGG وM4A وAAC وWEBM · الحد الأقصى: 10 ميجابايت · لا يظهر اسم الملف للاعبين.
                       </p>
                     </div>
@@ -6892,7 +6900,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           type="button"
                           disabled={actionLoading}
                           onClick={handleRemoveQuestionAudio}
-                          className="min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl bg-rose-50 hover:bg-rose-100 text-rose-700 border border-rose-200 font-bold flex items-center gap-1 cursor-pointer"
+                          className="min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 font-bold flex items-center gap-1 cursor-pointer"
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                           <span>إزالة المقطع</span>
@@ -6903,7 +6911,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                   {!pendingQuestionAudioFile && (
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-[#52574E]">
+                      <label className="block text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
                         أو رابط صوتي موثوق (HTTPS):
                       </label>
                       <input
@@ -6915,15 +6923,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                           setFormAudioStoragePath('');
                         }}
                         placeholder="https://..."
-                        className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-[#1B1F1C] text-left font-mono"
+                        className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] text-left font-mono"
                       />
                     </div>
                   )}
 
                   {(pendingQuestionAudioPreviewUrl || formAudioUrl) && (
-                    <div className="space-y-2 pt-2 border-t border-[#E5E8DD]">
-                      <div className="flex items-center justify-between text-[11px] text-[#52574E]">
-                        <span className="font-semibold text-[#14543D]">
+                    <div className="space-y-2 pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830]">
+                      <div className="flex items-center justify-between text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
+                        <span className="font-semibold text-[#14543D] dark:text-[#5CE0A4]">
                           معاينة المقطع الصوتي قبل الحفظ:
                         </span>
                         <span className="font-mono">
@@ -6945,8 +6953,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   )}
 
                   {/* Configurable Max Play Count */}
-                  <div className="pt-2 border-t border-[#E5E8DD] space-y-2">
-                    <label className="block font-bold text-[#1B1F1C]">
+                  <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] space-y-2">
+                    <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       عدد مرات تشغيل المقطع المسموحة لكل سؤال
                     </label>
                     <div className="flex flex-wrap items-center gap-2">
@@ -6965,7 +6973,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             className={`min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer transition-colors ${
                               isSelected
                                 ? 'bg-[#F07842] text-white border-[#F07842]'
-                                : 'bg-[#FFFFFF] text-[#1B1F1C] border-[#E5E8DD] hover:border-[#F07842]/50'
+                                : 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/50'
                             }`}
                           >
                             {opt.label}
@@ -6974,7 +6982,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       })}
 
                       <div className="flex items-center gap-1.5 mr-auto">
-                        <span className="text-[11px] text-[#52574E]">مخصص:</span>
+                        <span className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">مخصص:</span>
                         <input
                           type="number"
                           min={1}
@@ -6989,7 +6997,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               setFormAudioMaxPlays(normalizeAudioMaxPlays(val));
                             }
                           }}
-                          className="w-16 min-h-[36px] px-2 py-1.5 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] text-center font-mono tabular-nums text-xs text-[#1B1F1C]"
+                          className="w-16 min-h-[36px] px-2 py-1.5 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-center font-mono tabular-nums text-xs text-[#1B1F1C] dark:text-[#F1F4EE]"
                         />
                       </div>
                     </div>
@@ -6998,15 +7006,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               )}
 
               {formQuestionType === 'top10' && (
-                <div className="bg-[#EAF2EE]/45 border border-[#14543D]/25 rounded-2xl p-4 space-y-3">
+                <div className="bg-[#EAF2EE]/45 dark:bg-[#143326]/45 border border-[#14543D]/25 dark:border-[#5CE0A4]/30 rounded-2xl p-4 space-y-3">
                   <div className="flex items-center justify-between gap-2">
-                    <div className="font-bold text-[#14543D] text-xs sm:text-sm">
+                    <div className="font-bold text-[#14543D] dark:text-[#5CE0A4] text-xs sm:text-sm">
                       إجابات قائمة Top 10 (من المركز 1 = 1 نقطة إلى المركز 10 = 10 نقاط)
                     </div>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-[#1B1F1C]">
+                      <label className="block text-[11px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         معيار التصنيف (اختياري)
                       </label>
                       <input
@@ -7014,11 +7022,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         value={formTop10Criteria}
                         onChange={(e) => setFormTop10Criteria(e.target.value)}
                         placeholder="مثال: عدد البطولات، المساحة، عدد السكان..."
-                        className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white border border-[#E5E8DD] text-xs"
+                        className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-xs"
                       />
                     </div>
                     <div className="space-y-1">
-                      <label className="block text-[11px] font-bold text-[#1B1F1C]">
+                      <label className="block text-[11px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         التاريخ / السنة المرجعية (اختياري)
                       </label>
                       <input
@@ -7026,7 +7034,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         value={formTop10RelevantDate}
                         onChange={(e) => setFormTop10RelevantDate(e.target.value)}
                         placeholder="مثال: 2024 أو إحصائية تاريخية"
-                        className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white border border-[#E5E8DD] text-xs"
+                        className="w-full min-h-[38px] px-3 py-1.5 rounded-xl bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-xs"
                       />
                     </div>
                   </div>
@@ -7034,9 +7042,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     {formTop10Entries.map((entry, idx) => (
                       <div
                         key={entry.rank}
-                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white p-2 rounded-xl border border-[#E5E8DD]"
+                        className="grid grid-cols-1 sm:grid-cols-12 gap-2 items-center bg-white dark:bg-[#171E1A] p-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830]"
                       >
-                        <div className="sm:col-span-2 font-mono text-xs font-bold text-[#14543D]">
+                        <div className="sm:col-span-2 font-mono text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
                           #{entry.rank} ({entry.rank} ن)
                         </div>
                         <input
@@ -7050,7 +7058,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             );
                           }}
                           placeholder={`الإجابة #${entry.rank}`}
-                          className="sm:col-span-5 min-h-[36px] px-2.5 py-1 rounded-lg bg-[#F3F5E9] border border-[#E5E8DD] text-xs font-bold"
+                          className="sm:col-span-5 min-h-[36px] px-2.5 py-1 rounded-lg bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold"
                         />
                         <input
                           type="text"
@@ -7067,7 +7075,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                             );
                           }}
                           placeholder="صيغ بديلة مفصولة بفاصلة (اختياري)"
-                          className="sm:col-span-5 min-h-[36px] px-2.5 py-1 rounded-lg bg-[#F7F8F1] border border-[#E5E8DD] text-[11px]"
+                          className="sm:col-span-5 min-h-[36px] px-2.5 py-1 rounded-lg bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[11px]"
                         />
                       </div>
                     ))}
@@ -7077,7 +7085,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block font-bold text-[#1B1F1C]">
+                  <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {formQuestionType === 'top10'
                       ? 'المركز الأول / الملخص المرجعي (اختياري)'
                       : 'الإجابة الصحيحة المعتمدة'}
@@ -7088,12 +7096,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     value={formCorrectAnswer}
                     onChange={(e) => setFormCorrectAnswer(e.target.value)}
                     placeholder="اكتب الإجابة الصحيحة..."
-                    className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                    className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block font-bold text-[#1B1F1C]">
+                  <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     حالة الاعتماد
                   </label>
                   <select
@@ -7101,7 +7109,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     onChange={(e) =>
                       setFormStatus(e.target.value as ApprovalStatus)
                     }
-                    className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                    className="w-full min-h-[42px] px-3 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                   >
                     <option value="approved">معتمد (يظهر في اللعب)</option>
                     <option value="pending">قيد المراجعة</option>
@@ -7112,7 +7120,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                 <div className="space-y-1.5">
-                  <label className="block font-bold text-[#1B1F1C]">
+                  <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     شرح مختصر للمعلومة (اختياري)
                   </label>
                   <input
@@ -7120,12 +7128,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     value={formExplanation}
                     onChange={(e) => setFormExplanation(e.target.value)}
                     placeholder="توضيح يظهر بعد كشف الإجابة..."
-                    className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                    className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                   />
                 </div>
 
                 <div className="space-y-1.5">
-                  <label className="block font-bold text-[#1B1F1C]">
+                  <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     المصدر أو المرجع (اختياري)
                   </label>
                   <input
@@ -7133,17 +7141,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     value={formSource}
                     onChange={(e) => setFormSource(e.target.value)}
                     placeholder="مثال: دارة الملك عبدالعزيز، موسوعة..."
-                    className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] focus:outline-hidden focus:border-[#F07842]"
+                    className="w-full min-h-[42px] px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-hidden focus:border-[#F07842]"
                   />
                 </div>
               </div>
 
-              <div className="pt-4 border-t border-[#E5E8DD] flex flex-wrap items-center justify-end gap-3">
+              <div className="pt-4 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-end gap-3">
                 <button
                   type="button"
                   disabled={actionLoading}
                   onClick={handleCloseQuestionModal}
-                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2.5 rounded-xl bg-[#F3F5E9] text-[#1B1F1C] font-semibold cursor-pointer disabled:opacity-50"
+                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold cursor-pointer disabled:opacity-50"
                 >
                   إلغاء
                 </button>
@@ -7179,7 +7187,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
+            className="w-full max-w-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
           >
             <div className="bg-rose-700 text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 font-bold text-sm">
@@ -7197,15 +7205,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </div>
 
             <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-xs">
-              <div className="bg-[#F3F5E9] p-3 rounded-xl border border-[#E5E8DD] space-y-1">
-                <div className="font-bold text-[#1B1F1C]">السؤال:</div>
-                <div className="text-[#52574E] line-clamp-2">
+              <div className="bg-[#F3F5E9] dark:bg-[#1E2722] p-3 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+                <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">السؤال:</div>
+                <div className="text-[#52574E] dark:text-[#B5BFB7] line-clamp-2">
                   {rejectModalContribution.questionText}
                 </div>
               </div>
 
               <div className="space-y-1.5">
-                <label className="block font-bold text-[#1B1F1C]">
+                <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   سبب الرفض (سيظهر للمستخدم في قائمته الخاصة لمساعدته في التعديل):
                 </label>
                 <textarea
@@ -7213,15 +7221,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   value={rejectReasonText}
                   onChange={(e) => setRejectReasonText(e.target.value)}
                   placeholder="مثال: السؤال مكرر، أو الإجابة بحاجة لتدقيق، أو التصنيف غير مناسب..."
-                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-[#1B1F1C] leading-relaxed resize-none focus:outline-hidden focus:border-rose-600"
+                  className="w-full px-3.5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed resize-none focus:outline-hidden focus:border-rose-600"
                 />
               </div>
 
-              <div className="pt-3 border-t border-[#E5E8DD] flex flex-wrap items-center justify-end gap-2.5">
+              <div className="pt-3 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-end gap-2.5">
                 <button
                   type="button"
                   onClick={() => setRejectModalContribution(null)}
-                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F5E9] text-[#1B1F1C] font-semibold cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -7250,9 +7258,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
+            className="w-full max-w-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
           >
-            <div className="bg-[#1B1F1C] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
+            <div className="bg-[#1B1F1C] dark:bg-[#26322B] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 font-bold text-sm">
                 <Eye className="w-4 h-4 text-[#F07842]" />
                 <span>معاينة السؤال كما يظهر في لوحة المنافسة</span>
@@ -7268,8 +7276,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </div>
 
             <div className="p-4 sm:p-6 overflow-y-auto space-y-5 text-right">
-              <div className="flex items-center justify-between bg-[#F3F5E9] border border-[#E5E8DD] rounded-xl px-4 py-2.5 text-xs">
-                <div className="font-bold text-[#1B1F1C]">
+              <div className="flex items-center justify-between bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl px-4 py-2.5 text-xs">
+                <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   {previewContribution.mainCategory} · {previewContribution.category}
                 </div>
                 <div className="font-mono tabular-nums font-bold text-[#F07842] text-sm">
@@ -7277,9 +7285,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
 
-              <div className="border-2 border-[#E5E8DD] rounded-2xl p-6 bg-[#FFFFFF] shadow-xs space-y-4 text-center">
+              <div className="border-2 border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-6 bg-[#FFFFFF] dark:bg-[#171E1A] shadow-xs space-y-4 text-center">
                 {previewContribution.imageUrl && (
-                  <div className="w-full max-h-64 rounded-xl overflow-hidden bg-[#F3F5E9] border border-[#E5E8DD] mx-auto">
+                  <div className="w-full max-h-64 rounded-xl overflow-hidden bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] mx-auto">
                     <img
                       src={previewContribution.imageUrl}
                       alt="صورة السؤال"
@@ -7289,20 +7297,20 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </div>
                 )}
 
-                <div className="font-bold text-lg text-[#1B1F1C] leading-relaxed py-2">
+                <div className="font-bold text-lg text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed py-2">
                   {previewContribution.questionText}
                 </div>
 
-                <div className="border-t border-[#E5E8DD] pt-4 text-right space-y-2">
-                  <div className="text-xs font-bold text-[#14543D]">الإجابة الصحيحة:</div>
-                  <div className="bg-[#EAF2EE] border border-[#14543D]/20 rounded-xl p-3 text-sm font-bold text-[#14543D]">
+                <div className="border-t border-[#E5E8DD] dark:border-[#2B3830] pt-4 text-right space-y-2">
+                  <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">الإجابة الصحيحة:</div>
+                  <div className="bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 rounded-xl p-3 text-sm font-bold text-[#14543D] dark:text-[#5CE0A4]">
                     {previewContribution.correctAnswer}
                   </div>
                 </div>
 
                 {previewContribution.explanation && (
-                  <div className="text-right text-xs text-[#52574E] bg-[#F3F5E9] p-3 rounded-xl">
-                    <span className="font-bold text-[#1B1F1C]">الشرح: </span>
+                  <div className="text-right text-xs text-[#52574E] dark:text-[#B5BFB7] bg-[#F3F5E9] dark:bg-[#1E2722] p-3 rounded-xl">
+                    <span className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">الشرح: </span>
                     {previewContribution.explanation}
                   </div>
                 )}
@@ -7312,7 +7320,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setPreviewContribution(null)}
-                  className="min-h-[44px] sm:min-h-[42px] px-6 py-2 rounded-xl bg-[#1B1F1C] hover:bg-[#2F3531] text-white font-bold text-xs cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[42px] px-6 py-2 rounded-xl bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2F3531] text-white font-bold text-xs cursor-pointer"
                 >
                   إغلاق المعاينة
                 </button>
@@ -7333,9 +7341,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-xl bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
+            className="w-full max-w-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
           >
-            <div className="bg-[#1B1F1C] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
+            <div className="bg-[#1B1F1C] dark:bg-[#26322B] text-white px-4 sm:px-6 py-3.5 sm:py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 font-bold text-sm">
                 <Eye className="w-4 h-4 text-[#F07842]" />
                 <span>معاينة السؤال والإجابة</span>
@@ -7351,12 +7359,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </div>
 
             <div className="p-4 sm:p-6 overflow-y-auto space-y-4 text-right text-xs">
-              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F3F5E9] border border-[#E5E8DD] rounded-xl px-4 py-3">
+              <div className="flex flex-wrap items-center justify-between gap-2 bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl px-4 py-3">
                 <div className="space-y-0.5">
-                  <div className="font-bold text-[#1B1F1C] text-sm">
+                  <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] text-sm">
                     {previewQuestion.category}
                   </div>
-                  <div className="text-[11px] text-[#52574E]">
+                  <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                     {resolveMainCategoryNameForQuestion(previewQuestion) || 'فئة عامة'} ·{' '}
                     {previewQuestion.difficulty}
                   </div>
@@ -7366,19 +7374,19 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     {previewQuestion.points} نقطة
                   </span>
                   {previewQuestion.status === 'approved' && (
-                    <span className="inline-flex items-center gap-1 font-bold text-[#14543D]">
+                    <span className="inline-flex items-center gap-1 font-bold text-[#14543D] dark:text-[#5CE0A4]">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>معتمد</span>
                     </span>
                   )}
                   {previewQuestion.status === 'pending' && (
-                    <span className="inline-flex items-center gap-1 font-bold text-[#D9602B]">
+                    <span className="inline-flex items-center gap-1 font-bold text-[#D9602B] dark:text-[#FF9E70]">
                       <Clock className="w-3.5 h-3.5" />
                       <span>قيد المراجعة</span>
                     </span>
                   )}
                   {previewQuestion.status === 'rejected' && (
-                    <span className="inline-flex items-center gap-1 font-bold text-rose-700">
+                    <span className="inline-flex items-center gap-1 font-bold text-rose-700 dark:text-rose-300">
                       <XCircle className="w-3.5 h-3.5" />
                       <span>مرفوض</span>
                     </span>
@@ -7386,10 +7394,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 </div>
               </div>
 
-              <div className="border border-[#E5E8DD] rounded-2xl p-5 bg-[#FFFFFF] space-y-4">
+              <div className="border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 bg-[#FFFFFF] dark:bg-[#171E1A] space-y-4">
                 {inferQuestionMediaType(previewQuestion) === 'image' &&
                   previewQuestion.imageUrl && (
-                    <div className="w-full max-h-64 rounded-xl overflow-hidden bg-[#F3F5E9] border border-[#E5E8DD] flex items-center justify-center">
+                    <div className="w-full max-h-64 rounded-xl overflow-hidden bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-center">
                       <img
                         src={previewQuestion.imageUrl}
                         alt={previewQuestion.imageDescription || 'صورة السؤال'}
@@ -7401,7 +7409,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                 {inferQuestionMediaType(previewQuestion) === 'audio' &&
                   previewQuestion.audioUrl && (
-                    <div className="bg-[#F3F5E9] border border-[#E5E8DD] rounded-xl p-3">
+                    <div className="bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3">
                       <QuestionAudioPlayer
                         audioUrl={previewQuestion.audioUrl}
                         maxPlays={previewQuestion.audioMaxPlays ?? null}
@@ -7411,28 +7419,28 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     </div>
                   )}
 
-                <div className="font-display font-bold text-base sm:text-lg text-[#1B1F1C] leading-relaxed text-center py-1">
+                <div className="font-display font-bold text-base sm:text-lg text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed text-center py-1">
                   {previewQuestion.questionText}
                 </div>
 
-                <div className="border-t border-[#E5E8DD] pt-4 space-y-1.5">
-                  <div className="font-bold text-[#14543D]">الإجابة الصحيحة:</div>
-                  <div className="bg-[#EAF2EE] border border-[#C5DDD1] rounded-xl p-3.5 text-sm font-bold text-[#14543D]">
+                <div className="border-t border-[#E5E8DD] dark:border-[#2B3830] pt-4 space-y-1.5">
+                  <div className="font-bold text-[#14543D] dark:text-[#5CE0A4]">الإجابة الصحيحة:</div>
+                  <div className="bg-[#EAF2EE] dark:bg-[#143326] border border-[#C5DDD1] rounded-xl p-3.5 text-sm font-bold text-[#14543D] dark:text-[#5CE0A4]">
                     {previewQuestion.correctAnswer}
                   </div>
                 </div>
 
                 {(previewQuestion.explanation || previewQuestion.source) && (
-                  <div className="bg-[#F3F5E9] border border-[#E5E8DD] rounded-xl p-3.5 space-y-1 text-[#52574E]">
+                  <div className="bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3.5 space-y-1 text-[#52574E] dark:text-[#B5BFB7]">
                     {previewQuestion.explanation && (
                       <div>
-                        <strong className="text-[#1B1F1C]">التوضيح: </strong>
+                        <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">التوضيح: </strong>
                         {previewQuestion.explanation}
                       </div>
                     )}
                     {previewQuestion.source && (
                       <div>
-                        <strong className="text-[#1B1F1C]">المصدر: </strong>
+                        <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">المصدر: </strong>
                         {previewQuestion.source}
                       </div>
                     )}
@@ -7440,7 +7448,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 )}
               </div>
 
-              <div className="pt-2 border-t border-[#E5E8DD] flex flex-wrap items-center justify-between gap-2">
+              <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-between gap-2">
                 <div className="flex flex-wrap items-center gap-2">
                   <button
                     type="button"
@@ -7478,7 +7486,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         setPreviewQuestion(null);
                         handleSingleStatusChange(targetId, 'rejected');
                       }}
-                      className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#FEF2EC] border border-[#F07842]/40 text-[#D9602B] hover:bg-[#FDE4D7] font-bold flex items-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/40 text-[#D9602B] dark:text-[#FF9E70] hover:bg-[#FDE4D7] font-bold flex items-center gap-1.5 cursor-pointer"
                     >
                       <XCircle className="w-3.5 h-3.5" />
                       <span>رفض</span>
@@ -7489,7 +7497,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                 <button
                   type="button"
                   onClick={() => setPreviewQuestion(null)}
-                  className="min-h-[44px] sm:min-h-[42px] px-5 py-2 rounded-xl bg-[#F3F5E9] hover:bg-[#E5E8DD] text-[#1B1F1C] font-bold cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[42px] px-5 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] font-bold cursor-pointer"
                 >
                   إغلاق
                 </button>
@@ -7519,7 +7527,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-md bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
+            className="w-full max-w-md bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
           >
             <div
               className={`px-5 py-4 flex items-center justify-between text-white shrink-0 ${
@@ -7554,15 +7562,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </div>
 
             <div className="p-4 sm:p-5 space-y-4 text-xs text-right overflow-y-auto">
-              <div className="bg-[#F3F5E9] border border-[#E5E8DD] rounded-xl p-4 space-y-1.5">
-                <div className="font-bold text-[#1B1F1C] text-sm">
+              <div className="bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-4 space-y-1.5">
+                <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] text-sm">
                   {bulkStatusConfirmModal.status === 'approved'
                     ? 'سيتم اعتماد الأسئلة المحددة وإتاحتها في المباريات:'
                     : 'سيتم تغيير حالة الأسئلة المحددة إلى مرفوض:'}
                 </div>
-                <div className="text-[#52574E]">
+                <div className="text-[#52574E] dark:text-[#B5BFB7]">
                   عدد الأسئلة المشمولة بالإجراء:{' '}
-                  <strong className="font-mono tabular-nums text-sm text-[#1B1F1C]">
+                  <strong className="font-mono tabular-nums text-sm text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {bulkStatusConfirmModal.ids.length}
                   </strong>{' '}
                   سؤال
@@ -7570,12 +7578,12 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {bulkStatusModalError && (
-                <div className="bg-rose-50 border border-rose-300 text-rose-800 rounded-xl p-3 font-semibold">
+                <div className="bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700/60 text-rose-800 dark:text-rose-200 rounded-xl p-3 font-semibold">
                   {bulkStatusModalError}
                 </div>
               )}
 
-              <div className="pt-2 border-t border-[#E5E8DD] flex flex-wrap items-center justify-end gap-2.5">
+              <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-end gap-2.5">
                 <button
                   type="button"
                   disabled={actionLoading}
@@ -7583,7 +7591,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     setBulkStatusConfirmModal(null);
                     setBulkStatusModalError(null);
                   }}
-                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F5E9] text-[#1B1F1C] font-semibold cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold cursor-pointer"
                 >
                   إلغاء
                 </button>
@@ -7625,7 +7633,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         >
           <div
             onClick={(e) => e.stopPropagation()}
-            className="w-full max-w-lg bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
+            className="w-full max-w-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
           >
             <div className="bg-rose-700 text-white px-5 py-4 flex items-center justify-between shrink-0">
               <div className="flex items-center gap-2 font-bold text-sm">
@@ -7646,11 +7654,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
             </div>
 
             <div className="p-4 sm:p-5 space-y-4 text-xs text-right overflow-y-auto">
-              <div className="bg-rose-50 border border-rose-200 rounded-xl p-3.5 space-y-1.5">
+              <div className="bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-xl p-3.5 space-y-1.5">
                 <div className="font-bold text-rose-900 text-sm">
                   {deleteConfirmModal.scopeLabel}
                 </div>
-                <div className="text-rose-800">
+                <div className="text-rose-800 dark:text-rose-200">
                   عدد الأسئلة التي سيتم حذفها نهائياً:{' '}
                   <strong className="font-mono tabular-nums text-sm">
                     {deleteConfirmModal.ids.length}
@@ -7660,25 +7668,25 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
               </div>
 
               {deleteConfirmModal.previewText && (
-                <div className="bg-[#F3F5E9] border border-[#E5E8DD] rounded-xl p-3 text-[#1B1F1C]">
+                <div className="bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3 text-[#1B1F1C] dark:text-[#F1F4EE]">
                   <span className="font-bold">نص السؤال: </span>
                   {deleteConfirmModal.previewText}
                 </div>
               )}
 
-              <div className="bg-[#F3F5E9] border border-[#E5E8DD] rounded-xl p-3.5 text-[#52574E] space-y-1 leading-relaxed">
-                <div className="font-bold text-[#1B1F1C]">نطاق الحماية والحذف:</div>
+              <div className="bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3.5 text-[#52574E] dark:text-[#B5BFB7] space-y-1 leading-relaxed">
+                <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">نطاق الحماية والحذف:</div>
                 <div>• سيتم حذف مستندات هذه الأسئلة من Firestore ومنع عودة أسئلة البنك المدمج المحذوفة عند تحديث الصفحة.</div>
                 <div>• لن يتم حذف أي فئة رئيسية أو فرعية، ولا صور Cloudinary، ولا بيانات المباريات أو المستخدمين.</div>
               </div>
 
               {deleteModalError && (
-                <div className="bg-rose-50 border border-rose-300 text-rose-800 rounded-xl p-3 font-semibold">
+                <div className="bg-rose-50 dark:bg-rose-950/50 border border-rose-300 dark:border-rose-700/60 text-rose-800 dark:text-rose-200 rounded-xl p-3 font-semibold">
                   {deleteModalError}
                 </div>
               )}
 
-              <div className="pt-2 border-t border-[#E5E8DD] flex flex-wrap items-center justify-end gap-2.5">
+              <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-end gap-2.5">
                 <button
                   type="button"
                   disabled={actionLoading}
@@ -7686,7 +7694,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     setDeleteConfirmModal(null);
                     setDeleteModalError(null);
                   }}
-                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F5E9] text-[#1B1F1C] font-semibold cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold cursor-pointer"
                 >
                   إلغاء
                 </button>

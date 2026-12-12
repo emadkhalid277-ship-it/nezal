@@ -61,10 +61,10 @@ export const ResumeMatchModal: React.FC<ResumeMatchModalProps> = ({
       bodyClassName="p-5 sm:p-6 space-y-5 overflow-y-auto flex-1"
     >
       {/* Match Snapshot Card */}
-      <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-4 space-y-3">
-        <div className="flex items-center justify-between border-b border-[#E5E8DD] pb-2.5 text-xs">
-          <span className="font-bold text-[#14543D]">{formattedDate}</span>
-          <span className="font-mono tabular-nums font-semibold text-[#52574E]">
+      <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-3">
+        <div className="flex items-center justify-between border-b border-[#E5E8DD] dark:border-[#2B3830] pb-2.5 text-xs">
+          <span className="font-bold text-[#14543D] dark:text-[#5CE0A4]">{formattedDate}</span>
+          <span className="font-mono tabular-nums font-semibold text-[#52574E] dark:text-[#B5BFB7]">
             {questionsCount} أسئلة ملعوبة
           </span>
         </div>
@@ -74,18 +74,18 @@ export const ResumeMatchModal: React.FC<ResumeMatchModalProps> = ({
           {match.teams.map((t) => (
             <div
               key={t.id}
-              className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-xl px-3 py-2.5 flex items-center justify-between gap-2"
+              className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl px-3 py-2.5 flex items-center justify-between gap-2"
             >
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   className="w-3 h-3 rounded-sm shrink-0"
                   style={{ backgroundColor: t.color }}
                 />
-                <span className="text-xs font-bold text-[#1B1F1C] truncate">
+                <span className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                   {t.name}
                 </span>
               </div>
-              <span className="font-mono tabular-nums text-xs font-bold text-[#14543D] shrink-0">
+              <span className="font-mono tabular-nums text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] shrink-0">
                 {t.score}
               </span>
             </div>
@@ -109,7 +109,7 @@ export const ResumeMatchModal: React.FC<ResumeMatchModalProps> = ({
           onClick={onStartNew}
           className={`${UI_CLASSES.btnOutline} w-full min-h-[46px] text-sm`}
         >
-          <RotateCcw className="w-4 h-4 text-[#52574E]" />
+          <RotateCcw className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7]" />
           <span>لعبة جديدة</span>
         </button>
       </div>

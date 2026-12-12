@@ -226,7 +226,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
     >
       <div
         onClick={(e) => e.stopPropagation()}
-        className="w-full max-w-3xl bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
+        className="w-full max-w-3xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-2xl overflow-hidden shadow-2xl max-h-[94dvh] sm:max-h-[92dvh] flex flex-col"
       >
         {/* Modal Header */}
         <div className="bg-[#14543D] text-white px-5 sm:px-6 py-4 flex items-center justify-between gap-3 shrink-0">
@@ -256,9 +256,9 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
           <div className="grid grid-cols-1 md:grid-cols-12 gap-6 items-start">
             {/* Interactive Crop Canvas */}
             <div className="md:col-span-7 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#1B1F1C]">
+              <div className="flex flex-wrap items-center justify-between gap-2 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 <span className="flex items-center gap-1.5">
-                  <Move className="w-4 h-4 text-[#14543D]" />
+                  <Move className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
                   <span>اسحب الصورة لضبط مكانها داخل المربع</span>
                 </span>
 
@@ -276,14 +276,14 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
                 <button
                   type="button"
                   onClick={() => filePickerRef.current?.click()}
-                  className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F7F8F1] hover:bg-[#E5E8DD]/70 border border-[#E5E8DD] text-xs font-bold text-[#14543D] flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="min-h-[44px] sm:min-h-[38px] px-3 py-1.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD]/70 border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <Upload className="w-3.5 h-3.5" />
                   <span>اختيار صورة أخرى</span>
                 </button>
               </div>
 
-              <div className="relative aspect-square w-full max-w-[340px] mx-auto rounded-2xl overflow-hidden border-2 border-[#14543D] bg-[#F7F8F1] shadow-inner">
+              <div className="relative aspect-square w-full max-w-[340px] mx-auto rounded-2xl overflow-hidden border-2 border-[#14543D] dark:border-[#5CE0A4]/50 bg-[#F7F8F1] dark:bg-[#1E2722] shadow-inner">
                 <canvas
                   ref={canvasRef}
                   onPointerDown={handlePointerDown}
@@ -306,8 +306,8 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
               </div>
 
               {/* Zoom & Reset Controls */}
-              <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl p-3.5 flex items-center gap-3">
-                <ZoomOut className="w-4 h-4 text-[#52574E] shrink-0" />
+              <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3.5 flex items-center gap-3">
+                <ZoomOut className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
                 <input
                   type="range"
                   min={1}
@@ -318,7 +318,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
                   className="w-full accent-[#14543D] cursor-pointer"
                   aria-label="تكبير وتصغير الصورة"
                 />
-                <ZoomIn className="w-4 h-4 text-[#14543D] shrink-0" />
+                <ZoomIn className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4] shrink-0" />
                 <button
                   type="button"
                   onClick={() => {
@@ -326,7 +326,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
                     setOffset({ x: 0, y: 0 });
                   }}
                   title="إعادة ضبط التوسيط"
-                  className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FFFFFF] hover:bg-[#E5E8DD]/70 border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
+                  className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-[#E5E8DD]/70 border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5 shrink-0 cursor-pointer transition-colors"
                 >
                   <RotateCcw className="w-3.5 h-3.5" />
                   <span>توسيط</span>
@@ -336,7 +336,7 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
 
             {/* Live Card Preview & Current Image Comparison */}
             <div className="md:col-span-5 space-y-4">
-              <div className="text-xs font-bold text-[#1B1F1C]">
+              <div className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 معاينة شكل البطاقة قبل الحفظ:
               </div>
 
@@ -362,15 +362,15 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
               </div>
 
               {currentImageUrl && (
-                <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl p-3 flex items-center gap-3">
+                <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3 flex items-center gap-3">
                   <img
                     src={currentImageUrl}
                     alt="الصورة الحالية"
-                    className="w-12 h-12 rounded-lg object-cover border border-[#E5E8DD] shrink-0"
+                    className="w-12 h-12 rounded-lg object-cover border border-[#E5E8DD] dark:border-[#2B3830] shrink-0"
                   />
                   <div className="text-xs space-y-0.5 min-w-0">
-                    <div className="font-bold text-[#1B1F1C]">الصورة الحالية</div>
-                    <div className="text-[#52574E]">
+                    <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">الصورة الحالية</div>
+                    <div className="text-[#52574E] dark:text-[#B5BFB7]">
                       سيتم استبدالها بالصورة الجديدة عند الحفظ.
                     </div>
                   </div>
@@ -381,12 +381,12 @@ export const ImageCropModal: React.FC<ImageCropModalProps> = ({
         </div>
 
         {/* Modal Footer */}
-        <div className="px-5 sm:px-6 py-4 bg-[#F7F8F1] border-t border-[#E5E8DD] flex flex-wrap items-center justify-end gap-3 shrink-0">
+        <div className="px-5 sm:px-6 py-4 bg-[#F7F8F1] dark:bg-[#1E2722] border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-end gap-3 shrink-0">
           <button
             type="button"
             onClick={onClose}
             disabled={saving}
-            className="min-h-[44px] sm:min-h-[42px] px-5 py-2 rounded-xl bg-[#FFFFFF] hover:bg-[#E5E8DD]/70 border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] cursor-pointer disabled:opacity-50 transition-colors"
+            className="min-h-[44px] sm:min-h-[42px] px-5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-[#E5E8DD]/70 border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] cursor-pointer disabled:opacity-50 transition-colors"
           >
             إلغاء
           </button>

@@ -68,7 +68,7 @@ export const PWAInstallButton: React.FC<PWAInstallButtonProps> = ({
               : 'تنزيل وتثبيت تطبيق نِزال (PWA)'
           }
           aria-label="تنزيل التطبيق"
-          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 min-h-[40px] py-1.5 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] active:scale-[0.98] text-white border border-[#14543D] text-xs font-bold shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
+          className="hidden sm:inline-flex items-center gap-1.5 px-3.5 min-h-[40px] py-1.5 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] active:scale-[0.98] text-white border border-[#14543D] dark:border-[#5CE0A4]/50 text-xs font-bold shadow-xs transition-all cursor-pointer whitespace-nowrap shrink-0"
         >
           <span>تنزيل التطبيق</span>
           <Download className="w-4 h-4 text-[#F07842] shrink-0" />
@@ -114,7 +114,7 @@ export const PWAInstallBanner: React.FC = () => {
       <div
         role="region"
         aria-label="تثبيت تطبيق نِزال"
-        className="fixed bottom-[68px] sm:bottom-4 left-3 right-3 sm:left-6 sm:right-auto sm:max-w-sm z-40 bg-[#FFFFFF] border border-[#14543D]/25 rounded-2xl p-4 shadow-xl flex items-start gap-3"
+        className="fixed bottom-[68px] sm:bottom-4 left-3 right-3 sm:left-6 sm:right-auto sm:max-w-sm z-40 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#14543D]/25 dark:border-[#5CE0A4]/30 rounded-2xl p-4 shadow-xl flex items-start gap-3"
       >
         <div className="w-11 h-11 rounded-xl bg-[#14543D] flex items-center justify-center shrink-0 overflow-hidden p-1">
           <img
@@ -127,10 +127,10 @@ export const PWAInstallBanner: React.FC = () => {
         <div className="flex-1 min-w-0 space-y-2">
           <div className="flex items-start justify-between gap-2">
             <div>
-              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 ثبّت تطبيق نِزال على جهازك
               </h3>
-              <p className="text-xs text-[#52574E] leading-relaxed">
+              <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
                 {isIOS
                   ? 'أضفه إلى الشاشة الرئيسية للعب المحلي دون إنترنت بملء الشاشة.'
                   : 'وصول أسرع وتجربة تطبيق متكاملة مع اللعب المحلي دون إنترنت.'}
@@ -140,7 +140,7 @@ export const PWAInstallBanner: React.FC = () => {
               type="button"
               onClick={dismissBanner}
               aria-label="إغلاق إشعار التثبيت"
-              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-xl text-[#52574E] hover:bg-[#F3F5E9] hover:text-[#1B1F1C] cursor-pointer shrink-0 transition-colors"
+              className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-xl text-[#52574E] dark:text-[#B5BFB7] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] cursor-pointer shrink-0 transition-colors"
             >
               <X className="w-4 h-4" />
             </button>
@@ -158,7 +158,7 @@ export const PWAInstallBanner: React.FC = () => {
             <button
               type="button"
               onClick={dismissBanner}
-              className="min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold text-[#52574E] hover:text-[#1B1F1C] hover:bg-[#F3F5E9] cursor-pointer transition-colors"
+              className="min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722] cursor-pointer transition-colors"
             >
               لاحقاً
             </button>
@@ -181,7 +181,7 @@ export const IOSInstallGuideModal: React.FC<{ onClose: () => void }> = ({
     onClose={onClose}
     title="تثبيت نِزال على iPhone و iPad"
     icon={
-      <div className="w-9 h-9 rounded-xl bg-[#EAF2EE] text-[#14543D] flex items-center justify-center">
+      <div className="w-9 h-9 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center">
         <Smartphone className="w-5 h-5" />
       </div>
     }
@@ -198,23 +198,23 @@ export const IOSInstallGuideModal: React.FC<{ onClose: () => void }> = ({
       </button>
     }
   >
-    <p className="text-xs sm:text-sm text-[#52574E] leading-relaxed">
+    <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
       لتشغيل نِزال كتطبيق مستقل واللعب محلياً دون إنترنت على أجهزة Apple، افتح
       الموقع عبر متصفح <strong>Safari</strong> واتبع الخطوات التالية:
     </p>
 
-    <ol className="space-y-3 text-xs sm:text-sm text-[#1B1F1C]">
-      <li className="p-3 rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] flex items-center gap-3">
+    <ol className="space-y-3 text-xs sm:text-sm text-[#1B1F1C] dark:text-[#F1F4EE]">
+      <li className="p-3 rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center gap-3">
         <span className="w-7 h-7 rounded-lg bg-[#14543D] text-white font-mono font-bold flex items-center justify-center shrink-0">
           1
         </span>
         <span className="flex items-center gap-1.5 flex-wrap">
           اضغط على زر <strong>المشاركة</strong>
-          <Share className="w-4 h-4 text-[#14543D] inline" />
+          <Share className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4] inline" />
           في شريط متصفح Safari.
         </span>
       </li>
-      <li className="p-3 rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] flex items-center gap-3">
+      <li className="p-3 rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center gap-3">
         <span className="w-7 h-7 rounded-lg bg-[#F07842] text-white font-mono font-bold flex items-center justify-center shrink-0">
           2
         </span>
@@ -224,7 +224,7 @@ export const IOSInstallGuideModal: React.FC<{ onClose: () => void }> = ({
           (Add to Home Screen).
         </span>
       </li>
-      <li className="p-3 rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] flex items-center gap-3">
+      <li className="p-3 rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center gap-3">
         <span className="w-7 h-7 rounded-lg bg-[#14543D] text-white font-mono font-bold flex items-center justify-center shrink-0">
           3
         </span>
@@ -247,7 +247,7 @@ const BrowserInstallGuideModal: React.FC<{
     onClose={onClose}
     title="تنزيل وتثبيت تطبيق نِزال"
     icon={
-      <div className="w-9 h-9 rounded-xl bg-[#EAF2EE] text-[#14543D] flex items-center justify-center">
+      <div className="w-9 h-9 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center">
         <MonitorDown className="w-5 h-5" />
       </div>
     }
@@ -266,7 +266,7 @@ const BrowserInstallGuideModal: React.FC<{
   >
     {canPromptNative ? (
       <div className="space-y-4">
-        <p className="text-xs sm:text-sm text-[#52574E] leading-relaxed">
+        <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
           أصبح متصفحك جاهزاً لتثبيت تطبيق نِزال مباشرة على جهازك للعب المحلي دون
           إنترنت والوصول السريع.
         </p>
@@ -282,7 +282,7 @@ const BrowserInstallGuideModal: React.FC<{
     ) : (
       <div className="space-y-3">
         {isInIframe ? (
-          <div className="p-3.5 rounded-2xl bg-[#FEF2EC] border border-[#F07842]/30 text-xs sm:text-sm text-[#1B1F1C] leading-relaxed flex items-start gap-2.5">
+          <div className="p-3.5 rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/30 text-xs sm:text-sm text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed flex items-start gap-2.5">
             <ExternalLink className="w-4 h-4 text-[#F07842] shrink-0 mt-0.5" />
             <span>
               أنت تتصفح التطبيق حالياً داخل نافذة معاينة. لتفعيل التثبيت
@@ -291,23 +291,23 @@ const BrowserInstallGuideModal: React.FC<{
             </span>
           </div>
         ) : (
-          <p className="text-xs sm:text-sm text-[#52574E] leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
             إذا لم تظهر نافذة التثبيت التلقائية من المتصفح، يمكنك تثبيت تطبيق
             نِزال يدوياً في ثوانٍ عبر متصفحك:
           </p>
         )}
 
-        <ol className="space-y-2.5 text-xs sm:text-sm text-[#1B1F1C]">
-          <li className="p-3 rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] flex items-center gap-3">
+        <ol className="space-y-2.5 text-xs sm:text-sm text-[#1B1F1C] dark:text-[#F1F4EE]">
+          <li className="p-3 rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center gap-3">
             <span className="w-7 h-7 rounded-lg bg-[#14543D] text-white font-mono font-bold flex items-center justify-center shrink-0">
               1
             </span>
             <span className="flex items-center gap-1.5 flex-wrap">
               اضغط على أيقونة التثبيت في شريط العنوان أو قائمة المتصفح
-              <MoreVertical className="w-4 h-4 text-[#14543D] inline" />.
+              <MoreVertical className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4] inline" />.
             </span>
           </li>
-          <li className="p-3 rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] flex items-center gap-3">
+          <li className="p-3 rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center gap-3">
             <span className="w-7 h-7 rounded-lg bg-[#F07842] text-white font-mono font-bold flex items-center justify-center shrink-0">
               2
             </span>

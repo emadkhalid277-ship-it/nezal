@@ -7,7 +7,7 @@ import { matchesSubcategoryQuestion } from '../services/questionService';
 
 export const DEFAULT_QUESTION_DEDUP_SETTINGS: QuestionDedupSettings = {
   id: 'question_dedup',
-  allowRepeatAfterExhaustion: false,
+  allowRepeatAfterExhaustion: true,
   trackSpectators: false,
 };
 
@@ -111,11 +111,24 @@ export function selectNextQuestionForSlot(
   // Exclude questions already used in the current round
   const notUsedInRound = candidates.filter((q) => !roundUsedSet.has(q.id));
   if (notUsedInRound.length === 0) {
+    if (!allowRepeatAfterExhaustion) {
+      return {
+        question: null,
+        hasAnyBankQuestions: true,
+        isExhausted: true,
+        isRepeatedFallback: false,
+        unseenCount: 0,
+      };
+    }
+    const roundFallbackPool = candidates.filter(
+      (q) => !pinnedByOtherTiles.has(q.id)
+    );
+    const chosenRoundFallback = roundFallbackPool[0] || candidates[0];
     return {
-      question: null,
+      question: chosenRoundFallback,
       hasAnyBankQuestions: true,
       isExhausted: true,
-      isRepeatedFallback: false,
+      isRepeatedFallback: true,
       unseenCount: 0,
     };
   }
@@ -170,11 +183,15 @@ export function selectNextQuestionForSlot(
     };
   }
 
-  // Admin explicitly enabled replaying old questions AFTER exhausting all new ones
+  // Repeat previously seen questions seamlessly as normal questions AFTER exhausting all unseen ones
   const fallbackPool = notUsedInRound.filter(
     (q) => !pinnedByOtherTiles.has(q.id)
   );
-  const chosenFallback = fallbackPool[0] || notUsedInRound[0];
+  const fallbackFreshSession = fallbackPool.filter(
+    (q) => !sessionUsedSet.has(q.id)
+  );
+  const chosenFallback =
+    fallbackFreshSession[0] || fallbackPool[0] || notUsedInRound[0];
 
   return {
     question: chosenFallback,

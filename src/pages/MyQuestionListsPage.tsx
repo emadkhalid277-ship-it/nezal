@@ -549,13 +549,13 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
   if (!user) {
     return (
       <div className="max-w-[800px] mx-auto px-3 sm:px-6 py-8 md:py-16 text-center space-y-6">
-        <div className="w-20 h-20 rounded-3xl bg-[#14543D]/10 text-[#14543D] flex items-center justify-center mx-auto shadow-inner">
+        <div className="w-20 h-20 rounded-3xl bg-[#14543D]/10 dark:bg-[#143326] text-[#14543D] flex items-center justify-center mx-auto shadow-inner">
           <BookOpen className="w-10 h-10" />
         </div>
-        <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1B1F1C]">
+        <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#1B1F1C] dark:text-[#F1F4EE]">
           قائمتي الخاصة — بنك الأسئلة الشخصي
         </h1>
-        <p className="text-sm sm:text-base text-[#52574E] max-w-lg mx-auto leading-relaxed">
+        <p className="text-sm sm:text-base text-[#52574E] dark:text-[#B5BFB7] max-w-lg mx-auto leading-relaxed">
           سجل دخولك لتتمكن من إنشاء قوائم أسئلتك المخصصة، وإضافة أسئلتك وإجاباتها، والمساهمة مع مجتمع «نِزال» في بناء بنك الأسئلة الشامل.
         </p>
         <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-center gap-3 pt-2">
@@ -569,7 +569,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
           <button
             type="button"
             onClick={onNavigateHome}
-            className={`${UI_CLASSES.btnOutline} w-full sm:w-auto px-5 min-h-[46px] text-[#52574E]`}
+            className={`${UI_CLASSES.btnOutline} w-full sm:w-auto px-5 min-h-[46px] text-[#52574E] dark:text-[#B5BFB7]`}
           >
             العودة للرئيسية
           </button>
@@ -591,16 +591,16 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
       )}
 
       {/* Page Header */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-4 sm:p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 shadow-xs">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-4 sm:p-6 md:p-8 flex flex-col md:flex-row md:items-center justify-between gap-4 sm:gap-6 shadow-xs">
         <div className="space-y-2">
           <div className="flex items-center gap-2 text-xs font-bold text-[#F07842]">
             <Sparkles className="w-4 h-4" />
             <span>بنك الأسئلة الشخصي ومساهمات الأعضاء</span>
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#14543D]">
+          <h1 className="font-display text-2xl sm:text-3xl font-extrabold text-[#14543D] dark:text-[#5CE0A4]">
             قائمتي الخاصة
           </h1>
-          <p className="text-xs sm:text-sm text-[#52574E] max-w-2xl leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] max-w-2xl leading-relaxed">
             أنشئ قوائم أسئلتك المخصصة لمناسباتك أو أصدقائك، واصنع أسئلة مصورة أو نصية مباشرة، وشاركها مع مجتمع «نِزال» عبر زر «إرسال للمراجعة» لتُعتمد رسمياً في اللعبة!
           </p>
         </div>
@@ -630,10 +630,10 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
       <div className="grid grid-cols-1 lg:grid-cols-4 gap-6">
         {/* SIDEBAR: User Lists Selector */}
         <div className="lg:col-span-1 space-y-4">
-          <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 space-y-3 shadow-xs">
-            <div className="flex items-center justify-between pb-2 border-b border-[#E5E8DD]">
-              <div className="flex items-center gap-2 text-xs font-bold text-[#1B1F1C]">
-                <FolderTree className="w-4 h-4 text-[#14543D]" />
+          <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-3 shadow-xs">
+            <div className="flex items-center justify-between pb-2 border-b border-[#E5E8DD] dark:border-[#2B3830]">
+              <div className="flex items-center gap-2 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                <FolderTree className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
                 <span className="tabular-nums">قوائمي ({lists.length})</span>
               </div>
               <button
@@ -647,14 +647,14 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
             </div>
 
             {loadingLists ? (
-              <div className="py-6 text-center text-xs text-[#52574E]">جارٍ تحميل القوائم...</div>
+              <div className="py-6 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">جارٍ تحميل القوائم...</div>
             ) : lists.length === 0 ? (
               <div className="py-8 text-center space-y-3">
-                <p className="text-xs text-[#666B62]">لم تنشئ أي قائمة بعد.</p>
+                <p className="text-xs text-[#666B62] dark:text-[#8E9A92]">لم تنشئ أي قائمة بعد.</p>
                 <button
                   type="button"
                   onClick={openCreateListModal}
-                  className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-lg bg-[#EAF2EE] text-[#14543D] text-xs font-bold hover:bg-[#D7E6DF] cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-lg bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] text-xs font-bold hover:bg-[#D7E6DF] cursor-pointer"
                 >
                   + أنشئ أول قائمة
                 </button>
@@ -669,14 +669,14 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                       onClick={() => setActiveListId(l.id)}
                       className={`group p-3 rounded-xl border text-right cursor-pointer transition-all flex items-center justify-between gap-2 ${
                         isActive
-                          ? 'bg-[#EAF2EE] border-[#14543D]/30 text-[#14543D]'
-                          : 'bg-[#F7F8F1] hover:bg-[#F3F5E9] border-[#E5E8DD] text-[#1B1F1C]'
+                          ? 'bg-[#EAF2EE] dark:bg-[#143326] border-[#14543D]/30 dark:border-[#5CE0A4]/35 text-[#14543D] dark:text-[#5CE0A4]'
+                          : 'bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE]'
                       }`}
                     >
                       <div className="min-w-0 flex-1">
                         <div className="font-bold text-xs truncate">{l.name}</div>
                         {l.description && (
-                          <div className="text-[11px] text-[#52574E] truncate">{l.description}</div>
+                          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">{l.description}</div>
                         )}
                       </div>
 
@@ -687,7 +687,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                             e.stopPropagation();
                             openEditListModal(l);
                           }}
-                          className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-lg text-[#52574E] hover:text-[#14543D] hover:bg-black/5 transition-colors cursor-pointer"
+                          className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-lg text-[#52574E] dark:text-[#B5BFB7] hover:text-[#14543D] dark:hover:text-[#5CE0A4] hover:bg-black/5 transition-colors cursor-pointer"
                           title="تعديل القائمة"
                           aria-label={`تعديل القائمة ${l.name}`}
                         >
@@ -699,7 +699,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                             e.stopPropagation();
                             handleDeleteList(l.id, l.name);
                           }}
-                          className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-lg text-[#52574E] hover:text-rose-600 hover:bg-rose-50 transition-colors cursor-pointer"
+                          className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-lg text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 transition-colors cursor-pointer"
                           title="حذف القائمة"
                           aria-label={`حذف القائمة ${l.name}`}
                         >
@@ -707,7 +707,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                         </button>
                         <ChevronRight
                           className={`w-4 h-4 transition-transform ${
-                            isActive ? 'rotate-180 text-[#14543D]' : 'text-[#666B62]'
+                            isActive ? 'rotate-180 text-[#14543D] dark:text-[#5CE0A4]' : 'text-[#666B62] dark:text-[#8E9A92]'
                           }`}
                         />
                       </div>
@@ -724,20 +724,20 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
           {activeList ? (
             <>
               {/* Active List Banner & Tools */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E5E8DD]">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-4 border-b border-[#E5E8DD] dark:border-[#2B3830]">
                   <div>
                     <div className="text-xs font-bold text-[#F07842]">القائمة المفتوحة</div>
-                    <h2 className="font-display text-xl font-bold text-[#1B1F1C]">{activeList.name}</h2>
+                    <h2 className="font-display text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{activeList.name}</h2>
                     {activeList.description && (
-                      <p className="text-xs text-[#52574E] mt-0.5">{activeList.description}</p>
+                      <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] mt-0.5">{activeList.description}</p>
                     )}
                   </div>
                   <div className="flex items-center gap-2">
                     <button
                       type="button"
                       onClick={() => openEditListModal(activeList)}
-                      className="min-h-[44px] sm:min-h-[40px] px-3 py-1.5 rounded-xl border border-[#E5E8DD] text-xs font-bold text-[#52574E] hover:text-[#14543D] hover:bg-[#F7F8F1] flex items-center gap-1 cursor-pointer transition-colors"
+                      className="min-h-[44px] sm:min-h-[40px] px-3 py-1.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#14543D] dark:hover:text-[#5CE0A4] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>تعديل</span>
@@ -756,14 +756,14 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                 {/* Search & Filters Bar */}
                 <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
                   <div className="relative min-w-0 w-full sm:flex-1 sm:min-w-[200px]">
-                    <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[#666B62]" />
+                    <Search className="w-4 h-4 absolute right-3 top-1/2 -translate-y-1/2 text-[#666B62] dark:text-[#8E9A92]" />
                     <input
                       type="text"
                       value={searchQuery}
                       onChange={(e) => setSearchQuery(e.target.value)}
                       placeholder="ابحث في الأسئلة أو الإجابات..."
                       aria-label="ابحث في الأسئلة أو الإجابات"
-                      className="w-full min-h-[42px] pl-3 pr-9 py-2 text-xs bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] placeholder:text-[#666B62] focus:bg-white focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 transition-colors"
+                      className="w-full min-h-[42px] pl-3 pr-9 py-2 text-xs bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:bg-white dark:focus:bg-[#171E1A] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 transition-colors"
                     />
                   </div>
 
@@ -772,7 +772,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                       value={statusFilter}
                       onChange={(e) => setStatusFilter(e.target.value)}
                       aria-label="تصفية حسب الحالة"
-                      className="min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] font-medium focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                      className="min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] font-medium focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
                     >
                       <option value="all">جميع الحالات</option>
                       <option value="draft">مسودة (غير مرسل)</option>
@@ -785,7 +785,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                       value={pointsFilter}
                       onChange={(e) => setPointsFilter(e.target.value)}
                       aria-label="تصفية حسب النقاط"
-                      className="min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] font-medium focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                      className="min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] font-medium focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
                     >
                       <option value="all">جميع النقاط</option>
                       <option value="100">100 نقطة</option>
@@ -798,7 +798,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                     <button
                       type="button"
                       onClick={() => loadQuestionsForList(activeList.id)}
-                      className="min-w-[42px] min-h-[42px] rounded-xl bg-[#F7F8F1] hover:bg-[#E5E8DD] text-[#52574E] hover:text-[#14543D] border border-[#E5E8DD] flex items-center justify-center cursor-pointer transition-colors"
+                      className="min-w-[42px] min-h-[42px] rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#14543D] dark:hover:text-[#5CE0A4] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-center cursor-pointer transition-colors"
                       title="تحديث الأسئلة"
                       aria-label="تحديث الأسئلة"
                     >
@@ -838,10 +838,10 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                     return (
                       <div
                         key={q.id}
-                        className="bg-[#FFFFFF] border border-[#E5E8DD] hover:border-[#14543D]/30 rounded-2xl p-4 sm:p-5 space-y-3 transition-all shadow-xs"
+                        className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#14543D]/30 rounded-2xl p-4 sm:p-5 space-y-3 transition-all shadow-xs"
                       >
                         {/* Card Header: Category & Points & Status Badge */}
-                        <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[#E5E8DD]/60">
+                        <div className="flex flex-wrap items-center justify-between gap-2.5 pb-2.5 border-b border-[#E5E8DD]/60 dark:border-[#2B3830]/60">
                           <div className="flex items-center gap-2 flex-wrap">
                             <StatusBadge tone="green">
                               {q.mainCategory} · {q.category}
@@ -886,10 +886,10 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                                       reason: q.rejectionReason || 'لم يحدد المشرف سبباً.',
                                     })
                                   }
-                                  className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-lg bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold flex items-center gap-1 hover:bg-rose-100 cursor-pointer transition-colors"
+                                  className="min-h-[44px] sm:min-h-[32px] px-2.5 py-1 rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 text-[11px] font-bold flex items-center gap-1 hover:bg-rose-100 cursor-pointer transition-colors"
                                   title="اضغط لعرض سبب الرفض"
                                 >
-                                  <XCircle className="w-3 h-3 text-rose-600" />
+                                  <XCircle className="w-3 h-3 text-rose-600 dark:text-rose-400" />
                                   <span>مرفوض (عرض السبب)</span>
                                 </button>
                             )}
@@ -903,7 +903,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                               <img
                                 src={q.imageUrl}
                                 alt={q.imageDescription || 'صورة السؤال'}
-                                className="w-24 h-24 object-cover rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] cursor-pointer"
+                                className="w-24 h-24 object-cover rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] cursor-pointer"
                                 onClick={() => setPreviewImageUrl(q.imageUrl || null)}
                               />
                               <button
@@ -919,23 +919,23 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                           )}
 
                           <div className="flex-1 space-y-1.5 min-w-0">
-                            <h4 className="font-bold text-sm text-[#1B1F1C] leading-relaxed">
+                            <h4 className="font-bold text-sm text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed">
                               {q.questionText}
                             </h4>
 
-                            <div className="p-3 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] space-y-1 text-xs">
+                            <div className="p-3 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1 text-xs">
                               <div>
-                                <span className="font-bold text-[#14543D]">الإجابة الصحيحة: </span>
-                                <span className="text-[#1B1F1C]">{q.correctAnswer}</span>
+                                <span className="font-bold text-[#14543D] dark:text-[#5CE0A4]">الإجابة الصحيحة: </span>
+                                <span className="text-[#1B1F1C] dark:text-[#F1F4EE]">{q.correctAnswer}</span>
                               </div>
                               {q.explanation && (
-                                <div className="text-[11px] text-[#52574E]">
-                                  <span className="font-bold text-[#52574E]">الشرح: </span>
+                                <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
+                                  <span className="font-bold text-[#52574E] dark:text-[#B5BFB7]">الشرح: </span>
                                   <span>{q.explanation}</span>
                                 </div>
                               )}
                               {q.source && (
-                                <div className="text-[10px] text-[#666B62]">
+                                <div className="text-[10px] text-[#666B62] dark:text-[#8E9A92]">
                                   <span>المصدر: {q.source}</span>
                                 </div>
                               )}
@@ -944,8 +944,8 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                         </div>
 
                         {/* Card Footer: Actions */}
-                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#E5E8DD]/60">
-                          <div className="text-[10px] text-[#666B62]">
+                        <div className="flex items-center justify-between gap-3 pt-2 border-t border-[#E5E8DD]/60 dark:border-[#2B3830]/60">
+                          <div className="text-[10px] text-[#666B62] dark:text-[#8E9A92]">
                             أُضيف في {new Date(q.createdAt).toLocaleDateString('ar-SA')}
                           </div>
 
@@ -967,7 +967,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                             <button
                               type="button"
                               onClick={() => openEditQuestionModal(q)}
-                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl text-[#52574E] hover:text-[#14543D] hover:bg-[#F7F8F1] border border-transparent hover:border-[#E5E8DD] flex items-center justify-center cursor-pointer transition-colors"
+                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl text-[#52574E] dark:text-[#B5BFB7] hover:text-[#14543D] dark:hover:text-[#5CE0A4] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] border border-transparent hover:border-[#E5E8DD] dark:hover:border-[#2B3830] flex items-center justify-center cursor-pointer transition-colors"
                               title="تعديل السؤال"
                               aria-label="تعديل السؤال"
                             >
@@ -977,7 +977,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                             <button
                               type="button"
                               onClick={() => handleDeleteQuestion(q)}
-                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl text-[#52574E] hover:text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer transition-colors"
+                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center cursor-pointer transition-colors"
                               title="حذف السؤال"
                               aria-label="حذف السؤال"
                             >
@@ -993,7 +993,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
             </>
           ) : (
             <EmptyState
-              icon={<FolderPlus className="w-7 h-7 text-[#14543D]" />}
+              icon={<FolderPlus className="w-7 h-7 text-[#14543D] dark:text-[#5CE0A4]" />}
               title="اختر أو أنشئ قائمة للبدء"
               description="يمكنك تنظيم أسئلتك في قوائم متعددة، مثل «أسئلة كروية مع الأصدقاء» أو «تحديات الأنمي»."
               action={
@@ -1023,7 +1023,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
       >
         <form onSubmit={handleSaveList} className="space-y-4 text-right">
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#1B1F1C]">
+            <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               اسم القائمة <span className="text-rose-500">*</span>
             </label>
             <input
@@ -1032,18 +1032,18 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
               value={listFormName}
               onChange={(e) => setListFormName(e.target.value)}
               placeholder="مثال: أسئلة العائلة، أساطير ون بيس..."
-              className="w-full min-h-[44px] px-3.5 py-2 text-xs sm:text-sm bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] focus:bg-white focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+              className="w-full min-h-[44px] px-3.5 py-2 text-xs sm:text-sm bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] focus:bg-white dark:focus:bg-[#171E1A] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#1B1F1C]">وصف القائمة (اختياري)</label>
+            <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">وصف القائمة (اختياري)</label>
             <textarea
               rows={3}
               value={listFormDesc}
               onChange={(e) => setListFormDesc(e.target.value)}
               placeholder="ملاحظات أو وصف للقائمة..."
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] focus:bg-white focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+              className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] focus:bg-white dark:focus:bg-[#171E1A] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
 
@@ -1083,7 +1083,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
           {/* Category Selectors */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#1B1F1C]">
+              <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 التصنيف الرئيسي <span className="text-rose-500">*</span>
               </label>
               <select
@@ -1096,7 +1096,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                   );
                   setFormSubcatId(matchingSubs[0]?.id || '');
                 }}
-                className="w-full min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] focus:bg-white focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                className="w-full min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] focus:bg-white dark:focus:bg-[#171E1A] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
               >
                 {mainCategories
                   .filter((m) => m.isActive)
@@ -1109,13 +1109,13 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
             </div>
 
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#1B1F1C]">
+              <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 التصنيف الفرعي <span className="text-rose-500">*</span>
               </label>
               <select
                 value={formSubcatId}
                 onChange={(e) => setFormSubcatId(e.target.value)}
-                className="w-full min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] focus:bg-white focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                className="w-full min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] focus:bg-white dark:focus:bg-[#171E1A] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
               >
                 {availableSubcategories.map((s) => (
                   <option key={s.id} value={s.id}>
@@ -1128,7 +1128,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
 
           {/* Point Values Segmented Selector */}
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#1B1F1C]">
+            <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               قيمة السؤال والنقاط ({POINT_TO_DIFFICULTY[formPoints]})
             </label>
             <div className="grid grid-cols-3 sm:grid-cols-5 gap-2">
@@ -1141,8 +1141,8 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                     onClick={() => setFormPoints(pts)}
                     className={`py-2 min-h-[42px] text-xs font-mono font-bold tabular-nums rounded-xl border transition-all cursor-pointer ${
                       isSelected
-                        ? 'bg-[#14543D] text-white border-[#14543D] shadow-xs'
-                        : 'bg-[#F7F8F1] text-[#52574E] border-[#E5E8DD] hover:border-[#F07842]/50'
+                        ? 'bg-[#14543D] text-white border-[#14543D] dark:border-[#5CE0A4]/50 shadow-xs'
+                        : 'bg-[#F7F8F1] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/50'
                     }`}
                   >
                     {pts}
@@ -1154,7 +1154,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
 
           {/* Question Text */}
           <div className="space-y-1">
-            <label className="text-xs font-bold text-[#1B1F1C]">
+            <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               نص السؤال (مباشر ومحدد) <span className="text-rose-500">*</span>
             </label>
             <textarea
@@ -1163,13 +1163,13 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
               value={formQuestionText}
               onChange={(e) => setFormQuestionText(e.target.value)}
               placeholder="اكتب السؤال بصيغة مباشرة وواضحة..."
-              className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] focus:bg-white focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+              className="w-full px-3.5 py-2.5 text-xs sm:text-sm bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] focus:bg-white dark:focus:bg-[#171E1A] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
 
           {/* Correct Answer */}
           <div className="space-y-1">
-            <label className="text-xs font-bold text-[#1B1F1C]">
+            <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               الإجابة الصحيحة <span className="text-rose-500">*</span>
             </label>
             <input
@@ -1178,56 +1178,56 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
               value={formCorrectAnswer}
               onChange={(e) => setFormCorrectAnswer(e.target.value)}
               placeholder="الإجابة الصحيحة والدقيقة..."
-              className="w-full min-h-[42px] px-3.5 py-2 text-xs sm:text-sm bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] focus:bg-white focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+              className="w-full min-h-[42px] px-3.5 py-2 text-xs sm:text-sm bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] focus:bg-white dark:focus:bg-[#171E1A] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
 
           {/* Explanation & Source */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#1B1F1C]">شرح الإجابة (اختياري)</label>
+              <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">شرح الإجابة (اختياري)</label>
               <input
                 type="text"
                 value={formExplanation}
                 onChange={(e) => setFormExplanation(e.target.value)}
                 placeholder="معلومات إضافية توضيحية..."
-                className="w-full min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] focus:bg-white focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                className="w-full min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] focus:bg-white dark:focus:bg-[#171E1A] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
               />
             </div>
             <div className="space-y-1">
-              <label className="text-xs font-bold text-[#1B1F1C]">المصدر أو المرجع (اختياري)</label>
+              <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">المصدر أو المرجع (اختياري)</label>
               <input
                 type="text"
                 value={formSource}
                 onChange={(e) => setFormSource(e.target.value)}
                 placeholder="مثال: ويكيبيديا، موقع الفيفا..."
-                className="w-full min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl text-[#1B1F1C] focus:bg-white focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                className="w-full min-h-[42px] px-3 py-2 text-xs bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl text-[#1B1F1C] dark:text-[#F1F4EE] focus:bg-white dark:focus:bg-[#171E1A] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
               />
             </div>
           </div>
 
           {/* Optional Image Upload */}
           <div className="space-y-1.5 pt-1">
-            <label className="text-xs font-bold text-[#1B1F1C] flex items-center gap-1.5">
+            <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5">
               <ImageIcon className="w-3.5 h-3.5 text-[#F07842]" />
               <span>صورة السؤال (اختياري)</span>
             </label>
 
             {imagePreview ? (
-              <div className="flex items-center gap-3 p-3 bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl">
+              <div className="flex items-center gap-3 p-3 bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl">
                 <img
                   src={imagePreview}
                   alt="معاينة الصورة"
-                  className="w-16 h-16 object-cover rounded-lg border border-[#E5E8DD]"
+                  className="w-16 h-16 object-cover rounded-lg border border-[#E5E8DD] dark:border-[#2B3830]"
                 />
                 <div className="flex-1 min-w-0 space-y-1">
-                  <div className="text-xs font-bold text-[#1B1F1C]">صورة مرفقة بالسؤال</div>
+                  <div className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">صورة مرفقة بالسؤال</div>
                   <input
                     type="text"
                     value={formImageDesc}
                     onChange={(e) => setFormImageDesc(e.target.value)}
                     placeholder="وصف مختصر للصورة..."
-                    className="w-full min-h-[34px] px-2.5 py-1 text-[11px] bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg focus:outline-none focus:border-[#F07842]"
+                    className="w-full min-h-[34px] px-2.5 py-1 text-[11px] bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-lg focus:outline-none focus:border-[#F07842]"
                   />
                 </div>
                 <button
@@ -1235,17 +1235,17 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
                   disabled={actionLoading || uploadingImage}
                   onClick={handleRemoveImage}
                   aria-label="حذف الصورة المرفقة"
-                  className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-lg text-rose-600 hover:bg-rose-50 flex items-center justify-center cursor-pointer disabled:opacity-50"
+                  className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] rounded-lg text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/50 flex items-center justify-center cursor-pointer disabled:opacity-50"
                   title="حذف الصورة"
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
               </div>
             ) : (
-              <label className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-[#E5E8DD] hover:border-[#F07842]/50 rounded-xl cursor-pointer bg-[#F7F8F1] hover:bg-[#FEF2EC]/40 transition-colors">
-                <UploadCloud className="w-6 h-6 text-[#666B62] mb-1" />
-                <span className="text-xs font-bold text-[#14543D]">اضغط لرفع صورة من جهازك</span>
-                <span className="text-[10px] text-[#666B62]">صيغ مدعومة: JPG, PNG, WEBP (حتى 5 ميجابايت)</span>
+              <label className="flex flex-col items-center justify-center p-4 border-2 border-dashed border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/50 rounded-xl cursor-pointer bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#FEF2EC]/40 dark:hover:bg-[#2F1D16]/40 transition-colors">
+                <UploadCloud className="w-6 h-6 text-[#666B62] dark:text-[#8E9A92] mb-1" />
+                <span className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">اضغط لرفع صورة من جهازك</span>
+                <span className="text-[10px] text-[#666B62] dark:text-[#8E9A92]">صيغ مدعومة: JPG, PNG, WEBP (حتى 5 ميجابايت)</span>
                 <input
                   type="file"
                   accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
@@ -1257,7 +1257,7 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
           </div>
 
           {/* Form Buttons */}
-          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E8DD]">
+          <div className="flex items-center justify-end gap-2 pt-3 border-t border-[#E5E8DD] dark:border-[#2B3830]">
             <button
               type="button"
               disabled={actionLoading || uploadingImage}
@@ -1305,12 +1305,12 @@ export const MyQuestionListsPage: React.FC<MyQuestionListsPageProps> = ({
       >
         {viewingRejection && (
           <div className="space-y-3 text-xs text-right">
-            <div className="text-[#52574E] font-bold">السؤال:</div>
-            <div className="font-bold text-[#1B1F1C] p-3 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] leading-relaxed">
+            <div className="text-[#52574E] dark:text-[#B5BFB7] font-bold">السؤال:</div>
+            <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] p-3 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] leading-relaxed">
               {viewingRejection.questionText}
             </div>
-            <div className="text-[#52574E] font-bold pt-1">ملاحظة المشرف وسبب الرفض:</div>
-            <div className="p-3 rounded-xl bg-rose-50 text-rose-800 border border-rose-200 leading-relaxed">
+            <div className="text-[#52574E] dark:text-[#B5BFB7] font-bold pt-1">ملاحظة المشرف وسبب الرفض:</div>
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-800 dark:text-rose-200 border border-rose-200 dark:border-rose-800/60 leading-relaxed">
               {viewingRejection.reason}
             </div>
           </div>

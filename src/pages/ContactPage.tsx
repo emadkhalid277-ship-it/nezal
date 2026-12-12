@@ -70,9 +70,9 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         <button
           type="button"
           onClick={() => onNavigate('home')}
-          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FFFFFF] hover:bg-[#F7F8F1] border border-[#E5E8DD] text-xs sm:text-sm font-bold text-[#1B1F1C] flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
+          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] border border-[#E5E8DD] dark:border-[#2B3830] text-xs sm:text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-2 transition-colors cursor-pointer shadow-xs"
         >
-          <ArrowRight className="w-4 h-4 text-[#14543D]" />
+          <ArrowRight className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
           <span>الرجوع للرئيسية</span>
         </button>
 
@@ -89,17 +89,17 @@ export const ContactPage: React.FC<ContactPageProps> = ({
       </div>
 
       {/* Main Contact Card */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-5 sm:p-8 md:p-12 space-y-7 sm:space-y-10 shadow-xs">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-5 sm:p-8 md:p-12 space-y-7 sm:space-y-10 shadow-xs">
         {/* Heading & Short Inviting Message */}
         <div className="space-y-3 text-right max-w-2xl">
           <div className="inline-flex items-center gap-2 text-xs font-bold text-[#F07842]">
             <span className="w-2 h-2 rounded-xs bg-[#F07842]" />
             <span>تواصل معنا · نِزال</span>
           </div>
-          <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-[#1B1F1C]">
+          <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             {contactSettings.heading || 'حنا هنا لمساعدتك!'}
           </h1>
-          <p className="text-sm sm:text-base md:text-lg text-[#52574E] leading-relaxed">
+          <p className="text-sm sm:text-base md:text-lg text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
             {contactSettings.message ||
               'يسعدنا في «نِزال» استقبال استفساراتكم وملاحظاتكم واقتراحاتكم في أي وقت. تواصلوا معنا مباشرة عبر القنوات التالية:'}
           </p>
@@ -108,16 +108,16 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         {/* Primary Contact Channels: WhatsApp & Email */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
           {/* WhatsApp Card */}
-          <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-6 flex flex-col justify-between space-y-5">
+          <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-6 flex flex-col justify-between space-y-5">
             <div className="space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#EAF2EE] border border-[#C5DDD1] text-[#14543D] flex items-center justify-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#C5DDD1] text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center">
                 <MessageCircle className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-display text-xl font-bold text-[#1B1F1C]">
+                <h2 className="font-display text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   تواصل عبر واتساب
                 </h2>
-                <p className="text-xs text-[#52574E]">
+                <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                   للدعم المباشر والرد السريع على استفساراتكم
                 </p>
               </div>
@@ -137,13 +137,13 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 <ExternalLink className="w-4 h-4 shrink-0" />
               </a>
             ) : (
-              <div className="p-3.5 rounded-xl bg-[#FFFFFF] border border-dashed border-[#E5E8DD] flex items-center justify-between gap-2 text-xs text-[#52574E]">
+              <div className="p-3.5 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-dashed border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-between gap-2 text-xs text-[#52574E] dark:text-[#B5BFB7]">
                 <span>رابط الواتساب (يُضبط من لوحة المشرف)</span>
                 {isAdmin && (
                   <button
                     type="button"
                     onClick={() => onNavigate('admin')}
-                    className="min-h-[44px] sm:min-h-[36px] px-2 font-bold text-[#14543D] hover:text-[#F07842] cursor-pointer shrink-0"
+                    className="min-h-[44px] sm:min-h-[36px] px-2 font-bold text-[#14543D] dark:text-[#5CE0A4] hover:text-[#F07842] cursor-pointer shrink-0"
                   >
                     إعداد الرابط
                   </button>
@@ -153,16 +153,16 @@ export const ContactPage: React.FC<ContactPageProps> = ({
           </div>
 
           {/* Email Card */}
-          <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-6 flex flex-col justify-between space-y-5">
+          <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-6 flex flex-col justify-between space-y-5">
             <div className="space-y-3">
-              <div className="w-12 h-12 rounded-2xl bg-[#FEF2EC] border border-[#F7D4C4] text-[#F07842] flex items-center justify-center">
+              <div className="w-12 h-12 rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F7D4C4] text-[#F07842] flex items-center justify-center">
                 <Mail className="w-6 h-6" />
               </div>
               <div className="space-y-1">
-                <h2 className="font-display text-xl font-bold text-[#1B1F1C]">
+                <h2 className="font-display text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   البريد الإلكتروني
                 </h2>
-                <p className="text-xs text-[#52574E]">
+                <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                   للاقتراحات، الشراكات، والرسائل التفصيلية
                 </p>
               </div>
@@ -179,13 +179,13 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 <ExternalLink className="w-4 h-4 shrink-0" />
               </a>
             ) : (
-              <div className="p-3.5 rounded-xl bg-[#FFFFFF] border border-dashed border-[#E5E8DD] flex items-center justify-between gap-2 text-xs text-[#52574E]">
+              <div className="p-3.5 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-dashed border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-between gap-2 text-xs text-[#52574E] dark:text-[#B5BFB7]">
                 <span>البريد الإلكتروني (يُضبط من لوحة المشرف)</span>
                 {isAdmin && (
                   <button
                     type="button"
                     onClick={() => onNavigate('admin')}
-                    className="min-h-[44px] sm:min-h-[36px] px-2 font-bold text-[#F07842] hover:text-[#14543D] cursor-pointer shrink-0"
+                    className="min-h-[44px] sm:min-h-[36px] px-2 font-bold text-[#F07842] hover:text-[#14543D] dark:hover:text-[#5CE0A4] cursor-pointer shrink-0"
                   >
                     إعداد البريد
                   </button>
@@ -196,9 +196,9 @@ export const ContactPage: React.FC<ContactPageProps> = ({
         </div>
 
         {/* Optional Social Media Links Section */}
-        <div className="pt-6 border-t border-[#E5E8DD] space-y-4">
-          <div className="flex items-center gap-2 text-sm font-bold text-[#1B1F1C]">
-            <Globe className="w-4 h-4 text-[#14543D]" />
+        <div className="pt-6 border-t border-[#E5E8DD] dark:border-[#2B3830] space-y-4">
+          <div className="flex items-center gap-2 text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+            <Globe className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
             <span>حسابات التواصل الاجتماعي</span>
           </div>
 
@@ -210,15 +210,15 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                   href={social.url}
                   target="_blank"
                   rel="noopener noreferrer"
-                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F7F8F1] hover:bg-[#EAF2EE] border border-[#E5E8DD] hover:border-[#14543D]/30 text-xs font-bold text-[#1B1F1C] flex items-center gap-2 transition-colors"
+                  className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#14543D]/30 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-2 transition-colors"
                 >
                   <span>{social.label}</span>
-                  <ExternalLink className="w-3.5 h-3.5 text-[#14543D]" />
+                  <ExternalLink className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4]" />
                 </a>
               ))}
             </div>
           ) : (
-            <div className="p-4 rounded-xl bg-[#F7F8F1] border border-dashed border-[#E5E8DD] flex flex-wrap items-center justify-between gap-3 text-xs text-[#52574E]">
+            <div className="p-4 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-dashed border-[#E5E8DD] dark:border-[#2B3830] flex flex-wrap items-center justify-between gap-3 text-xs text-[#52574E] dark:text-[#B5BFB7]">
               <span>
                 روابط حسابات التواصل الاجتماعي اختيارية ويمكن إضافتها أو تعديلها في أي وقت من لوحة تحكم المشرف.
               </span>
@@ -226,7 +226,7 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 <button
                   type="button"
                   onClick={() => onNavigate('admin')}
-                  className="min-h-[44px] sm:min-h-[36px] px-2 font-bold text-[#14543D] hover:text-[#F07842] cursor-pointer"
+                  className="min-h-[44px] sm:min-h-[36px] px-2 font-bold text-[#14543D] dark:text-[#5CE0A4] hover:text-[#F07842] cursor-pointer"
                 >
                   إدارة حسابات التواصل
                 </button>

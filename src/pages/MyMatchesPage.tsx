@@ -183,14 +183,14 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
   if (!user) {
     return (
       <div className="max-w-[700px] mx-auto px-3 sm:px-6 py-8 md:py-16 text-center space-y-6">
-        <div className="w-16 h-16 rounded-3xl bg-[#EAF2EE] border border-[#14543D]/20 text-[#14543D] flex items-center justify-center mx-auto">
+        <div className="w-16 h-16 rounded-3xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center mx-auto">
           <Trophy className="w-8 h-8 text-[#F07842]" />
         </div>
         <div className="space-y-2">
-          <h1 className="font-display text-2xl font-bold text-[#1B1F1C]">
+          <h1 className="font-display text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             سجل مبارياتي
           </h1>
-          <p className="text-sm text-[#52574E] max-w-md mx-auto">
+          <p className="text-sm text-[#52574E] dark:text-[#B5BFB7] max-w-md mx-auto">
             سجّل دخولك لمشاهدة سجل جميع مبارياتك المحلية والأونلاين، ومتابعة المباريات غير المكتملة في أي وقت ومن أي جهاز.
           </p>
         </div>
@@ -210,17 +210,17 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
   return (
     <div className="max-w-[1040px] mx-auto px-3 sm:px-6 py-5 md:py-12 space-y-6 md:space-y-8">
       {/* Top Header */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#E5E8DD] pb-5">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-5">
         <div>
-          <div className="flex items-center gap-2 text-xs text-[#52574E]">
+          <div className="flex items-center gap-2 text-xs text-[#52574E] dark:text-[#B5BFB7]">
             <span>حساب اللاعب</span>
             <span>•</span>
-            <span className="font-bold text-[#14543D]">{user.displayName || user.email}</span>
+            <span className="font-bold text-[#14543D] dark:text-[#5CE0A4]">{user.displayName || user.email}</span>
           </div>
-          <h1 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C]">
+          <h1 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             سجل مبارياتي
           </h1>
-          <p className="text-xs sm:text-sm text-[#52574E] mt-1">
+          <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] mt-1">
             سجل شامل يجمع مبارياتك المحلية (على نفس الجهاز) والمباريات الأونلاين (عن بُعد) مع إمكانية استكمال أي مباراة في أي وقت.
           </p>
         </div>
@@ -228,7 +228,7 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
         <button
           type="button"
           onClick={onNavigateHome}
-          className="min-h-[44px] sm:min-h-[40px] px-4 py-2 text-xs font-bold text-[#52574E] hover:text-[#1B1F1C] bg-[#FFFFFF] border border-[#E5E8DD] rounded-xl hover:bg-[#F7F8F1] transition-colors cursor-pointer"
+          className="min-h-[44px] sm:min-h-[40px] px-4 py-2 text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] transition-colors cursor-pointer"
         >
           العودة للرئيسية
         </button>
@@ -245,12 +245,12 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
       <UserMatchesStats matches={matches} />
 
       {/* Multi-Filter Controls Section */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-3">
-          <div className="flex items-center gap-2 text-xs font-bold text-[#1B1F1C]">
-            <Filter className="w-4 h-4 text-[#14543D]" />
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-5 space-y-4 shadow-xs">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3">
+          <div className="flex items-center gap-2 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+            <Filter className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
             <span>تصفية وبحث المباريات</span>
-            <span className="text-[11px] font-normal text-[#666B62]">
+            <span className="text-[11px] font-normal text-[#666B62] dark:text-[#8E9A92]">
               (يتم تطبيق الفلاتر والبحث معاً)
             </span>
           </div>
@@ -269,21 +269,21 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
 
         {/* Search Bar */}
         <div className="relative">
-          <Search className="w-4 h-4 text-[#666B62] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#666B62] dark:text-[#8E9A92] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
             placeholder="ابحث باسم الفريق، عنوان المباراة، الفئات المختارة، أو رمز الغرفة..."
             aria-label="ابحث في سجل المباريات"
-            className="w-full min-h-[44px] pr-10 pl-11 py-2.5 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-xs sm:text-sm text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 focus:bg-[#FFFFFF] transition-colors"
+            className="w-full min-h-[44px] pr-10 pl-11 py-2.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] text-xs sm:text-sm text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 focus:bg-[#FFFFFF] dark:focus:bg-[#171E1A] transition-colors"
           />
           {searchQuery && (
             <button
               type="button"
               onClick={() => setSearchQuery('')}
               aria-label="مسح البحث"
-              className="absolute left-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-lg text-[#666B62] hover:text-[#1B1F1C] cursor-pointer"
+              className="absolute left-1 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-lg text-[#666B62] dark:text-[#8E9A92] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] cursor-pointer"
             >
               <X className="w-4 h-4" />
             </button>
@@ -294,17 +294,17 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 pt-1">
           {/* Axis 1: Mode Filter (نوع المباراة) */}
           <div className="space-y-1.5">
-            <span className="text-xs font-bold text-[#52574E] block">
+            <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] block">
               نوع المباراة:
             </span>
-            <div className="grid grid-cols-3 gap-1 sm:gap-1.5 bg-[#F7F8F1] border border-[#E5E8DD] p-1 rounded-xl">
+            <div className="grid grid-cols-3 gap-1 sm:gap-1.5 bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] p-1 rounded-xl">
               <button
                 type="button"
                 onClick={() => setModeFilter('all')}
                 className={`flex items-center justify-center gap-1 py-2 min-h-[44px] sm:min-h-[40px] px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer tabular-nums ${
                   modeFilter === 'all'
-                    ? 'bg-[#FFFFFF] text-[#14543D] shadow-xs'
-                    : 'text-[#52574E] hover:text-[#1B1F1C]'
+                    ? 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#14543D] dark:text-[#5CE0A4] shadow-xs'
+                    : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                 }`}
               >
                 <Layers className="w-3.5 h-3.5 shrink-0 hidden sm:inline" />
@@ -316,11 +316,11 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
                 onClick={() => setModeFilter('local')}
                 className={`flex items-center justify-center gap-1 py-2 min-h-[44px] sm:min-h-[40px] px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer tabular-nums ${
                   modeFilter === 'local'
-                    ? 'bg-[#FFFFFF] text-[#14543D] shadow-xs'
-                    : 'text-[#52574E] hover:text-[#1B1F1C]'
+                    ? 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#14543D] dark:text-[#5CE0A4] shadow-xs'
+                    : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                 }`}
               >
-                <Users className="w-3.5 h-3.5 text-[#14543D] shrink-0 hidden sm:inline" />
+                <Users className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4] shrink-0 hidden sm:inline" />
                 <span>محلية ({localCount})</span>
               </button>
 
@@ -329,8 +329,8 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
                 onClick={() => setModeFilter('online')}
                 className={`flex items-center justify-center gap-1 py-2 min-h-[44px] sm:min-h-[40px] px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer tabular-nums ${
                   modeFilter === 'online'
-                    ? 'bg-[#FFFFFF] text-[#F07842] shadow-xs'
-                    : 'text-[#52574E] hover:text-[#1B1F1C]'
+                    ? 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#F07842] shadow-xs'
+                    : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                 }`}
               >
                 <Radio className="w-3.5 h-3.5 text-[#F07842] shrink-0 hidden sm:inline" />
@@ -341,17 +341,17 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
 
           {/* Axis 2: Status Filter (حالة المباراة) */}
           <div className="space-y-1.5">
-            <span className="text-xs font-bold text-[#52574E] block">
+            <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] block">
               حالة المباراة:
             </span>
-            <div className="grid grid-cols-3 gap-1 sm:gap-1.5 bg-[#F7F8F1] border border-[#E5E8DD] p-1 rounded-xl">
+            <div className="grid grid-cols-3 gap-1 sm:gap-1.5 bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] p-1 rounded-xl">
               <button
                 type="button"
                 onClick={() => setStatusFilter('all')}
                 className={`flex items-center justify-center gap-1 py-2 min-h-[44px] sm:min-h-[40px] px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer ${
                   statusFilter === 'all'
-                    ? 'bg-[#FFFFFF] text-[#14543D] shadow-xs'
-                    : 'text-[#52574E] hover:text-[#1B1F1C]'
+                    ? 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#14543D] dark:text-[#5CE0A4] shadow-xs'
+                    : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                 }`}
               >
                 <span>الكل</span>
@@ -362,8 +362,8 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
                 onClick={() => setStatusFilter('completed')}
                 className={`flex items-center justify-center gap-1 py-2 min-h-[44px] sm:min-h-[40px] px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer tabular-nums ${
                   statusFilter === 'completed'
-                    ? 'bg-[#FFFFFF] text-emerald-700 shadow-xs'
-                    : 'text-[#52574E] hover:text-[#1B1F1C]'
+                    ? 'bg-[#FFFFFF] dark:bg-[#171E1A] text-emerald-700 dark:text-emerald-300 shadow-xs'
+                    : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                 }`}
               >
                 <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 hidden sm:inline" />
@@ -375,8 +375,8 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
                 onClick={() => setStatusFilter('in_progress')}
                 className={`flex items-center justify-center gap-1 py-2 min-h-[44px] sm:min-h-[40px] px-1.5 sm:px-2 rounded-lg text-[11px] sm:text-xs font-bold transition-all cursor-pointer tabular-nums ${
                   statusFilter === 'in_progress'
-                    ? 'bg-[#FFFFFF] text-amber-700 shadow-xs'
-                    : 'text-[#52574E] hover:text-[#1B1F1C]'
+                    ? 'bg-[#FFFFFF] dark:bg-[#171E1A] text-amber-700 dark:text-amber-300 shadow-xs'
+                    : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                 }`}
               >
                 <Clock className="w-3.5 h-3.5 text-amber-600 shrink-0 hidden sm:inline" />
@@ -387,14 +387,14 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
         </div>
 
         {/* Active Results Summary */}
-        <div className="flex items-center justify-between text-xs text-[#52574E] pt-1">
+        <div className="flex items-center justify-between text-xs text-[#52574E] dark:text-[#B5BFB7] pt-1">
           <div className="tabular-nums">
             يتم عرض{' '}
-            <span className="font-bold text-[#1B1F1C]">{filteredMatches.length}</span> من
-            أصل <span className="font-bold text-[#1B1F1C]">{matches.length}</span> مباراة
+            <span className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{filteredMatches.length}</span> من
+            أصل <span className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{matches.length}</span> مباراة
           </div>
           {hasActiveFilters && (
-            <div className="text-[11px] text-[#14543D] font-bold">
+            <div className="text-[11px] text-[#14543D] dark:text-[#5CE0A4] font-bold">
               فلاتر مطبقة: {modeFilter !== 'all' ? (modeFilter === 'local' ? 'محلية' : 'أونلاين') : ''}
               {modeFilter !== 'all' && statusFilter !== 'all' ? ' + ' : ''}
               {statusFilter !== 'all' ? (statusFilter === 'completed' ? 'مكتملة' : 'غير مكتملة') : ''}
@@ -492,20 +492,20 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
             return (
               <div
                 key={m.id}
-                className={`bg-[#FFFFFF] border-2 rounded-2xl p-4 sm:p-5 md:p-6 space-y-4 transition-all shadow-xs ${
+                className={`bg-[#FFFFFF] dark:bg-[#171E1A] border-2 rounded-2xl p-4 sm:p-5 md:p-6 space-y-4 transition-all shadow-xs ${
                   isInProgress
-                    ? 'border-[#14543D]/40 bg-[#F3F5E9]/20'
-                    : 'border-[#E5E8DD]'
+                    ? 'border-[#14543D]/40 dark:border-[#5CE0A4]/40 bg-[#F3F5E9]/20'
+                    : 'border-[#E5E8DD] dark:border-[#2B3830]'
                 }`}
               >
                 {/* Match Card Top Row */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-3">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3">
                   <div className="space-y-1">
                     <div className="flex items-center gap-2 flex-wrap">
-                      <h3 className="font-display font-bold text-base text-[#1B1F1C]">
+                      <h3 className="font-display font-bold text-base text-[#1B1F1C] dark:text-[#F1F4EE]">
                         {matchTitle}
                       </h3>
-                      <span className="font-mono text-xs text-[#52574E] bg-[#F7F8F1] border border-[#E5E8DD] px-2 py-0.5 rounded-md font-bold">
+                      <span className="font-mono text-xs text-[#52574E] dark:text-[#B5BFB7] bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] px-2 py-0.5 rounded-md font-bold">
                         {shortCode}
                       </span>
 
@@ -540,7 +540,7 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
                       )}
                     </div>
 
-                    <div className="flex items-center gap-2 text-xs text-[#52574E]">
+                    <div className="flex items-center gap-2 text-xs text-[#52574E] dark:text-[#B5BFB7]">
                       <Calendar className="w-3.5 h-3.5" />
                       <span>{dateLabel}</span>
                     </div>
@@ -552,7 +552,7 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
                     onClick={() => setConfirmDeleteId(m.id)}
                     title="حذف من السجل"
                     aria-label="حذف المباراة من السجل"
-                    className="min-w-[44px] min-h-[44px] text-rose-600 hover:text-rose-700 rounded-xl hover:bg-rose-50 flex items-center justify-center cursor-pointer transition-colors self-end sm:self-center"
+                    className="min-w-[44px] min-h-[44px] text-rose-600 dark:text-rose-400 hover:text-rose-700 rounded-xl hover:bg-rose-50 flex items-center justify-center cursor-pointer transition-colors self-end sm:self-center"
                   >
                     <Trash2 className="w-4 h-4" />
                   </button>
@@ -568,8 +568,8 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
                           key={t.id}
                           className={`p-3 rounded-xl border flex items-center justify-between ${
                             isWinner
-                              ? 'bg-[#EAF2EE] border-[#14543D]/30 shadow-xs ring-1 ring-[#14543D]/20'
-                              : 'bg-[#F7F8F1] border-[#E5E8DD]'
+                              ? 'bg-[#EAF2EE] dark:bg-[#143326] border-[#14543D]/30 dark:border-[#5CE0A4]/35 shadow-xs ring-1 ring-[#14543D]/20'
+                              : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830]'
                           }`}
                         >
                           <div className="flex items-center gap-2 truncate">
@@ -578,18 +578,18 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
                               style={{ backgroundColor: t.color }}
                             />
                             <div className="truncate">
-                              <span className="text-xs font-bold text-[#1B1F1C] truncate block">
+                              <span className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate block">
                                 {t.name}
                               </span>
                               {isWinner && (
-                                <span className="text-[10px] text-[#14543D] font-bold flex items-center gap-1">
+                                <span className="text-[10px] text-[#14543D] dark:text-[#5CE0A4] font-bold flex items-center gap-1">
                                   <Award className="w-3 h-3 text-[#F07842]" />
                                   <span>الفائز</span>
                                 </span>
                               )}
                             </div>
                           </div>
-                          <span className="font-mono text-base font-bold text-[#14543D] tabular-nums mr-2">
+                          <span className="font-mono text-base font-bold text-[#14543D] dark:text-[#5CE0A4] tabular-nums mr-2">
                             {t.score ?? 0}
                           </span>
                         </div>
@@ -601,15 +601,15 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
                 {/* Selected Categories Tags */}
                 {categoriesList.length > 0 && (
                   <div className="space-y-1.5 pt-1">
-                    <div className="flex items-center gap-1.5 text-xs text-[#52574E] font-medium">
-                      <Layers className="w-3.5 h-3.5 text-[#14543D]" />
+                    <div className="flex items-center gap-1.5 text-xs text-[#52574E] dark:text-[#B5BFB7] font-medium">
+                      <Layers className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4]" />
                       <span>التصنيفات المختارة ({categoriesList.length}):</span>
                     </div>
                     <div className="flex flex-wrap gap-1.5">
                       {categoriesList.map((catName, idx) => (
                         <span
                           key={idx}
-                          className="px-2.5 py-1 rounded-lg bg-[#F7F8F1] border border-[#E5E8DD] text-[11px] font-bold text-[#1B1F1C]"
+                          className="px-2.5 py-1 rounded-lg bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[11px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
                         >
                           {catName}
                         </span>
@@ -619,10 +619,10 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
                 )}
 
                 {/* Card Bottom Row: Winner / Questions info and Resume Button */}
-                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2 border-t border-[#E5E8DD]">
-                  <div className="text-xs text-[#52574E]">
+                <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830]">
+                  <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                     {isCompleted && m.winnerTeamName ? (
-                      <span className="font-bold text-[#14543D] flex items-center gap-1.5">
+                      <span className="font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center gap-1.5">
                         <Trophy className="w-4 h-4 text-[#F07842]" />
                         <span>
                           الفريق الفائز: {m.winnerTeamName} بنتيجة {m.winnerScore ?? 0} نقطة

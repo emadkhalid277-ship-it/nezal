@@ -56,7 +56,7 @@ const q3 = makeQuestion('q-rel-100-c');
 const qGeo = makeQuestion('q-geo-100-a', 'عواصم الدول', 'sub-capitals', 100);
 
 // 1. Default settings check
-assert.equal(DEFAULT_QUESTION_DEDUP_SETTINGS.allowRepeatAfterExhaustion, false);
+assert.equal(DEFAULT_QUESTION_DEDUP_SETTINGS.allowRepeatAfterExhaustion, true);
 assert.equal(DEFAULT_QUESTION_DEDUP_SETTINGS.trackSpectators, false);
 
 // 2. UID-bound deterministic record keys (never tied to displayName)
@@ -103,7 +103,7 @@ assert.equal(exhaustedBlocked.isExhausted, true);
 assert.equal(exhaustedBlocked.isRepeatedFallback, false);
 assert.equal(exhaustedBlocked.unseenCount, 0);
 
-// 6. Exhaustion behavior with allowRepeatAfterExhaustion = true
+// 6. Exhaustion behavior with allowRepeatAfterExhaustion = true (cycles cleanly across matches & never blocks)
 const exhaustedAllowed = selectNextQuestionForSlot({
   candidates: [q1, q2, q3],
   tileKey: 'تاريخ إسلامي__100',
@@ -113,6 +113,25 @@ const exhaustedAllowed = selectNextQuestionForSlot({
 assert.equal(exhaustedAllowed.question?.id, 'q-rel-100-a');
 assert.equal(exhaustedAllowed.isExhausted, true);
 assert.equal(exhaustedAllowed.isRepeatedFallback, true);
+
+const exhaustedNextMatch = selectNextQuestionForSlot({
+  candidates: [q1, q2, q3],
+  tileKey: 'تاريخ إسلامي__100',
+  userSeenQuestionIds: exhaustedSeen,
+  sessionUsedQuestionIds: ['q-rel-100-a'],
+  allowRepeatAfterExhaustion: true,
+});
+assert.equal(exhaustedNextMatch.question?.id, 'q-rel-100-b');
+
+const exhaustedRoundFallback = selectNextQuestionForSlot({
+  candidates: [q1, q2, q3],
+  tileKey: 'تاريخ إسلامي__100',
+  userSeenQuestionIds: exhaustedSeen,
+  roundUsedQuestionIds: ['q-rel-100-a', 'q-rel-100-b', 'q-rel-100-c'],
+  allowRepeatAfterExhaustion: true,
+});
+assert.equal(exhaustedRoundFallback.question?.id, 'q-rel-100-a');
+assert.equal(exhaustedRoundFallback.isRepeatedFallback, true);
 
 // 7. When allowRepeatAfterExhaustion = true, unseen questions STILL strictly take precedence
 const partialSeen = new Set<string>(['q-rel-100-a', 'q-rel-100-b']);

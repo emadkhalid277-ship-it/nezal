@@ -1,4 +1,5 @@
 import type { TriviaQuestion } from '../../types/game.ts';
+import { TOP10_EXPANSION_QUESTIONS } from './top10Expansion.ts';
 
 export const TOP10_QUESTIONS: TriviaQuestion[] = [
   {
@@ -1660,5 +1661,6 @@ export const TOP10_QUESTIONS: TriviaQuestion[] = [
       { id: 'tb-his500-4', prompt: 'كسر التعادل: في أي شهر وسنة هبطت رحلة أبولو 11 على سطح القمر؟', correctAnswer: 'يوليو 1969', acceptedAnswers: ['1969', '١٩٦٩'] },
     ],
   },
+  ...TOP10_EXPANSION_QUESTIONS,
 ];
 

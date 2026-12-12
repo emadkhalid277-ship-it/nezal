@@ -76,6 +76,11 @@ import {
   isTop10Question,
   passTop10TurnOnTimeout,
 } from '../utils/top10Logic';
+import {
+  getAdaptiveCategorySurface,
+  getAdaptiveTextColor,
+  useThemeMode,
+} from '../services/themeService';
 
 interface OrderedTeamSelectionItem {
   subcategoryId: string;
@@ -181,6 +186,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
   matchId = 'local_match',
   walaKalimaSettings = DEFAULT_WALA_KALIMA_SETTINGS,
 }) => {
+  const { isDark } = useThemeMode();
   const [activeWalaKalimaTile, setActiveWalaKalimaTile] = useState<{
     tileKey: string;
     subcategoryId?: string;
@@ -692,9 +698,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       roundUsedQuestionIds,
       sessionUsedQuestionIds: usedQuestionIds,
       userSeenQuestionIds: seenQuestionIds || new Set<string>(),
-      allowRepeatAfterExhaustion: Boolean(
-        questionDedupSettings?.allowRepeatAfterExhaustion
-      ),
+      allowRepeatAfterExhaustion: true,
     });
   };
 
@@ -752,7 +756,6 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       usedQuestionIds,
       pinnedTileQuestions,
       seenQuestionIds,
-      questionDedupSettings?.allowRepeatAfterExhaustion,
       activeSelection?.tileKey,
     ]);
 
@@ -1175,13 +1178,13 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
         {/* 1. PERSISTENT ARENA SCOREBOARD BAR */}
         <section
           aria-label="لوحة النتائج والفرق"
-          className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-xs space-y-4"
+          className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-xs space-y-4"
         >
           {/* Top Utility & Turn Bar */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 border-b border-[#E5E8DD] pb-3 sm:pb-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3 sm:pb-3.5">
             <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2">
               <div className="flex flex-wrap items-center gap-2">
-                <span className="text-xs font-bold text-[#52574E]">
+                <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
                   الدور الحين على:
                 </span>
                 {activeTeam && (
@@ -1189,14 +1192,14 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-white shadow-xs"
                     style={{ backgroundColor: activeTeam.color || '#14543D' }}
                   >
-                    <span className="w-2 h-2 rounded-full bg-white" />
+                    <span className="w-2 h-2 rounded-full bg-white dark:bg-[#171E1A]" />
                     <span className="truncate max-w-[140px] sm:max-w-none">
                       {activeTeam.name || `الفريق ${safeTeamIndex + 1}`}
                     </span>
                   </div>
                 )}
               </div>
-              <span className="text-xs text-[#52574E] font-mono tabular-nums bg-[#F7F8F1] border border-[#E5E8DD] px-2.5 py-1 rounded-lg">
+              <span className="text-xs text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] px-2.5 py-1 rounded-lg">
                 المتبقي: {remainingPlayableTiles} /{' '}
                 {playableTilesCount > 0 ? playableTilesCount : totalTiles}
               </span>
@@ -1211,8 +1214,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                   aria-label={soundEnabled ? 'كتم المؤثرات الصوتية' : 'تفعيل المؤثرات الصوتية'}
                   className={`min-h-[44px] sm:min-h-[40px] min-w-[44px] sm:min-w-0 px-3 py-1.5 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer border ${
                     soundEnabled
-                      ? 'bg-[#EAF2EE] border-[#14543D]/20 text-[#14543D] hover:bg-[#DDECE4]'
-                      : 'bg-[#F7F8F1] border-[#E5E8DD] text-[#52574E] hover:text-[#1B1F1C]'
+                      ? 'bg-[#EAF2EE] dark:bg-[#143326] border-[#14543D]/20 dark:border-[#5CE0A4]/30 text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#DDECE4]'
+                      : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                   }`}
                 >
                   {soundEnabled ? (
@@ -1235,8 +1238,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                   data-testid="mobile-board-options-toggle"
                   className={`md:hidden min-h-[44px] px-3 py-1.5 text-xs font-bold rounded-xl border transition-colors flex items-center gap-1.5 cursor-pointer ${
                     showMobileBoardMenu
-                      ? 'bg-[#14543D] border-[#14543D] text-white'
-                      : 'bg-[#F7F8F1] border-[#E5E8DD] text-[#1B1F1C]'
+                      ? 'bg-[#14543D] border-[#14543D] dark:border-[#5CE0A4]/50 text-white'
+                      : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE]'
                   }`}
                 >
                   <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
@@ -1257,7 +1260,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       type="button"
                       onClick={onGoToCategories}
                       title="عرض فئات الجولة الـ 6 المختارة (مقفلة للقراءة فقط)"
-                      className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#52574E] bg-[#F7F8F1] hover:bg-[#E5E8DD] border border-[#E5E8DD] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Lock className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
                       <span className="truncate">الفئات</span>
@@ -1267,9 +1270,9 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       type="button"
                       onClick={onGoToSetup}
                       title="عرض بيانات الفرق (مقفلة للقراءة فقط)"
-                      className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#52574E] bg-[#F7F8F1] hover:bg-[#E5E8DD] border border-[#E5E8DD] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <Lock className="w-3.5 h-3.5 text-[#14543D] shrink-0" />
+                      <Lock className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4] shrink-0" />
                       <span className="truncate">الفرق</span>
                     </button>
                   </>
@@ -1278,7 +1281,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     <button
                       type="button"
                       onClick={onGoToCategories}
-                      className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#1B1F1C] bg-[#F7F8F1] hover:bg-[#E5E8DD] border border-[#E5E8DD] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
                       <Layers className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
                       <span className="truncate">تغيير الفئات</span>
@@ -1287,9 +1290,9 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     <button
                       type="button"
                       onClick={onGoToSetup}
-                      className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#1B1F1C] bg-[#F7F8F1] hover:bg-[#E5E8DD] border border-[#E5E8DD] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                      className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                     >
-                      <Users className="w-3.5 h-3.5 text-[#14543D] shrink-0" />
+                      <Users className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4] shrink-0" />
                       <span className="truncate">تعديل الفرق</span>
                     </button>
                   </>
@@ -1303,7 +1306,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     setShowMobileBoardMenu(false);
                     onResetBoard();
                   }}
-                  className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#52574E] hover:text-[#1B1F1C] bg-[#F7F8F1] hover:bg-[#E5E8DD] border border-[#E5E8DD] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" />
                   <span className="truncate">تصفير اللوحة</span>
@@ -1313,7 +1316,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
               <button
                 type="button"
                 onClick={onFinishGame}
-                className="min-h-[44px] sm:min-h-[40px] px-3.5 sm:px-4 py-1.5 text-xs font-bold text-white bg-[#1B1F1C] hover:bg-[#2F3530] rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
+                className="min-h-[44px] sm:min-h-[40px] px-3.5 sm:px-4 py-1.5 text-xs font-bold text-white bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2F3530] rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
               >
                 <Trophy className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
                 <span>إنهاء الجولة والنتائج</span>
@@ -1344,11 +1347,11 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     teams.length === 3 && idx === 2 ? 'sm:col-span-2 lg:col-span-1' : ''
                   } ${
                     isCurrent
-                      ? 'bg-[#FFFDF9] shadow-md'
-                      : 'bg-[#F7F8F1]/80 border-[#E5E8DD] opacity-85 hover:opacity-100 hover:bg-[#FFFFFF]'
+                      ? 'bg-[#FFFDF9] dark:bg-[#1E2722] shadow-md'
+                      : 'bg-[#F7F8F1]/80 dark:bg-[#1E2722]/80 border-[#E5E8DD] dark:border-[#2B3830] opacity-85 hover:opacity-100 hover:bg-[#FFFFFF] dark:hover:bg-[#1E2722]'
                   }`}
                   style={{
-                    borderColor: isCurrent ? team.color : '#E5E8DD',
+                    borderColor: isCurrent ? team.color : isDark ? '#2B3830' : '#E5E8DD',
                   }}
                 >
                   {/* Top Color Accent Strip */}
@@ -1366,17 +1369,17 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                         className="w-3 h-3 rounded-full shrink-0"
                         style={{ backgroundColor: team.color }}
                       />
-                      <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] truncate">
+                      <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                         {displayTeamName}
                       </span>
                       {isCurrent && (
-                        <span className="text-[10px] sm:text-[11px] font-bold text-[#F07842] bg-[#FEF2EC] px-2 py-0.5 rounded-md shrink-0">
+                        <span className="text-[10px] sm:text-[11px] font-bold text-[#F07842] bg-[#FEF2EC] dark:bg-[#2F1D16] px-2 py-0.5 rounded-md shrink-0">
                           دوركم الآن
                         </span>
                       )}
                     </div>
                     {team.players.length > 0 && (
-                      <div className="text-[11px] sm:text-xs text-[#52574E] truncate">
+                      <div className="text-[11px] sm:text-xs text-[#52574E] dark:text-[#B5BFB7] truncate">
                         {team.players.join(' · ')}
                       </div>
                     )}
@@ -1389,9 +1392,9 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       motionEnabled={effects.motion && effects.correct}
                       showDeltaBadge={effects.correct}
                       className="font-mono text-2xl sm:text-3xl font-extrabold leading-none"
-                      style={{ color: team.color }}
+                      style={{ color: getAdaptiveTextColor(team.color, isDark) }}
                     />
-                    <div className="text-[10px] sm:text-[11px] font-medium text-[#52574E] mt-1">
+                    <div className="text-[10px] sm:text-[11px] font-medium text-[#52574E] dark:text-[#B5BFB7] mt-1">
                       نقطة
                     </div>
                   </div>
@@ -1403,12 +1406,12 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
 
         {/* Notice if database has 0 questions */}
         {approvedQuestions.length === 0 && (
-          <div className="bg-[#FFFFFF] border-2 border-[#F07842] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+          <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border-2 border-[#F07842] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="space-y-1">
-              <h2 className="font-display text-base font-bold text-[#1B1F1C]">
+              <h2 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 لا توجد أسئلة معتمدة في قاعدة البيانات حالياً
               </h2>
-              <p className="text-xs text-[#52574E]">
+              <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                 لتفعيل خانات اللوحة، قم بتعبئة الحزمة التأسيسية المعتمدة في Firestore أو أضف أسئلتك من لوحة المشرف.
               </p>
             </div>
@@ -1428,35 +1431,12 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
           </div>
         )}
 
-        {/* Exhaustion Notice Banner if all new questions in one or more categories were already seen */}
-        {(exhaustionAlert ||
-          (exhaustedColumnNames.length > 0 &&
-            !questionDedupSettings?.allowRepeatAfterExhaustion)) && (
-          <div
-            role="status"
-            className="bg-[#FEF2EC] border border-[#F07842]/35 rounded-2xl px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-xs"
-          >
-            <div className="flex items-center gap-2 text-[#1B1F1C] font-semibold">
-              <ShieldAlert className="w-4 h-4 text-[#F07842] shrink-0" />
-              <span>
-                {exhaustionAlert ||
-                  `خلصت الأسئلة الجديدة في هذي الفئة: ${exhaustedColumnNames.join('، ')} — لن يتم تكرار الأسئلة التي شاهدتها سابقاً.`}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={onGoToCategories}
-              className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B1F1C] hover:bg-[#2F3530] text-white font-bold cursor-pointer"
-            >
-              تغيير الفئات
-            </button>
-          </div>
-        )}
+        {/* Exhaustion notice omitted: exhausted slots automatically repeat normally */}
 
         {/* 2. DYNAMIC SUBCATEGORIES GAME BOARD (Responsive across Mobile, Tablet, Laptop & Large TV) */}
         {boardColumns.length === 0 ? (
-          <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-8 sm:p-12 text-center space-y-4">
-            <p className="font-display text-lg font-bold text-[#1B1F1C]">
+          <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-8 sm:p-12 text-center space-y-4">
+            <p className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               لم يتم اختيار أي فئات فرعية للوحة اللعب بعد
             </p>
             <button
@@ -1470,7 +1450,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
         ) : (
           <section
             aria-label="لوحة الأسئلة حسب الفئات الفرعية المختارة"
-            className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-xs space-y-4"
+            className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-xs space-y-4"
           >
             {/* MOBILE & TABLET VERTICAL GRID BOARD (2 cols on phone, 3 cols on tablet — Zero horizontal scrolling) */}
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3 lg:hidden" data-testid="mobile-game-board">
@@ -1483,6 +1463,12 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                   subcategoryName: col.subName,
                   mainCategoryName: col.mainCategoryName,
                 });
+                const colSurface = getAdaptiveCategorySurface(
+                  col.accentColor,
+                  col.bgTint,
+                  col.borderTint,
+                  isDark
+                );
                 return (
                   <div
                     key={`mobile_${col.subId || col.subName}`}
@@ -1492,8 +1478,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     <div
                       className="relative overflow-hidden rounded-2xl px-2.5 py-3 text-center border flex flex-col items-center justify-between gap-1.5 min-h-[100px]"
                       style={{
-                        backgroundColor: col.bgTint,
-                        borderColor: col.borderTint,
+                        backgroundColor: colSurface.backgroundColor,
+                        borderColor: colSurface.borderColor,
                       }}
                     >
                       <span
@@ -1503,30 +1489,26 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                           backgroundColor: isWkColumn ? '#F07842' : col.accentColor,
                         }}
                       />
-                      <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[#14543D] max-w-full pt-0.5">
+                      <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4] max-w-full pt-0.5">
                         <CategoryIcon
                           iconName={col.iconName}
-                          color={col.accentColor}
+                          color={colSurface.accentTextColor}
                           className="w-3.5 h-3.5 shrink-0"
                         />
                         <span className="leading-tight truncate">{col.mainCategoryName}</span>
                       </div>
 
-                      <h2 className="font-display text-sm font-bold text-[#1B1F1C] leading-snug line-clamp-2 text-center">
+                      <h2 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-snug line-clamp-2 text-center">
                         {col.subName}
                       </h2>
 
-                      {isColExhausted && !questionDedupSettings?.allowRepeatAfterExhaustion ? (
-                        <div className="text-[10px] font-bold text-[#F07842] leading-tight">
-                          خلصت الأسئلة الجديدة
-                        </div>
-                      ) : isWkColumn ? (
-                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF2EC] border border-[#F07842]/30 text-[10px] font-bold text-[#D9602B]">
+                      {isWkColumn ? (
+                        <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/30 text-[10px] font-bold text-[#D9602B] dark:text-[#FF9E70]">
                           تمثيل صامت · QR
                         </div>
                       ) : (
                         col.teamName && (
-                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFFFFF]/90 border border-[#E5E8DD] text-[10px] font-bold text-[#1B1F1C] max-w-full">
+                          <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFFFFF]/90 dark:bg-[#171E1A]/90 border border-[#E5E8DD] dark:border-[#2B3830] text-[10px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] max-w-full">
                             <span
                               className="w-1.5 h-1.5 rounded-full shrink-0"
                               style={{
@@ -1581,12 +1563,12 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                             }
                             className={`min-h-[46px] h-12 rounded-xl font-mono tabular-nums text-base font-extrabold border transition-all flex items-center justify-center gap-1.5 ${
                               isUsed
-                                ? 'bg-[#F3F5E9]/65 border-[#E5E8DD]/70 text-[#666B62]/50 cursor-not-allowed'
+                                ? 'bg-[#F3F5E9]/65 dark:bg-[#1E2722]/65 border-[#E5E8DD]/70 dark:border-[#2B3830]/70 text-[#666B62]/50 dark:text-[#8E9A92]/50 cursor-not-allowed'
                                 : isActiveSelected
-                                ? 'bg-[#FEF2EC] border-[#F07842] text-[#D9602B] ring-2 ring-[#F07842]/30 shadow-sm cursor-pointer'
+                                ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-[#F07842] text-[#D9602B] dark:text-[#FF9E70] ring-2 ring-[#F07842]/30 shadow-sm cursor-pointer'
                                 : !availableQ
-                                ? 'bg-[#F7F8F1]/60 border-dashed border-[#E5E8DD] text-[#666B62]/75 cursor-not-allowed text-[11px] font-sans'
-                                : 'bg-[#F7F8F1] hover:bg-[#F07842] text-[#1B1F1C] hover:text-white border-[#E5E8DD] hover:border-[#F07842] shadow-2xs cursor-pointer active:scale-[0.98]'
+                                ? 'bg-[#F7F8F1]/60 dark:bg-[#1E2722]/60 border-dashed border-[#E5E8DD] dark:border-[#2B3830] text-[#666B62]/75 dark:text-[#8E9A92]/75 cursor-not-allowed text-[11px] font-sans'
+                                : 'bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#F07842] text-[#1B1F1C] dark:text-[#F1F4EE] hover:text-white border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842] shadow-2xs cursor-pointer active:scale-[0.98]'
                             }`}
                           >
                             {isUsed ? (
@@ -1617,7 +1599,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
             {/* DESKTOP CLASSIC MULTI-COLUMN BOARD (>= 1024px) */}
             <div className="hidden lg:block space-y-3" data-testid="desktop-game-board">
               {boardColumns.length > 4 && (
-                <div className="flex items-center justify-between text-xs text-[#52574E] pb-1">
+                <div className="flex items-center justify-between text-xs text-[#52574E] dark:text-[#B5BFB7] pb-1">
                   <span>
                     استعراض الفئات المختارة ({boardColumns.length} فئات)
                   </span>
@@ -1636,6 +1618,12 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       subcategoryName: col.subName,
                       mainCategoryName: col.mainCategoryName,
                     });
+                    const colSurface = getAdaptiveCategorySurface(
+                      col.accentColor,
+                      col.bgTint,
+                      col.borderTint,
+                      isDark
+                    );
                     return (
                       <div
                         key={col.subId || col.subName}
@@ -1645,8 +1633,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                         <div
                           className="relative overflow-hidden rounded-2xl p-3.5 text-center border flex flex-col items-center justify-between gap-2 min-h-[122px]"
                           style={{
-                            backgroundColor: col.bgTint,
-                            borderColor: col.borderTint,
+                            backgroundColor: colSurface.backgroundColor,
+                            borderColor: colSurface.borderColor,
                           }}
                         >
                           <span
@@ -1657,10 +1645,10 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                             }}
                           />
 
-                          <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#14543D] pt-0.5">
+                          <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] pt-0.5">
                             <CategoryIcon
                               iconName={col.iconName}
-                              color={col.accentColor}
+                              color={colSurface.accentTextColor}
                               className="w-3.5 h-3.5 shrink-0"
                             />
                             <span className="leading-tight">
@@ -1668,21 +1656,17 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                             </span>
                           </div>
 
-                          <h2 className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] leading-snug line-clamp-2 text-center">
+                          <h2 className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-snug line-clamp-2 text-center">
                             {col.subName}
                           </h2>
 
-                          {isColExhausted && !questionDedupSettings?.allowRepeatAfterExhaustion ? (
-                            <div className="text-[10px] font-bold text-[#F07842] leading-tight">
-                              خلصت الأسئلة الجديدة في هذي الفئة
-                            </div>
-                          ) : isWkColumn ? (
-                            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#FEF2EC] border border-[#F07842]/30 text-[10px] font-bold text-[#D9602B]">
+                          {isWkColumn ? (
+                            <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/30 text-[10px] font-bold text-[#D9602B] dark:text-[#FF9E70]">
                               تمثيل صامت · QR
                             </div>
                           ) : (
                             col.teamName && (
-                              <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#FFFFFF]/90 border border-[#E5E8DD] text-[10px] font-bold text-[#1B1F1C] max-w-full">
+                              <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#FFFFFF]/90 dark:bg-[#171E1A]/90 border border-[#E5E8DD] dark:border-[#2B3830] text-[10px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] max-w-full">
                                 <span
                                   className="w-2 h-2 rounded-full shrink-0"
                                   style={{
@@ -1743,12 +1727,12 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                               }
                               className={`h-16 md:h-20 rounded-2xl font-mono tabular-nums text-xl md:text-2xl font-extrabold border transition-all duration-150 flex flex-col items-center justify-center ${
                                 isUsed
-                                  ? 'bg-[#F3F5E9]/65 border-[#E5E8DD]/70 text-[#666B62]/50 cursor-not-allowed'
+                                  ? 'bg-[#F3F5E9]/65 dark:bg-[#1E2722]/65 border-[#E5E8DD]/70 dark:border-[#2B3830]/70 text-[#666B62]/50 dark:text-[#8E9A92]/50 cursor-not-allowed'
                                   : isActiveSelected
-                                  ? 'bg-[#FEF2EC] border-[#F07842] text-[#D9602B] ring-2 ring-[#F07842]/30 shadow-sm cursor-pointer'
+                                  ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-[#F07842] text-[#D9602B] dark:text-[#FF9E70] ring-2 ring-[#F07842]/30 shadow-sm cursor-pointer'
                                   : !availableQ
-                                  ? 'bg-[#F7F8F1]/60 border-dashed border-[#E5E8DD] text-[#666B62]/75 cursor-not-allowed text-xs font-sans'
-                                  : 'bg-[#F7F8F1] hover:bg-[#F07842] text-[#1B1F1C] hover:text-white border-[#E5E8DD] hover:border-[#F07842] hover:-translate-y-0.5 hover:shadow-md cursor-pointer active:translate-y-0 active:scale-[0.98]'
+                                  ? 'bg-[#F7F8F1]/60 dark:bg-[#1E2722]/60 border-dashed border-[#E5E8DD] dark:border-[#2B3830] text-[#666B62]/75 dark:text-[#8E9A92]/75 cursor-not-allowed text-xs font-sans'
+                                  : 'bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#F07842] text-[#1B1F1C] dark:text-[#F1F4EE] hover:text-white border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842] hover:-translate-y-0.5 hover:shadow-md cursor-pointer active:translate-y-0 active:scale-[0.98]'
                               }`}
                             >
                               {isUsed ? (
@@ -1822,12 +1806,12 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
           >
             <motion.div
               {...getQuestionCardFeedbackAnimation(feedbackBanner?.type, effects)}
-              className={`relative w-full max-w-3xl max-h-[94dvh] flex flex-col bg-[#FFFFFF] border rounded-t-3xl rounded-b-none sm:rounded-3xl overflow-hidden shadow-2xl transition-colors duration-200 ${
+              className={`relative w-full max-w-3xl max-h-[94dvh] flex flex-col bg-[#FFFFFF] dark:bg-[#171E1A] border rounded-t-3xl rounded-b-none sm:rounded-3xl overflow-hidden shadow-2xl transition-colors duration-200 ${
                 feedbackBanner?.type === 'correct' && effects.correct
                   ? 'border-emerald-500 ring-4 ring-emerald-500/30'
                   : feedbackBanner?.type === 'wrong' && effects.wrong
                   ? 'border-rose-500 ring-4 ring-rose-500/25'
-                  : 'border-[#E5E8DD]'
+                  : 'border-[#E5E8DD] dark:border-[#2B3830]'
               }`}
             >
               <AnswerFeedbackFlash
@@ -1836,7 +1820,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
               />
 
               {/* Dark Charcoal Arena Modal Header */}
-              <div className="bg-[#1B1F1C] text-white px-3.5 sm:px-6 py-2.5 sm:py-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
+              <div className="bg-[#1B1F1C] dark:bg-[#26322B] text-white px-3.5 sm:px-6 py-2.5 sm:py-4 flex flex-wrap items-center justify-between gap-2 sm:gap-3 shrink-0">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
                   <span className="hidden sm:inline text-xs text-white/65">
                     {activeSelection.mainCategoryName} /
@@ -1917,7 +1901,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
               {/* Remaining Time Visual Progress Track */}
               <div
                 aria-hidden="true"
-                className="h-1.5 w-full bg-[#E5E8DD] overflow-hidden shrink-0"
+                className="h-1.5 w-full bg-[#E5E8DD] dark:bg-[#26322B] overflow-hidden shrink-0"
               >
                 <div
                   className={`h-full transition-all duration-500 ease-linear ${
@@ -1932,12 +1916,12 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
               </div>
 
               {/* Active Team Banner */}
-              <div className="bg-[#F7F8F1] border-b border-[#E5E8DD] px-3.5 sm:px-6 py-2 flex items-center justify-between gap-2 text-xs shrink-0">
+              <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border-b border-[#E5E8DD] dark:border-[#2B3830] px-3.5 sm:px-6 py-2 flex items-center justify-between gap-2 text-xs shrink-0">
                 <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
-                  <span className="text-[#52574E]">السؤال موجه إلى:</span>
+                  <span className="text-[#52574E] dark:text-[#B5BFB7]">السؤال موجه إلى:</span>
                   <span
                     className="inline-flex items-center gap-1.5 font-bold truncate"
-                    style={{ color: activeTeam?.color || '#14543D' }}
+                    style={{ color: getAdaptiveTextColor(activeTeam?.color || '#14543D', isDark) }}
                   >
                     <span
                       className="w-2 h-2 rounded-full shrink-0"
@@ -1948,7 +1932,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     </span>
                   </span>
                   {timeLeft === 0 && !answerRevealed && (
-                    <span className="px-2 py-0.5 rounded-md bg-rose-50 border border-rose-200 text-rose-700 font-bold text-[11px]">
+                    <span className="px-2 py-0.5 rounded-md bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 font-bold text-[11px]">
                       انتهى وقت الإجابة
                     </span>
                   )}
@@ -1957,7 +1941,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                   type="button"
                   disabled={!!feedbackBanner}
                   onClick={handleCloseModalWithoutScoring}
-                  className="min-h-[44px] sm:min-h-[36px] px-3 text-[#52574E] hover:text-[#1B1F1C] disabled:opacity-40 font-semibold cursor-pointer shrink-0 transition-colors"
+                  className="min-h-[44px] sm:min-h-[36px] px-3 text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] disabled:opacity-40 font-semibold cursor-pointer shrink-0 transition-colors"
                 >
                   إغلاق بدون احتساب
                 </button>
@@ -1965,16 +1949,10 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
 
               {/* Scrollable Question Body */}
               <div className="p-3.5 sm:p-6 md:p-8 space-y-3.5 sm:space-y-5 overflow-y-auto flex-1">
-                {activeSelection.isRepeatedFallback && (
-                  <div className="bg-[#FEF2EC] border border-[#F07842]/30 rounded-xl px-4 py-2.5 text-xs font-semibold text-[#1B1F1C]">
-                    خلصت الأسئلة الجديدة في هذي الفئة — تم عرض سؤال سابق تلقائياً حسب إعدادات المنصة.
-                  </div>
-                )}
-
-                <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-4 sm:p-8 text-center">
+                <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-8 text-center">
                   <h3
                     id="active-question-heading"
-                    className="font-display text-base sm:text-xl md:text-2xl font-bold text-[#1B1F1C] leading-relaxed"
+                    className="font-display text-base sm:text-xl md:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed"
                   >
                     {activeSelection.question.questionText}
                   </h3>
@@ -1983,9 +1961,9 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                 {/* Optional Question Image Display — Preserves aspect ratio & responsive across mobile, desktop, and TV */}
                 {activeMediaType === 'image' && activeSelection.question.imageUrl && (
                   imageLoadFailed ? (
-                    <div className="bg-[#F7F8F1] border border-rose-200 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
+                    <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-rose-200 dark:border-rose-800/60 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
                       <div className="text-right space-y-1">
-                        <div className="text-xs sm:text-sm font-bold text-rose-800">
+                        <div className="text-xs sm:text-sm font-bold text-rose-800 dark:text-rose-200">
                           تعذر تحميل صورة السؤال
                         </div>
                         <p className="text-[11px] text-rose-700/90">
@@ -2005,7 +1983,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       </button>
                     </div>
                   ) : (
-                    <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-2.5 sm:p-4 flex flex-col items-center gap-2">
+                    <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-2.5 sm:p-4 flex flex-col items-center gap-2">
                       <div className="relative w-full flex items-center justify-center">
                         <img
                           key={`${activeSelection.question.imageUrl}_${imageRetryNonce}`}
@@ -2021,7 +1999,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                               activeSelection.question.imageUrl || null
                             )
                           }
-                          className="max-h-[175px] sm:max-h-[270px] md:max-h-[320px] xl:max-h-[360px] w-auto max-w-full object-contain rounded-xl border border-[#E5E8DD] bg-[#FFFFFF] shadow-xs cursor-zoom-in"
+                          className="max-h-[175px] sm:max-h-[270px] md:max-h-[320px] xl:max-h-[360px] w-auto max-w-full object-contain rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] shadow-xs cursor-zoom-in"
                         />
                         <button
                           type="button"
@@ -2030,7 +2008,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                               activeSelection.question.imageUrl || null
                             )
                           }
-                          className="absolute bottom-2 left-2 min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-[#1B1F1C]/85 hover:bg-[#1B1F1C] text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                          className="absolute bottom-2 left-2 min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-[#1B1F1C]/85 hover:bg-[#1B1F1C] dark:hover:bg-[#26322B] text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
                           title="تكبير الصورة"
                         >
                           <ZoomIn className="w-3.5 h-3.5" />
@@ -2039,7 +2017,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       </div>
 
                       {activeSelection.question.imageDescription && (
-                        <p className="text-xs text-[#52574E] text-center leading-relaxed">
+                        <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] text-center leading-relaxed">
                           {activeSelection.question.imageDescription}
                         </p>
                       )}
@@ -2064,11 +2042,11 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                   <div className="pt-1 sm:pt-2 flex flex-col items-center gap-3 sm:gap-4">
                     <form
                       onSubmit={handleVerifyTypedAnswer}
-                      className="w-full max-w-xl bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-3 sm:p-4 space-y-2.5"
+                      className="w-full max-w-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-3 sm:p-4 space-y-2.5"
                     >
                       <label
                         htmlFor="local-typed-answer-input"
-                        className="block text-xs font-bold text-[#1B1F1C]"
+                        className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
                       >
                         التحقق التلقائي من إجابة مكتوبة (اختياري)
                       </label>
@@ -2080,7 +2058,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                           onChange={(e) => setLocalTypedAnswer(e.target.value)}
                           maxLength={300}
                           placeholder="اكتب إجابة الفريق للتحقق الذكي (عربي/إنجليزي/أرقام)..."
-                          className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D8DDD0] bg-white text-sm text-[#1B1F1C] placeholder:text-[#84897E] focus:outline-none focus:border-[#14543D]"
+                          className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D8DDD0] bg-white dark:bg-[#171E1A] text-sm text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#84897E] focus:outline-none focus:border-[#14543D]"
                         />
                         <button
                           type="submit"
@@ -2104,7 +2082,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       <Eye className="w-4 h-4 text-white" />
                       <span>إظهار الإجابة</span>
                     </button>
-                    <span className="text-[11px] text-[#52574E] text-center">
+                    <span className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] text-center">
                       يمكنك التحقق من إجابة مكتوبة أعلاه أو الضغط على «إظهار الإجابة» بعد استماعك لإجابة الفريق
                     </span>
                   </div>
@@ -2114,8 +2092,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       <div
                         className={`rounded-2xl p-3.5 sm:p-4 border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
                           localVerificationResult.result.isCorrect
-                            ? 'bg-emerald-50 border-emerald-200 text-emerald-900'
-                            : 'bg-rose-50 border-rose-200 text-rose-900'
+                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60 text-emerald-900'
+                            : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/60 text-rose-900'
                         }`}
                       >
                         <div className="flex items-start gap-2.5">
@@ -2157,20 +2135,20 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       </div>
                     )}
 
-                    <div className="bg-[#EAF2EE] border border-[#14543D]/30 rounded-2xl p-4 sm:p-5 space-y-2 text-center sm:text-right">
-                      <div className="text-xs font-bold text-[#14543D]">
+                    <div className="bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/30 dark:border-[#5CE0A4]/35 rounded-2xl p-4 sm:p-5 space-y-2 text-center sm:text-right">
+                      <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
                         الإجابة الصحيحة المعتمدة:
                       </div>
-                      <div className="font-display text-lg sm:text-xl md:text-2xl font-bold text-[#1B1F1C]">
+                      <div className="font-display text-lg sm:text-xl md:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         {activeSelection.question.correctAnswer}
                       </div>
                       {activeSelection.question.explanation && (
-                        <p className="text-xs text-[#52574E] leading-relaxed pt-1">
+                        <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] leading-relaxed pt-1">
                           {activeSelection.question.explanation}
                         </p>
                       )}
                       {activeSelection.question.source && (
-                        <div className="text-[11px] text-[#52574E]">
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                           المصدر: {activeSelection.question.source}
                         </div>
                       )}
@@ -2192,7 +2170,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     )}
 
                     {/* Unified Winner Selection Panel (Shown only AFTER answer is revealed) */}
-                    <div className="pt-2 border-t border-[#E5E8DD]">
+                    <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830]">
                       <WhoAnsweredCorrectlyPanel
                         teams={teams}
                         points={activeSelection.points}
@@ -2235,7 +2213,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                 alt={
                   activeSelection.question.imageDescription || 'صورة السؤال مكبرة'
                 }
-                className="max-h-[82dvh] max-w-[94vw] w-auto object-contain rounded-2xl border border-white/20 bg-[#FFFFFF] p-2 shadow-2xl"
+                className="max-h-[82dvh] max-w-[94vw] w-auto object-contain rounded-2xl border border-white/20 bg-[#FFFFFF] dark:bg-[#171E1A] p-2 shadow-2xl"
               />
               {activeSelection.question.imageDescription && (
                 <p className="text-xs sm:text-sm text-white/90 text-center max-w-2xl">

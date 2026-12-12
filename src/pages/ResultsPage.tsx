@@ -8,6 +8,7 @@ import {
   MatchCelebrationHeader,
   useEffectiveVisualEffects,
 } from '../components/GameVisualEffects';
+import { getAdaptiveTextColor, useThemeMode } from '../services/themeService';
 
 interface ResultsPageProps {
   teams: TeamConfig[];
@@ -28,6 +29,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
   onEditTeamsNewGame,
   onBackHome,
 }) => {
+  const { isDark } = useThemeMode();
   const effects = useEffectiveVisualEffects(visualEffectsSettings);
   const outcome = evaluateMatchOutcome(teams);
   const resolvedCelebrationKey =
@@ -46,12 +48,12 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
       >
         {/* Winner / Tie Celebration Card */}
         <div
-          className={`relative overflow-hidden bg-[#FFFFFF] rounded-3xl p-4 sm:p-8 md:p-11 text-center space-y-6 shadow-xl border ${
+          className={`relative overflow-hidden bg-[#FFFFFF] dark:bg-[#171E1A] rounded-3xl p-4 sm:p-8 md:p-11 text-center space-y-6 shadow-xl border ${
             outcome.isTie
-              ? 'border-amber-300'
+              ? 'border-amber-300 dark:border-amber-700/60'
               : outcome.isZeroScore
-              ? 'border-[#E5E8DD]'
-              : 'border-[#E5E8DD]'
+              ? 'border-[#E5E8DD] dark:border-[#2B3830]'
+              : 'border-[#E5E8DD] dark:border-[#2B3830]'
           }`}
         >
           {/* Subtle Top Accent Bar */}
@@ -62,7 +64,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
               backgroundColor: outcome.isTie
                 ? '#F59E0B'
                 : outcome.isZeroScore
-                ? '#E5E8DD'
+                ? isDark ? '#2B3830' : '#E5E8DD'
                 : outcome.singleWinner?.color || '#F07842',
             }}
           />
@@ -100,9 +102,9 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                   className={`relative overflow-hidden p-3.5 sm:p-5 rounded-2xl border flex items-center justify-between gap-2.5 sm:gap-4 transition-shadow ${
                     isWinner
                       ? outcome.isTie
-                        ? 'bg-[#FFFBEB] border-amber-300 shadow-sm'
-                        : 'bg-[#F7F8F1] border-[#F07842]/50 shadow-sm'
-                      : 'bg-[#FFFFFF] border-[#E5E8DD]'
+                        ? 'bg-[#FFFBEB] dark:bg-amber-950/40 border-amber-300 dark:border-amber-700/60 shadow-sm'
+                        : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#F07842]/50 shadow-sm'
+                      : 'bg-[#FFFFFF] dark:bg-[#171E1A] border-[#E5E8DD] dark:border-[#2B3830]'
                   }`}
                 >
                   <div className="flex items-center gap-2.5 sm:gap-4 min-w-0">
@@ -114,15 +116,15 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                     </div>
                     <div className="space-y-0.5 min-w-0">
                       <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-                        <span className="font-display text-sm sm:text-lg font-bold text-[#1B1F1C] truncate">
+                        <span className="font-display text-sm sm:text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                           {displayTeamName}
                         </span>
                         {isWinner && (
                           <span
                             className={`text-[11px] sm:text-xs font-bold px-2 py-0.5 rounded-md shrink-0 ${
                               outcome.isTie
-                                ? 'bg-amber-100 text-amber-800'
-                                : 'bg-[#FEF2EC] text-[#F07842]'
+                                ? 'bg-amber-100 dark:bg-amber-900/50 text-amber-800 dark:text-amber-200'
+                                : 'bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#F07842]'
                             }`}
                           >
                             {outcome.isTie ? '★ متصدر مشترك' : '★ الفائز'}
@@ -130,7 +132,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                         )}
                       </div>
                       {team.players.length > 0 && (
-                        <div className="text-[11px] sm:text-xs text-[#52574E] truncate">
+                        <div className="text-[11px] sm:text-xs text-[#52574E] dark:text-[#B5BFB7] truncate">
                           اللاعبون: {team.players.join(' · ')}
                         </div>
                       )}
@@ -144,9 +146,9 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
                       motionEnabled={effects.motion && effects.winner}
                       durationMs={620}
                       className="font-mono text-xl sm:text-3xl font-extrabold"
-                      style={{ color: team.color }}
+                      style={{ color: getAdaptiveTextColor(team.color, isDark) }}
                     />
-                    <div className="text-[10px] sm:text-[11px] font-medium text-[#52574E]">
+                    <div className="text-[10px] sm:text-[11px] font-medium text-[#52574E] dark:text-[#B5BFB7]">
                       نقطة
                     </div>
                   </div>
@@ -156,7 +158,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
           </div>
 
           {/* Action Buttons */}
-          <div className="pt-6 border-t border-[#E5E8DD] flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3">
+          <div className="pt-6 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-col sm:flex-row sm:flex-wrap items-stretch sm:items-center justify-center gap-3">
             <button
               type="button"
               onClick={onPlayAgainSameTeams}
@@ -169,7 +171,7 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             <button
               type="button"
               onClick={onEditTeamsNewGame}
-              className="w-full sm:w-auto min-h-[48px] px-6 py-3.5 text-sm font-bold text-white bg-[#1B1F1C] hover:bg-[#2F3530] rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto min-h-[48px] px-6 py-3.5 text-sm font-bold text-white bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2F3530] rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
               <Users className="w-4 h-4 text-[#F07842]" />
               <span>تعديل الفرق وتحدي جديد</span>
@@ -178,9 +180,9 @@ export const ResultsPage: React.FC<ResultsPageProps> = ({
             <button
               type="button"
               onClick={onBackHome}
-              className="w-full sm:w-auto min-h-[46px] px-5 py-3.5 text-sm font-semibold text-[#1B1F1C] bg-[#F7F8F1] hover:bg-[#E5E8DD] border border-[#E5E8DD] rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
+              className="w-full sm:w-auto min-h-[46px] px-5 py-3.5 text-sm font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl transition-colors flex items-center justify-center gap-2 cursor-pointer"
             >
-              <Home className="w-4 h-4 text-[#52574E]" />
+              <Home className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7]" />
               <span>الرئيسية</span>
             </button>
           </div>

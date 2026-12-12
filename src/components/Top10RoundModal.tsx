@@ -188,9 +188,9 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
       aria-modal="true"
       aria-labelledby="top10-modal-heading"
     >
-      <div className="relative w-full max-w-4xl max-h-[95dvh] flex flex-col bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-3xl overflow-hidden shadow-2xl">
+      <div className="relative w-full max-w-4xl max-h-[95dvh] flex flex-col bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-3xl overflow-hidden shadow-2xl">
         {/* Top Dark Arena Header */}
-        <div className="bg-[#1B1F1C] text-white px-3.5 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="bg-[#1B1F1C] dark:bg-[#26322B] text-white px-3.5 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#14543D] text-white text-xs font-extrabold border border-white/15">
               <ListOrdered className="w-3.5 h-3.5 text-[#F07842]" />
@@ -279,7 +279,7 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
         {!isCompleted && (
           <div
             aria-hidden="true"
-            className="h-1.5 w-full bg-[#E5E8DD] overflow-hidden shrink-0"
+            className="h-1.5 w-full bg-[#E5E8DD] dark:bg-[#26322B] overflow-hidden shrink-0"
           >
             <div
               className={`h-full transition-all duration-500 ease-linear ${
@@ -295,14 +295,14 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
         )}
 
         {/* Turn Status Sub-Header */}
-        <div className="bg-[#F7F8F1] border-b border-[#E5E8DD] px-3.5 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
+        <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border-b border-[#E5E8DD] dark:border-[#2B3830] px-3.5 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs shrink-0">
           <div className="flex flex-wrap items-center gap-2 min-w-0">
             {isCompleted ? (
-              <div className="inline-flex items-center gap-2 font-bold text-[#14543D]">
+              <div className="inline-flex items-center gap-2 font-bold text-[#14543D] dark:text-[#5CE0A4]">
                 <Trophy className="w-4 h-4 text-[#F07842]" />
                 <span>
                   انتهت جولة Top 10 — الفائز:{' '}
-                  <strong className="text-[#1B1F1C]">
+                  <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {top10State.winnerTeamName}
                   </strong>{' '}
                   (+{points} نقطة في النتيجة الرئيسية)
@@ -310,19 +310,19 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
               </div>
             ) : (
               <>
-                <span className="font-bold text-[#52574E]">
+                <span className="font-bold text-[#52574E] dark:text-[#B5BFB7]">
                   {isTiebreaker ? 'جولة كسر التعادل — الدور على:' : 'الدور الحالي على:'}
                 </span>
                 <span
                   className="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl text-white font-bold shadow-2xs"
                   style={{ backgroundColor: activeTeam.color || '#14543D' }}
                 >
-                  <span className="w-2 h-2 rounded-full bg-white shrink-0" />
+                  <span className="w-2 h-2 rounded-full bg-white dark:bg-[#171E1A] shrink-0" />
                   <span className="truncate max-w-[170px] sm:max-w-none">
                     {activeTeam.name}
                   </span>
                 </span>
-                <span className="text-[11px] text-[#52574E]">
+                <span className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                   إجابة واحدة في هذا الدور (الأقل شيوعاً = نقاط ترتيب أعلى)
                 </span>
               </>
@@ -335,7 +335,7 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                 type="button"
                 disabled={isSubmitting}
                 onClick={() => setShowEndConfirm(true)}
-                className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#F07842]/50 bg-[#FEF2EC] hover:bg-[#F07842] hover:text-white disabled:opacity-45 text-[#D9602B] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
+                className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#F07842]/50 bg-[#FEF2EC] dark:bg-[#2F1D16] hover:bg-[#F07842] hover:text-white disabled:opacity-45 text-[#D9602B] dark:text-[#FF9E70] text-xs font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 cursor-pointer transition-colors"
               >
                 <Flag className="w-3.5 h-3.5 shrink-0" />
                 <span>إنهاء السؤال</span>
@@ -346,7 +346,7 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
               <button
                 type="button"
                 onClick={onCloseBeforeStart}
-                className="min-h-[40px] px-3 text-[#52574E] hover:text-[#1B1F1C] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[40px] px-3 text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] font-semibold cursor-pointer inline-flex items-center gap-1 whitespace-nowrap shrink-0 transition-colors"
               >
                 <X className="w-3.5 h-3.5" />
                 <span>إغلاق بدون احتساب</span>
@@ -358,16 +358,16 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
         {/* Scrollable Stage */}
         <div className="p-3.5 sm:p-5 md:p-6 overflow-y-auto space-y-4 flex-1 bg-[#F3F5E9]/45">
           {/* Question Card */}
-          <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 sm:p-6 space-y-2.5 shadow-2xs text-center">
+          <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-6 space-y-2.5 shadow-2xs text-center">
             <h3
               id="top10-modal-heading"
-              className="font-display text-base sm:text-xl md:text-2xl font-bold text-[#1B1F1C] leading-relaxed"
+              className="font-display text-base sm:text-xl md:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed"
             >
               {questionText}
             </h3>
 
             {(top10State.criteria || top10State.relevantDate || top10State.source) && (
-              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] sm:text-xs text-[#52574E] pt-1">
+              <div className="flex flex-wrap items-center justify-center gap-x-2 gap-y-1 text-[11px] sm:text-xs text-[#52574E] dark:text-[#B5BFB7] pt-1">
                 {top10State.criteria && (
                   <span>المعيار: {top10State.criteria}</span>
                 )}
@@ -387,12 +387,12 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
           {/* Internal Top 10 Scoreboard (Explicitly Isolated from Main Scoreboard) */}
           <div className="space-y-1.5">
             <div className="flex flex-wrap items-center justify-between gap-2 px-1">
-              <span className="text-xs font-bold text-[#14543D] flex items-center gap-1.5">
+              <span className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center gap-1.5">
                 <Award className="w-4 h-4 text-[#F07842]" />
                 <span>نقاط الترتيب الداخلية لهذه الجولة فقط</span>
               </span>
-              <span className="text-[11px] text-[#52574E]">
-                الفائز بهذه النقاط يحصد <strong className="text-[#1B1F1C]">+{points}</strong> في اللوحة الرئيسية فقط
+              <span className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
+                الفائز بهذه النقاط يحصد <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">+{points}</strong> في اللوحة الرئيسية فقط
               </span>
             </div>
 
@@ -415,12 +415,12 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                 return (
                   <div
                     key={team.id}
-                    className={`rounded-2xl p-3 border transition-all bg-[#FFFFFF] flex items-center justify-between gap-2 ${
+                    className={`rounded-2xl p-3 border transition-all bg-[#FFFFFF] dark:bg-[#171E1A] flex items-center justify-between gap-2 ${
                       isWinner
-                        ? 'border-[#14543D] ring-2 ring-[#14543D]/30 bg-[#EAF2EE]/55'
+                        ? 'border-[#14543D] dark:border-[#5CE0A4]/50 ring-2 ring-[#14543D]/30 bg-[#EAF2EE]/55 dark:bg-[#143326]/55'
                         : isActiveTurn
                         ? 'border-[#F07842] ring-2 ring-[#F07842]/25'
-                        : 'border-[#E5E8DD]'
+                        : 'border-[#E5E8DD] dark:border-[#2B3830]'
                     }`}
                   >
                     <div className="flex items-center gap-2 min-w-0">
@@ -429,10 +429,10 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                         style={{ backgroundColor: team.color || '#14543D' }}
                       />
                       <div className="min-w-0">
-                        <div className="font-display text-xs sm:text-sm font-bold text-[#1B1F1C] truncate">
+                        <div className="font-display text-xs sm:text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                           {team.name}
                         </div>
-                        <div className="text-[10px] font-semibold text-[#52574E] truncate">
+                        <div className="text-[10px] font-semibold text-[#52574E] dark:text-[#B5BFB7] truncate">
                           {isWinner
                             ? `فائز الجولة (+${points} رئيسية)`
                             : isActiveTurn
@@ -447,10 +447,10 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                     </div>
 
                     <div className="text-left shrink-0">
-                      <div className="font-mono tabular-nums text-lg sm:text-xl font-extrabold text-[#14543D]">
+                      <div className="font-mono tabular-nums text-lg sm:text-xl font-extrabold text-[#14543D] dark:text-[#5CE0A4]">
                         {score}
                       </div>
-                      <div className="text-[10px] text-[#52574E]">نقطة ترتيب</div>
+                      <div className="text-[10px] text-[#52574E] dark:text-[#B5BFB7]">نقطة ترتيب</div>
                     </div>
                   </div>
                 );
@@ -460,19 +460,19 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
 
           {/* Tie-Breaker Banner */}
           {isTiebreaker && top10State.tiebreakerPrompt && (
-            <div className="bg-[#FEF2EC] border border-[#F07842]/50 rounded-2xl p-4 space-y-2">
+            <div className="bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/50 rounded-2xl p-4 space-y-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#D9602B]">
+                <div className="inline-flex items-center gap-2 text-xs sm:text-sm font-bold text-[#D9602B] dark:text-[#FF9E70]">
                   <Flame className="w-4 h-4 shrink-0" />
                   <span>
                     سؤال كسر التعادل — الدورة {top10State.tiebreakerCycleNumber || 1}
                   </span>
                 </div>
-                <span className="text-[11px] font-semibold text-[#52574E]">
+                <span className="text-[11px] font-semibold text-[#52574E] dark:text-[#B5BFB7]">
                   إجابة صحيحة = +1 نقطة حسم · التناوب بين المتعادلين فقط
                 </span>
               </div>
-              <p className="font-display text-sm sm:text-base font-bold text-[#1B1F1C]">
+              <p className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 {top10State.tiebreakerPrompt}
               </p>
             </div>
@@ -484,10 +484,10 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
               className={`rounded-2xl p-3 sm:p-3.5 border flex items-start gap-2.5 text-xs sm:text-sm font-semibold ${
                 top10State.lastFeedback.status === 'correct' ||
                 top10State.lastFeedback.status === 'ended'
-                  ? 'bg-[#EAF2EE] border-[#14543D]/35 text-[#14543D]'
+                  ? 'bg-[#EAF2EE] dark:bg-[#143326] border-[#14543D]/35 text-[#14543D] dark:text-[#5CE0A4]'
                   : top10State.lastFeedback.status === 'duplicate'
-                  ? 'bg-[#FEF2EC] border-[#F07842]/45 text-[#9A3412]'
-                  : 'bg-rose-50 border-rose-200 text-rose-800'
+                  ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-[#F07842]/45 text-[#9A3412]'
+                  : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200'
               }`}
             >
               {top10State.lastFeedback.status === 'correct' ? (
@@ -504,26 +504,26 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
           )}
 
           {errorMsg && (
-            <div className="rounded-xl p-3 bg-rose-50 border border-rose-200 text-rose-800 text-xs font-bold">
+            <div className="rounded-xl p-3 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-800 dark:text-rose-200 text-xs font-bold">
               {errorMsg}
             </div>
           )}
 
           {/* Active Input Form OR Spectator/Opponent Wait Card OR Final Summary */}
           {isCompleted ? (
-            <div className="bg-[#EAF2EE] border-2 border-[#14543D] rounded-2xl p-4 sm:p-5 space-y-4">
+            <div className="bg-[#EAF2EE] dark:bg-[#143326] border-2 border-[#14543D] dark:border-[#5CE0A4]/50 rounded-2xl p-4 sm:p-5 space-y-4">
               <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-1">
-                  <div className="inline-flex items-center gap-2 text-sm sm:text-lg font-extrabold text-[#14543D]">
+                  <div className="inline-flex items-center gap-2 text-sm sm:text-lg font-extrabold text-[#14543D] dark:text-[#5CE0A4]">
                     <Trophy className="w-5 h-5 text-[#F07842]" />
                     <span>
                       الفائز بجولة Top 10: {top10State.winnerTeamName}
                     </span>
                   </div>
-                  <p className="text-xs text-[#1B1F1C]">
+                  <p className="text-xs text-[#1B1F1C] dark:text-[#F1F4EE]">
                     تم اعتماد <strong className="font-mono">+{points}</strong> نقطة في لوحة النتائج الرئيسية للفريق الفائز فقط (دون إضافة نقاط الترتيب الداخلية).
                     {top10State.endedEarly && (
-                      <span className="block mt-1 text-[#52574E] font-semibold">
+                      <span className="block mt-1 text-[#52574E] dark:text-[#B5BFB7] font-semibold">
                         تم إنهاء السؤال مبكراً بعد اكتشاف {discoveredCount}/{totalEntries} — الإجابات غير المكتشفة لم تمنح أي نقاط.
                       </span>
                     )}
@@ -550,19 +550,19 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
           ) : canInteract ? (
             <form
               onSubmit={(e) => void handleFormSubmit(e)}
-              className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-2xs"
+              className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-3.5 sm:p-4 space-y-3 shadow-2xs"
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <label
                   htmlFor="top10-guess-input"
-                  className="text-xs sm:text-sm font-bold text-[#1B1F1C]"
+                  className="text-xs sm:text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
                 >
                   {isTiebreaker
                     ? `إجابة ${activeTeam.name} لسؤال كسر التعادل:`
                     : `أدخل إجابة واحدة لفريق «${activeTeam.name}»:`}
                 </label>
-                <span className="text-[11px] text-[#52574E] inline-flex items-center gap-1">
-                  <Info className="w-3.5 h-3.5 text-[#14543D]" />
+                <span className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] inline-flex items-center gap-1">
+                  <Info className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4]" />
                   <span>كل مركز غير مكتشف يعطي نقاطاً تساوي ترتيبه (1 ← 10)</span>
                 </span>
               </div>
@@ -581,7 +581,7 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                       ? 'اكتب إجابة كسر التعادل هنا...'
                       : 'اكتب عنصراً واحداً من قائمة Top 10...'
                   }
-                  className="flex-1 min-h-[48px] px-4 py-2.5 rounded-xl bg-[#F7F8F1] border-2 border-[#D8DDD0] focus:bg-[#FFFFFF] focus:border-[#14543D] outline-none text-sm font-bold text-[#1B1F1C] placeholder:text-[#7B8075]"
+                  className="flex-1 min-h-[48px] px-4 py-2.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border-2 border-[#D8DDD0] dark:border-[#2B3830] focus:bg-[#FFFFFF] dark:focus:bg-[#171E1A] focus:border-[#14543D] outline-none text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#7B8075]"
                 />
 
                 <button
@@ -595,7 +595,7 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
               </div>
 
               <div className="flex flex-wrap items-center justify-between gap-2 pt-0.5">
-                <span className="text-[11px] text-[#52574E]">
+                <span className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                   الإجابة الخاطئة لا تُقصي الفريق؛ يعود إليه الدور مجدداً في اللفة القادمة.
                 </span>
 
@@ -603,7 +603,7 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => void onSkipTurn()}
-                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#E5E8DD] text-xs font-bold text-[#52574E] hover:text-rose-700 hover:bg-rose-50 disabled:opacity-45 flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="min-h-[40px] px-3.5 py-1.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 disabled:opacity-45 flex items-center gap-1.5 cursor-pointer transition-colors"
                 >
                   <SkipForward className="w-3.5 h-3.5" />
                   <span>تخطي الدور (0 نقاط)</span>
@@ -611,8 +611,8 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
               </div>
             </form>
           ) : (
-            <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 text-center space-y-1">
-              <div className="text-xs sm:text-sm font-bold text-[#14543D] flex items-center justify-center gap-2">
+            <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 text-center space-y-1">
+              <div className="text-xs sm:text-sm font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center gap-2">
                 <Clock className="w-4 h-4 text-[#F07842]" />
                 <span>
                   {isSpectator
@@ -620,7 +620,7 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                     : `ينتظر دور ${activeTeam.name} لتقديم إجابته...`}
                 </span>
               </div>
-              <p className="text-[11px] text-[#52574E]">
+              <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                 تظهر كل إجابة مكتشفة ونقاطها مباشرة لدى جميع المشاركين فور إرسالها.
               </p>
             </div>
@@ -629,10 +629,10 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
           {/* 10 Ranked Answers Grid — Never reveals undiscovered answers early! */}
           <div className="space-y-2">
             <div className="flex items-center justify-between px-1">
-              <h4 className="font-display text-xs sm:text-sm font-bold text-[#1B1F1C]">
+              <h4 className="font-display text-xs sm:text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 قائمة الترتيب (1 ← 10)
               </h4>
-              <span className="text-[11px] text-[#52574E]">
+              <span className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                 المركز 1 = 1 نقطة · المركز 10 = 10 نقاط
               </span>
             </div>
@@ -653,10 +653,10 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                     key={rank}
                     className={`rounded-xl px-3.5 py-2.5 border flex items-center justify-between gap-2.5 transition-colors ${
                       discovered
-                        ? 'bg-[#FFFFFF] border-[#14543D]/40 shadow-2xs'
+                        ? 'bg-[#FFFFFF] dark:bg-[#171E1A] border-[#14543D]/40 dark:border-[#5CE0A4]/40 shadow-2xs'
                         : shouldRevealAllEntries
-                        ? 'bg-[#FFFFFF] border-[#E5E8DD]'
-                        : 'bg-[#F7F8F1]/85 border-dashed border-[#D8DDD0]'
+                        ? 'bg-[#FFFFFF] dark:bg-[#171E1A] border-[#E5E8DD] dark:border-[#2B3830]'
+                        : 'bg-[#F7F8F1]/85 dark:bg-[#1E2722]/85 border-dashed border-[#D8DDD0] dark:border-[#2B3830]'
                     }`}
                   >
                     <div className="flex items-center gap-2.5 min-w-0">
@@ -664,7 +664,7 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                         className={`w-7 h-7 rounded-lg font-mono tabular-nums text-xs font-extrabold flex items-center justify-center shrink-0 ${
                           discovered
                             ? 'bg-[#14543D] text-white'
-                            : 'bg-[#E5E8DD] text-[#52574E]'
+                            : 'bg-[#E5E8DD] dark:bg-[#26322B] text-[#52574E] dark:text-[#B5BFB7]'
                         }`}
                       >
                         {rank}
@@ -673,11 +673,11 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                       <div className="min-w-0">
                         {displayAnswer ? (
                           <>
-                            <div className="font-display text-xs sm:text-sm font-bold text-[#1B1F1C] truncate">
+                            <div className="font-display text-xs sm:text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                               {displayAnswer}
                             </div>
                             {discovered ? (
-                              <div className="flex items-center gap-1.5 text-[11px] text-[#52574E]">
+                              <div className="flex items-center gap-1.5 text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                                 <span
                                   className="w-2 h-2 rounded-full shrink-0"
                                   style={{
@@ -708,10 +708,10 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                       <span
                         className={`font-mono tabular-nums text-xs font-extrabold px-2 py-1 rounded-lg ${
                           discovered
-                            ? 'bg-[#EAF2EE] text-[#14543D]'
+                            ? 'bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]'
                             : isUndiscoveredRevealed
-                            ? 'bg-[#F3F5E9] border border-[#E5E8DD] text-[#7B8075]'
-                            : 'bg-[#FFFFFF] border border-[#E5E8DD] text-[#52574E]'
+                            ? 'bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#7B8075]'
+                            : 'bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7]'
                         }`}
                         title={isUndiscoveredRevealed ? 'لم تُكتشف — 0 نقاط' : `نقاط الترتيب +${rank}`}
                       >
@@ -733,19 +733,19 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
             aria-modal="true"
             aria-labelledby="top10-early-end-title"
           >
-            <div className="w-full max-w-md bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
+            <div className="w-full max-w-md bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
               <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#FEF2EC] border border-[#F07842]/35 text-[#F07842] flex items-center justify-center shrink-0">
+                <div className="w-10 h-10 rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/35 text-[#F07842] flex items-center justify-center shrink-0">
                   <Flag className="w-5 h-5" />
                 </div>
                 <div className="space-y-1.5 min-w-0">
                   <h4
                     id="top10-early-end-title"
-                    className="font-display text-base sm:text-lg font-extrabold text-[#1B1F1C]"
+                    className="font-display text-base sm:text-lg font-extrabold text-[#1B1F1C] dark:text-[#F1F4EE]"
                   >
                     إنهاء السؤال
                   </h4>
-                  <p className="text-xs sm:text-sm text-[#52574E] leading-relaxed font-medium">
+                  <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed font-medium">
                     هل أنت متأكد من إنهاء السؤال؟ سيتم كشف الإجابات المتبقية وتحديد الفريق الفائز.
                   </p>
                 </div>
@@ -756,7 +756,7 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
                   type="button"
                   disabled={isSubmitting}
                   onClick={() => setShowEndConfirm(false)}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#F3F5E9] hover:bg-[#E5E8DD] disabled:opacity-50 text-[#1B1F1C] border border-[#E5E8DD] text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors"
+                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] disabled:opacity-50 text-[#1B1F1C] dark:text-[#F1F4EE] border border-[#E5E8DD] dark:border-[#2B3830] text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors"
                 >
                   العودة للعب
                 </button>

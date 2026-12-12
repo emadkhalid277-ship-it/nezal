@@ -34,7 +34,7 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
       }
       subtitle={isOnline ? 'الاتصال متوفر الآن' : 'لا يوجد اتصال بالإنترنت حالياً'}
       icon={
-        <div className="w-9 h-9 rounded-xl bg-[#FEF2EC] border border-[#F07842]/25 text-[#F07842] flex items-center justify-center">
+        <div className="w-9 h-9 rounded-xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/25 text-[#F07842] flex items-center justify-center">
           {isInitialNeeded ? (
             <Database className="w-5 h-5" />
           ) : (
@@ -93,13 +93,13 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
         </div>
       }
     >
-      <div className="p-4 rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs sm:text-sm text-[#1B1F1C] leading-relaxed space-y-2">
+      <div className="p-4 rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs sm:text-sm text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed space-y-2">
         {isInitialNeeded ? (
           <>
             <p>
               بيانات الأسئلة والفئات غير محفوظة على جهازك بعد للعمل دون إنترنت.
             </p>
-            <p className="font-semibold text-[#14543D]">
+            <p className="font-semibold text-[#14543D] dark:text-[#5CE0A4]">
               يُرجى الاتصال بالإنترنت للمرة الأولى لتنزيل البيانات والصور محلياً،
               وبعدها يمكنك اللعب محلياً في أي وقت بدون إنترنت.
             </p>
@@ -110,7 +110,7 @@ export const OfflineSyncModal: React.FC<OfflineSyncModalProps> = ({
               مباريات اللعب عن بُعد (أونلاين) تعتمد على المزامنة الفورية بين
               أجهزة اللاعبين وتتطلب اتصالاً نشطاً بالإنترنت.
             </p>
-            <p className="font-semibold text-[#14543D]">
+            <p className="font-semibold text-[#14543D] dark:text-[#5CE0A4]">
               يمكنك الاتصال بالإنترنت للدخول للغرف، أو الاستمتاع فوراً بوضع «اللعب
               المحلي دون إنترنت» على نفس الجهاز.
             </p>

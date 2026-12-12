@@ -8,9 +8,11 @@ import {
   Hand,
   Lock,
   MicOff,
+  Moon,
   ShieldAlert,
   SkipForward,
   Sparkles,
+  Sun,
   Trophy,
 } from 'lucide-react';
 import {
@@ -24,6 +26,7 @@ import {
   subscribeWalaKalimaPlayerStream,
 } from '../services/walaKalimaService';
 import { soundFX } from '../services/soundEffects';
+import { useThemeMode } from '../services/themeService';
 import { CircularCountdownTimer } from '../components/CircularCountdownTimer';
 
 interface WalaKalimaPlayerPageProps {
@@ -37,6 +40,7 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
   qrToken,
   onExitToHome,
 }) => {
+  const { isDark, toggleTheme } = useThemeMode();
   const [loading, setLoading] = useState<boolean>(true);
   const [busyAction, setBusyAction] = useState<'correct' | 'skip' | 'finish' | null>(null);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -283,16 +287,16 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
     return (
       <div
         dir="rtl"
-        className="min-h-[100dvh] bg-[#F3F5E9] flex flex-col items-center justify-center p-5 text-center space-y-4"
+        className="min-h-[100dvh] bg-[#F3F5E9] dark:bg-[#0F1411] flex flex-col items-center justify-center p-5 text-center space-y-4"
       >
         <div className="w-14 h-14 rounded-2xl bg-[#14543D] text-white flex items-center justify-center">
           <Lock className="w-7 h-7 text-[#F07842]" />
         </div>
         <div className="space-y-1">
-          <h1 className="font-display text-lg font-bold text-[#1B1F1C]">
+          <h1 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             جاري تجهيز الكلمة السرية للتمثيل الصامت...
           </h1>
-          <p className="text-xs text-[#52574E]">تأكد أن شاشة جوالك موجهة لك فقط</p>
+          <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">تأكد أن شاشة جوالك موجهة لك فقط</p>
         </div>
       </div>
     );
@@ -302,17 +306,17 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
     return (
       <div
         dir="rtl"
-        className="min-h-[100dvh] bg-[#F3F5E9] flex items-center justify-center p-4"
+        className="min-h-[100dvh] bg-[#F3F5E9] dark:bg-[#0F1411] flex items-center justify-center p-4"
       >
-        <div className="max-w-md w-full bg-white border-2 border-rose-200 rounded-3xl p-6 text-center space-y-5 shadow-md">
-          <div className="w-14 h-14 rounded-2xl bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center mx-auto">
+        <div className="max-w-md w-full bg-white dark:bg-[#171E1A] border-2 border-rose-200 dark:border-rose-800/60 rounded-3xl p-6 text-center space-y-5 shadow-md">
+          <div className="w-14 h-14 rounded-2xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
             <ShieldAlert className="w-7 h-7" />
           </div>
           <div className="space-y-2">
-            <h1 className="font-display text-xl font-bold text-[#1B1F1C]">
+            <h1 className="font-display text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               لا يمكن فتح هذه الجولة
             </h1>
-            <p className="text-sm text-[#52574E] leading-relaxed">
+            <p className="text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
               {errorMsg || 'انتهت صلاحية الرمز أو تم مسحه من جهاز آخر.'}
             </p>
           </div>
@@ -337,9 +341,9 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
     return (
       <div
         dir="rtl"
-        className="min-h-[100dvh] bg-[#F3F5E9] flex items-center justify-center p-4"
+        className="min-h-[100dvh] bg-[#F3F5E9] dark:bg-[#0F1411] flex items-center justify-center p-4"
       >
-        <div className="max-w-md w-full bg-white border-2 border-[#14543D] rounded-3xl p-6 text-center space-y-5 shadow-lg">
+        <div className="max-w-md w-full bg-white dark:bg-[#171E1A] border-2 border-[#14543D] dark:border-[#5CE0A4]/50 rounded-3xl p-6 text-center space-y-5 shadow-lg">
           <div className="w-14 h-14 rounded-2xl bg-[#14543D] text-white flex items-center justify-center mx-auto">
             {wonRound ? (
               <Trophy className="w-7 h-7 text-[#FDE68A]" />
@@ -351,17 +355,17 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
           </div>
 
           <div className="space-y-1.5">
-            <div className="text-xs font-bold text-[#D9602B]">
+            <div className="text-xs font-bold text-[#D9602B] dark:text-[#FF9E70]">
               {sessionState.teamName} · {sessionState.contentTypeLabel}
             </div>
-            <h1 className="font-display text-2xl font-bold text-[#1B1F1C]">
+            <h1 className="font-display text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               {wonRound
                 ? 'كفو! خمن فريقك الكلمة بنجاح'
                 : isTimeUp
                 ? 'انتهى الوقت!'
                 : 'تم إنهاء الجولة'}
             </h1>
-            <p className="text-xs text-[#52574E] leading-relaxed">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
               {wonRound
                 ? 'أصبحت شاشة المباراة جاهزة الآن لاعتماد النقاط لفريقك.'
                 : 'انتهت الجولة بـ 0 نقطة وأصبحت شاشة المباراة جاهزة للانتقال للدور التالي.'}
@@ -369,20 +373,20 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
           </div>
 
           <div className="grid grid-cols-3 gap-2.5">
-            <div className="rounded-2xl bg-[#EAF2EE] border border-[#14543D]/15 p-3">
-              <div className="text-[11px] font-bold text-[#14543D]">التخمين</div>
-              <div className="font-sans text-sm font-bold text-[#14543D] mt-1">
+            <div className="rounded-2xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/15 dark:border-[#5CE0A4]/25 p-3">
+              <div className="text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4]">التخمين</div>
+              <div className="font-sans text-sm font-bold text-[#14543D] dark:text-[#5CE0A4] mt-1">
                 {wonRound ? 'صحيح' : 'لم يُخمن'}
               </div>
             </div>
-            <div className="rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] p-3">
-              <div className="text-[11px] font-bold text-[#52574E]">التخطي</div>
-              <div className="font-mono text-2xl font-bold text-[#1B1F1C] tabular-nums mt-0.5">
+            <div className="rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] p-3">
+              <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">التخطي</div>
+              <div className="font-mono text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE] tabular-nums mt-0.5">
                 {sessionState.skippedCount}
               </div>
             </div>
-            <div className="rounded-2xl bg-[#FEF2EC] border border-[#F07842]/30 p-3">
-              <div className="text-[11px] font-bold text-[#D9602B]">النقاط</div>
+            <div className="rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/30 p-3">
+              <div className="text-[11px] font-bold text-[#D9602B] dark:text-[#FF9E70]">النقاط</div>
               <div className="font-mono text-2xl font-bold text-[#F07842] tabular-nums mt-0.5">
                 {wonRound ? `+${sessionState.earnedPoints}` : '0'}
               </div>
@@ -403,33 +407,45 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
   return (
     <div
       dir="rtl"
-      className="min-h-[100dvh] bg-[#F3F5E9] flex flex-col max-w-lg mx-auto overflow-x-hidden"
+      className="min-h-[100dvh] bg-[#F3F5E9] dark:bg-[#0F1411] flex flex-col max-w-lg mx-auto overflow-x-hidden"
     >
       {/* Compact Top Bar (<= 52px) */}
-      <header className="sticky top-0 z-20 bg-[#FFFFFF]/95 backdrop-blur border-b border-[#E5E8DD] px-3.5 h-[52px] flex items-center justify-between gap-2 shrink-0">
-        <div className="min-w-0 flex items-center gap-1.5 text-xs font-bold text-[#14543D]">
+      <header className="sticky top-0 z-20 bg-[#FFFFFF]/95 dark:bg-[#171E1A]/95 backdrop-blur border-b border-[#E5E8DD] dark:border-[#2B3830] px-3.5 h-[52px] flex items-center justify-between gap-2 shrink-0">
+        <div className="min-w-0 flex items-center gap-1.5 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
           <Lock className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
           <span className="truncate">{sessionState.teamName}</span>
-          <span className="text-[#666B62]">·</span>
-          <span className="text-[#52574E] truncate">{sessionState.contentTypeLabel}</span>
+          <span className="text-[#666B62] dark:text-[#8E9A92]">·</span>
+          <span className="text-[#52574E] dark:text-[#B5BFB7] truncate">{sessionState.contentTypeLabel}</span>
         </div>
 
-        <button
-          type="button"
-          disabled={busyAction !== null}
-          onClick={() => handleAction('finish')}
-          aria-label="إنهاء الجولة بدون نقاط"
-          className="min-h-[44px] px-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
-        >
-          <Flag className="w-3.5 h-3.5" />
-          <span>إنهاء (0)</span>
-        </button>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            type="button"
+            onClick={() => toggleTheme()}
+            aria-label={isDark ? 'تفعيل الشاشة الفاتحة' : 'تفعيل الشاشة الداكنة'}
+            title={isDark ? 'الشاشة الفاتحة' : 'الشاشة الداكنة'}
+            className="min-w-[40px] min-h-[40px] rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F5B731] flex items-center justify-center cursor-pointer"
+          >
+            {isDark ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
+          </button>
+
+          <button
+            type="button"
+            disabled={busyAction !== null}
+            onClick={() => handleAction('finish')}
+            aria-label="إنهاء الجولة بدون نقاط"
+            className="min-h-[44px] px-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer shrink-0 whitespace-nowrap"
+          >
+            <Flag className="w-3.5 h-3.5" />
+            <span>إنهاء (0)</span>
+          </button>
+        </div>
       </header>
 
       {/* Main Content: Single-Screen Mobile Focus (Timer + Secret Word + Quick Rules) */}
       <main className="flex-1 px-3.5 py-2.5 sm:py-4 flex flex-col justify-between gap-2.5 sm:gap-4">
         {/* Timer & Round Meta Strip */}
-        <div className="bg-white border border-[#E5E8DD] rounded-2xl sm:rounded-3xl p-3 sm:p-4 flex items-center justify-between gap-3 sm:gap-4 shadow-xs">
+        <div className="bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl sm:rounded-3xl p-3 sm:p-4 flex items-center justify-between gap-3 sm:gap-4 shadow-xs">
           <CircularCountdownTimer
             totalSeconds={sessionState.timerSeconds}
             remainingSeconds={sessionState.remainingSeconds}
@@ -446,11 +462,11 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
           />
 
           <div className="flex-1 space-y-1.5 sm:space-y-2 text-right min-w-0">
-            <div className="text-xs font-bold text-[#14543D]">
+            <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
               التمثيل الصامت جارٍ الآن
             </div>
-            <div className="flex items-center justify-between text-xs border-b border-[#E5E8DD] pb-1.5 gap-2">
-              <span className="text-[#52574E] font-semibold truncate">
+            <div className="flex items-center justify-between text-xs border-b border-[#E5E8DD] dark:border-[#2B3830] pb-1.5 gap-2">
+              <span className="text-[#52574E] dark:text-[#B5BFB7] font-semibold truncate">
                 {levelMeta.levelLabel} ({levelMeta.difficulty})
               </span>
               <span className="font-mono font-bold text-[#F07842] tabular-nums shrink-0">
@@ -458,8 +474,8 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
               </span>
             </div>
             <div className="flex items-center justify-between text-xs">
-              <span className="text-[#52574E] font-semibold">التخطي المتبقي</span>
-              <span className="font-mono font-bold text-[#14543D] tabular-nums">
+              <span className="text-[#52574E] dark:text-[#B5BFB7] font-semibold">التخطي المتبقي</span>
+              <span className="font-mono font-bold text-[#14543D] dark:text-[#5CE0A4] tabular-nums">
                 {remainingSkips} / {sessionState.maxSkips}
               </span>
             </div>
@@ -468,7 +484,7 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
 
         {/* Secret Word Hero Card (ONLY visible on acting player's phone) */}
         {activeWord && (
-          <div className="flex-1 flex flex-col justify-center bg-gradient-to-br from-[#14543D] to-[#0E3D2C] border-2 border-[#14543D] rounded-3xl p-4 sm:p-7 text-center text-white shadow-lg space-y-2.5 sm:space-y-3">
+          <div className="flex-1 flex flex-col justify-center bg-gradient-to-br from-[#14543D] to-[#0E3D2C] border-2 border-[#14543D] dark:border-[#5CE0A4]/50 rounded-3xl p-4 sm:p-7 text-center text-white shadow-lg space-y-2.5 sm:space-y-3">
             <div className="flex items-center justify-between gap-2 text-[11px] sm:text-xs font-bold text-[#EAF2EE]/85">
               <span>الكلمة السرية على جوالك فقط</span>
               <span className="font-sans text-[#FDBA74] shrink-0">
@@ -491,21 +507,21 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
         {/* Slim Collapsible Charades Rules Reminder (no vertical crowding on phones) */}
         <section
           aria-label="قواعد التمثيل الصامت"
-          className="bg-white border border-[#E5E8DD] rounded-2xl overflow-hidden"
+          className="bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl overflow-hidden"
         >
           <button
             type="button"
             onClick={() => setShowRules((prev) => !prev)}
             aria-expanded={showRules}
-            className="w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 text-[11px] font-bold text-[#1B1F1C] cursor-pointer hover:bg-[#F7F8F1] transition-colors"
+            className="w-full min-h-[44px] px-3.5 py-2 flex items-center justify-between gap-2 text-[11px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] cursor-pointer hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] transition-colors"
           >
-            <span className="flex items-center gap-1.5 truncate text-[#52574E]">
-              <MicOff className="w-3.5 h-3.5 text-rose-600 shrink-0" />
+            <span className="flex items-center gap-1.5 truncate text-[#52574E] dark:text-[#B5BFB7]">
+              <MicOff className="w-3.5 h-3.5 text-rose-600 dark:text-rose-400 shrink-0" />
               <span className="truncate">
                 إيماءات وحركات فقط · ممنوع الكلام أو إظهار الشاشة
               </span>
             </span>
-            <span className="inline-flex items-center gap-1 text-[#14543D] shrink-0">
+            <span className="inline-flex items-center gap-1 text-[#14543D] dark:text-[#5CE0A4] shrink-0">
               <span>{showRules ? 'إخفاء' : 'القواعد'}</span>
               <ChevronDown
                 className={`w-3.5 h-3.5 transition-transform ${showRules ? 'rotate-180' : ''}`}
@@ -514,17 +530,17 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
           </button>
 
           {showRules && (
-            <ul className="px-3.5 pb-3 pt-1 border-t border-[#E5E8DD] space-y-1.5 text-xs text-[#52574E] font-semibold">
+            <ul className="px-3.5 pb-3 pt-1 border-t border-[#E5E8DD] dark:border-[#2B3830] space-y-1.5 text-xs text-[#52574E] dark:text-[#B5BFB7] font-semibold">
               <li className="flex items-center gap-2">
-                <Hand className="w-4 h-4 text-[#14543D] shrink-0" />
+                <Hand className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4] shrink-0" />
                 <span>الإيماءات وحركات اليد والجسم وتعبيرات الوجه فقط.</span>
               </li>
               <li className="flex items-center gap-2">
-                <MicOff className="w-4 h-4 text-rose-600 shrink-0" />
+                <MicOff className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0" />
                 <span>ممنوع الكلام أو الهمس أو إصدار أي أصوات أو نطق حروف الكلمة.</span>
               </li>
               <li className="flex items-center gap-2">
-                <EyeOff className="w-4 h-4 text-[#D9602B] shrink-0" />
+                <EyeOff className="w-4 h-4 text-[#D9602B] dark:text-[#FF9E70] shrink-0" />
                 <span>ممنوع الكتابة أو إظهار شاشة الهاتف لبقية الفريق.</span>
               </li>
             </ul>
@@ -534,7 +550,7 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
         {actionHint && (
           <div
             role="status"
-            className="p-2.5 rounded-xl bg-[#FFF7ED] border border-[#F07842]/40 text-xs font-bold text-[#D9602B] text-center"
+            className="p-2.5 rounded-xl bg-[#FFF7ED] border border-[#F07842]/40 text-xs font-bold text-[#D9602B] dark:text-[#FF9E70] text-center"
           >
             {actionHint}
           </div>
@@ -542,7 +558,7 @@ export const WalaKalimaPlayerPage: React.FC<WalaKalimaPlayerPageProps> = ({
       </main>
 
       {/* Thumb-Zone Bottom Action Controls (58px high touch targets) */}
-      <footer className="bg-[#FFFFFF] border-t border-[#E5E8DD] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0">
+      <footer className="bg-[#FFFFFF] dark:bg-[#171E1A] border-t border-[#E5E8DD] dark:border-[#2B3830] p-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] shrink-0">
         <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
           <button
             type="button"

@@ -1108,7 +1108,10 @@ export async function fetchQuestionDedupSettingsFromFirestore(
     const data = snap.data() || {};
     const result: QuestionDedupSettings = {
       id: QUESTION_DEDUP_DOC_ID,
-      allowRepeatAfterExhaustion: Boolean(data.allowRepeatAfterExhaustion),
+      allowRepeatAfterExhaustion:
+        typeof data.allowRepeatAfterExhaustion === 'boolean'
+          ? data.allowRepeatAfterExhaustion
+          : true,
       trackSpectators: Boolean(data.trackSpectators),
       updatedBy: String(data.updatedBy || ''),
       updatedAt: formatTimestamp(data.updatedAt),

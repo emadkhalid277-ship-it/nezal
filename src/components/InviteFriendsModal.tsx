@@ -154,7 +154,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
       subtitle={
         <span>
           رمز الغرفة:{' '}
-          <span className="font-mono font-bold text-[#14543D]">{roomCode}</span>
+          <span className="font-mono font-bold text-[#14543D] dark:text-[#5CE0A4]">{roomCode}</span>
         </span>
       }
       icon={
@@ -174,7 +174,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
 
       {/* Search Friends */}
       <div className="relative">
-        <Search className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-[#52574E] pointer-events-none" />
+        <Search className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-[#52574E] dark:text-[#B5BFB7] pointer-events-none" />
         <input
           type="text"
           value={searchTerm}
@@ -187,7 +187,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
       {/* Friends List */}
       <div className="max-h-[340px] overflow-y-auto space-y-2.5 pl-0.5">
         {filteredFriends.length === 0 ? (
-          <div className="py-10 text-center space-y-2 text-[#52574E]">
+          <div className="py-10 text-center space-y-2 text-[#52574E] dark:text-[#B5BFB7]">
             <Users className="w-8 h-8 mx-auto opacity-40" />
             <p className="text-xs font-bold">
               {friendEntries.length === 0
@@ -208,7 +208,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
             return (
               <div
                 key={friend.uid}
-                className="p-3 rounded-2xl border border-[#E5E8DD] bg-[#F7F8F1] flex flex-wrap sm:flex-nowrap items-center justify-between gap-3"
+                className="p-3 rounded-2xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] flex flex-wrap sm:flex-nowrap items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-3 min-w-0">
                   <div className="relative shrink-0">
@@ -216,7 +216,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
                       <img
                         src={friend.photoURL}
                         alt={friend.displayName}
-                        className="w-10 h-10 rounded-xl object-cover border border-[#E5E8DD]"
+                        className="w-10 h-10 rounded-xl object-cover border border-[#E5E8DD] dark:border-[#2B3830]"
                       />
                     ) : (
                       <div className="w-10 h-10 rounded-xl bg-[#14543D] text-white flex items-center justify-center text-xs font-bold">
@@ -237,12 +237,12 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
                   </div>
 
                   <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#1B1F1C] truncate">
+                    <div className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                       {friend.displayName}
                     </div>
                     <div
                       className={`text-[11px] font-medium ${
-                        isOnline ? 'text-[#14543D]' : 'text-[#52574E]'
+                        isOnline ? 'text-[#14543D] dark:text-[#5CE0A4]' : 'text-[#52574E] dark:text-[#B5BFB7]'
                       }`}
                     >
                       {formatPresenceLabel(friend.status)}
@@ -264,7 +264,7 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
                         onClick={() => handleSendInvite(friend, 'play')}
                         className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer ${
                           playPending
-                            ? 'bg-[#EAF2EE] text-[#14543D] border border-[#14543D]/20 cursor-default'
+                            ? 'bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 cursor-default'
                             : 'bg-[#14543D] text-white hover:bg-[#0E3F2D]'
                         }`}
                       >
@@ -288,8 +288,8 @@ export const InviteFriendsModal: React.FC<InviteFriendsModalProps> = ({
                       onClick={() => handleSendInvite(friend, 'spectate')}
                       className={`min-h-[38px] px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition-colors cursor-pointer ${
                         spectatePending
-                          ? 'bg-[#EAF2EE] text-[#14543D] border border-[#14543D]/20 cursor-default'
-                          : 'bg-[#FFFFFF] border border-[#E5E8DD] text-[#1B1F1C] hover:border-[#F07842] hover:text-[#F07842]'
+                          ? 'bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 cursor-default'
+                          : 'bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] hover:border-[#F07842] hover:text-[#F07842]'
                       }`}
                     >
                       {spectatePending ? (

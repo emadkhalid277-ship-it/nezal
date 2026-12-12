@@ -112,22 +112,22 @@ export const CircularCountdownTimer: React.FC<CircularCountdownTimerProps> = ({
   const numberColor = hasTimedOut || isUrgent
     ? variant === 'dark'
       ? 'text-[#FCA5A5]'
-      : 'text-rose-600'
+      : 'text-rose-600 dark:text-rose-400'
     : isWarning
     ? variant === 'dark'
       ? 'text-[#FDBA74]'
-      : 'text-[#D9602B]'
+      : 'text-[#D9602B] dark:text-[#FF9E70]'
     : variant === 'dark'
     ? 'text-white'
-    : 'text-[#1B1F1C]';
+    : 'text-[#1B1F1C] dark:text-[#F1F4EE]';
 
   const subTextColor = hasTimedOut
     ? variant === 'dark'
       ? 'text-[#FCA5A5]'
-      : 'text-rose-600'
+      : 'text-rose-600 dark:text-rose-400'
     : variant === 'dark'
     ? 'text-white/75'
-    : 'text-[#52574E]';
+    : 'text-[#52574E] dark:text-[#B5BFB7]';
 
   const centerSubLabel = hasTimedOut
     ? 'انتهى الوقت!'
@@ -206,7 +206,7 @@ export const CircularCountdownTimer: React.FC<CircularCountdownTimerProps> = ({
       {connectionWarning && (
         <span
           className={`text-[11px] font-bold text-center ${
-            variant === 'dark' ? 'text-[#FDBA74]' : 'text-[#D9602B]'
+            variant === 'dark' ? 'text-[#FDBA74]' : 'text-[#D9602B] dark:text-[#FF9E70]'
           }`}
         >
           {connectionWarning}

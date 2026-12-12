@@ -58,7 +58,7 @@ export const DEFAULT_VISUAL_EFFECTS_VALUE: VisualEffectsSettings = {
 
 export const DEFAULT_QUESTION_DEDUP_VALUE: QuestionDedupSettings = {
   id: 'question_dedup',
-  allowRepeatAfterExhaustion: false,
+  allowRepeatAfterExhaustion: true,
   trackSpectators: false,
 };
 
@@ -596,7 +596,10 @@ export function normalizeQuestionDedupDoc(
   if (!data) return DEFAULT_QUESTION_DEDUP_VALUE;
   return {
     id: 'question_dedup',
-    allowRepeatAfterExhaustion: Boolean(data.allowRepeatAfterExhaustion),
+    allowRepeatAfterExhaustion:
+      typeof data.allowRepeatAfterExhaustion === 'boolean'
+        ? data.allowRepeatAfterExhaustion
+        : true,
     trackSpectators: Boolean(data.trackSpectators),
     updatedBy: options?.sanitizeAuthor ? '' : String(data.updatedBy || ''),
     updatedAt: normalizeCatalogTimestamp(data.updatedAt),

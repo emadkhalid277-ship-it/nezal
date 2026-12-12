@@ -73,12 +73,12 @@ export function normalizeAnswerText(raw: string): string {
   // Protect decimal points directly between digits (e.g. "42.195")
   text = text.replace(/(?<=\d)\.(?=\d)/g, '\uE001');
 
-  // Normalize English possessive 's / ’s (e.g. "Newton's" -> "Newton")
-  text = text.replace(/['’]s\b/gi, '');
-
-  // Lowercase Latin letters and normalize common punctuation/separators to space
+  // Protect C++ and C# programming language tokens before stripping + and # punctuation
   text = text
     .toLowerCase()
+    .replace(/(?<![a-z0-9])c\+\+(?![a-z0-9])/g, 'cpp')
+    .replace(/(?<![a-z0-9])c#(?![a-z0-9])/g, 'c sharp')
+    .replace(/['’]s\b/gi, '')
     .replace(/[-–—−_/\\،,.;:!?؟"'`’‘~«»()[\]{}|•·+*=٪%$#@&]/g, ' ')
     .replace(/\uE000/g, '-')
     .replace(/\uE001/g, '.')

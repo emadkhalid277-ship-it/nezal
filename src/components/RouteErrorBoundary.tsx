@@ -59,18 +59,18 @@ export class RouteErrorBoundary extends React.Component<
 
     return (
       <div className="max-w-[560px] mx-auto px-4 py-12 md:py-20" dir="rtl">
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-xs">
-          <div className="w-14 h-14 rounded-2xl bg-[#FEF2EC] border border-[#F07842]/30 text-[#F07842] flex items-center justify-center mx-auto">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-6 sm:p-8 text-center space-y-5 shadow-xs">
+          <div className="w-14 h-14 rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/30 text-[#F07842] flex items-center justify-center mx-auto">
             <AlertTriangle className="w-7 h-7" />
           </div>
 
           <div className="space-y-2">
-            <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C]">
+            <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               {isChunkError
                 ? 'تعذّر تحميل هذه الصفحة مؤقتاً'
                 : 'حدث خطأ غير متوقع في الصفحة'}
             </h2>
-            <p className="text-xs sm:text-sm text-[#52574E] leading-relaxed">
+            <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
               {isChunkError
                 ? 'قد يكون هناك تحديث جديد للتطبيق أو انقطاع لحظي في الاتصال. أعد المحاولة الآن للمتابعة.'
                 : 'نعتذر عن هذا الخلل. يمكنك إعادة المحاولة أو العودة إلى الصفحة الرئيسية.'}

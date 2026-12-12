@@ -492,14 +492,14 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
   if (!user) {
     return (
       <div className="max-w-[700px] mx-auto px-3 sm:px-6 py-8 md:py-16 text-center space-y-6">
-        <div className="w-16 h-16 rounded-3xl bg-[#EAF2EE] border border-[#14543D]/15 text-[#14543D] flex items-center justify-center mx-auto">
+        <div className="w-16 h-16 rounded-3xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/15 dark:border-[#5CE0A4]/25 text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center mx-auto">
           <Users className="w-8 h-8" />
         </div>
         <div className="space-y-2">
-          <h1 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C]">
+          <h1 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             قائمة الأصدقاء والدعوات
           </h1>
-          <p className="text-sm text-[#52574E] max-w-md mx-auto">
+          <p className="text-sm text-[#52574E] dark:text-[#B5BFB7] max-w-md mx-auto">
             سجّل الدخول لإضافة أصدقائك، متابعة حالتهم المباشرة، ودعوتهم للعب أو مشاهدة مبارياتك أونلاين.
           </p>
         </div>
@@ -514,7 +514,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
           <button
             type="button"
             onClick={onNavigateHome}
-            className={`${UI_CLASSES.btnOutline} w-full sm:w-auto px-6 min-h-[46px] rounded-2xl text-[#52574E]`}
+            className={`${UI_CLASSES.btnOutline} w-full sm:w-auto px-6 min-h-[46px] rounded-2xl text-[#52574E] dark:text-[#B5BFB7]`}
           >
             العودة للرئيسية
           </button>
@@ -538,12 +538,12 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
         : 'bg-[#666B62]/45';
     const textClass =
       status === 'online'
-        ? 'text-emerald-700'
+        ? 'text-emerald-700 dark:text-emerald-300'
         : status === 'in_lobby'
-        ? 'text-sky-700'
+        ? 'text-sky-700 dark:text-sky-300'
         : status === 'in_match'
-        ? 'text-[#D9602B]'
-        : 'text-[#666B62]';
+        ? 'text-[#D9602B] dark:text-[#FF9E70]'
+        : 'text-[#666B62] dark:text-[#8E9A92]';
 
     return (
       <div className="flex items-center gap-2 flex-wrap">
@@ -563,20 +563,20 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
   return (
     <div className="max-w-[1220px] mx-auto px-3 sm:px-6 py-5 md:py-10 space-y-6 md:space-y-8">
       {/* TOP PAGE HEADER + PRIVACY TOGGLE */}
-      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E5E8DD] pb-6">
+      <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-6">
         <div className="space-y-1.5">
           <button
             type="button"
             onClick={onNavigateHome}
-            className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] text-xs font-bold text-[#52574E] hover:text-[#14543D] cursor-pointer mb-1 transition-colors"
+            className="inline-flex items-center gap-1.5 min-h-[44px] sm:min-h-[36px] text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#14543D] dark:hover:text-[#5CE0A4] cursor-pointer mb-1 transition-colors"
           >
             <ArrowLeft className="w-3.5 h-3.5 rotate-180" />
             <span>العودة للرئيسية</span>
           </button>
-          <h1 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C]">
+          <h1 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             الأصدقاء واللعب الجماعي
           </h1>
-          <p className="text-sm text-[#52574E]">
+          <p className="text-sm text-[#52574E] dark:text-[#B5BFB7]">
             ابحث عن اللاعبين باسم المستخدم، تابع حالة أصدقائك المباشرة، وأرسل دعوات اللعب أو المشاهدة.
           </p>
         </div>
@@ -586,7 +586,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
             <button
               type="button"
               onClick={() => onEnterRoom(activeOnlineRoomCode, 'player')}
-              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#EAF2EE] border border-[#14543D]/25 text-xs font-bold text-[#14543D] hover:bg-[#DDECE4] flex items-center gap-2 cursor-pointer transition-colors"
+              className="min-h-[42px] px-4 py-2 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/25 dark:border-[#5CE0A4]/30 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#DDECE4] flex items-center gap-2 cursor-pointer transition-colors"
             >
               <Radio className="w-4 h-4 text-[#F07842]" />
               <span>غرفتك الحالية: <span className="font-mono">{activeOnlineRoomCode}</span></span>
@@ -599,13 +599,13 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
             onClick={handleToggleAcceptsInvites}
             className={`min-h-[42px] px-4 py-2 rounded-xl border text-xs font-bold flex items-center gap-2 transition-colors cursor-pointer ${
               acceptsInvites
-                ? 'bg-[#FFFFFF] border-[#E5E8DD] text-[#14543D] hover:border-[#14543D]'
-                : 'bg-[#FEF2EC] border-[#F07842]/40 text-[#D9602B]'
+                ? 'bg-[#FFFFFF] dark:bg-[#171E1A] border-[#E5E8DD] dark:border-[#2B3830] text-[#14543D] dark:text-[#5CE0A4] hover:border-[#14543D] dark:hover:border-[#5CE0A4]'
+                : 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-[#F07842]/40 text-[#D9602B] dark:text-[#FF9E70]'
             }`}
           >
             {acceptsInvites ? (
               <>
-                <ShieldCheck className="w-4 h-4 text-[#14543D]" />
+                <ShieldCheck className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
                 <span>استقبال الدعوات: مفعّل</span>
               </>
             ) : (
@@ -619,27 +619,27 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
       </div>
 
       {/* CLEAN UNBOXED SUMMARY METRICS */}
-      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 border-b border-[#E5E8DD] pb-5 sm:pb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 sm:gap-6 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-5 sm:pb-6">
         <div>
-          <div className="text-xs font-medium text-[#52574E]">إجمالي الأصدقاء</div>
-          <div className="font-display text-3xl font-bold text-[#1B1F1C] tabular-nums mt-1">
+          <div className="text-xs font-medium text-[#52574E] dark:text-[#B5BFB7]">إجمالي الأصدقاء</div>
+          <div className="font-display text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE] tabular-nums mt-1">
             {resolvedFriends.length}
           </div>
         </div>
         <div>
-          <div className="text-xs font-medium text-[#52574E]">المتصلون الآن</div>
-          <div className="font-display text-3xl font-bold text-[#14543D] tabular-nums mt-1">
+          <div className="text-xs font-medium text-[#52574E] dark:text-[#B5BFB7]">المتصلون الآن</div>
+          <div className="font-display text-3xl font-bold text-[#14543D] dark:text-[#5CE0A4] tabular-nums mt-1">
             {onlineFriends.length}
           </div>
         </div>
         <div>
-          <div className="text-xs font-medium text-[#52574E]">غير المتصلين</div>
-          <div className="font-display text-3xl font-bold text-[#666B62] tabular-nums mt-1">
+          <div className="text-xs font-medium text-[#52574E] dark:text-[#B5BFB7]">غير المتصلين</div>
+          <div className="font-display text-3xl font-bold text-[#666B62] dark:text-[#8E9A92] tabular-nums mt-1">
             {offlineFriends.length}
           </div>
         </div>
         <div>
-          <div className="text-xs font-medium text-[#52574E]">طلبات ودعوات واردة</div>
+          <div className="text-xs font-medium text-[#52574E] dark:text-[#B5BFB7]">طلبات ودعوات واردة</div>
           <div className="font-display text-3xl font-bold text-[#F07842] tabular-nums mt-1">
             {incomingRequests.length + incomingInvites.length}
           </div>
@@ -668,7 +668,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
               className={`px-4 py-2 min-h-[44px] rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors flex items-center gap-2 ${
                 activeTab === 'friends'
                   ? 'bg-[#14543D] text-white'
-                  : 'bg-[#FFFFFF] border border-[#E5E8DD] text-[#52574E] hover:text-[#1B1F1C]'
+                  : 'bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
               }`}
             >
               <Users className="w-4 h-4" />
@@ -682,7 +682,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
               className={`px-4 py-2 min-h-[44px] rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors flex items-center gap-2 ${
                 activeTab === 'requests'
                   ? 'bg-[#14543D] text-white'
-                  : 'bg-[#FFFFFF] border border-[#E5E8DD] text-[#52574E] hover:text-[#1B1F1C]'
+                  : 'bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
               }`}
             >
               <UserPlus className="w-4 h-4" />
@@ -700,7 +700,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
               className={`px-4 py-2 min-h-[44px] rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors flex items-center gap-2 ${
                 activeTab === 'invites'
                   ? 'bg-[#14543D] text-white'
-                  : 'bg-[#FFFFFF] border border-[#E5E8DD] text-[#52574E] hover:text-[#1B1F1C]'
+                  : 'bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
               }`}
             >
               <BellRing className="w-4 h-4" />
@@ -718,7 +718,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
               className={`px-4 py-2 min-h-[44px] rounded-xl text-xs font-bold shrink-0 cursor-pointer transition-colors flex items-center gap-2 ${
                 activeTab === 'blocked'
                   ? 'bg-[#14543D] text-white'
-                  : 'bg-[#FFFFFF] border border-[#E5E8DD] text-[#52574E] hover:text-[#1B1F1C]'
+                  : 'bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
               }`}
             >
               <Ban className="w-4 h-4" />
@@ -729,9 +729,9 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
 
           {/* TAB 1: FRIENDS LIST */}
           {activeTab === 'friends' && (
-            <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-4 sm:p-5 md:p-6 space-y-5 shadow-xs">
+            <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-4 sm:p-5 md:p-6 space-y-5 shadow-xs">
               {/* Filter Bar */}
-              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
                 <div className="flex flex-wrap items-center gap-1.5">
                   {(
                     [
@@ -746,8 +746,8 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                       onClick={() => setPresenceFilter(f.id)}
                       className={`min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-xl text-xs font-bold cursor-pointer transition-colors tabular-nums ${
                         presenceFilter === f.id
-                          ? 'bg-[#EAF2EE] text-[#14543D]'
-                          : 'text-[#52574E] hover:bg-[#F7F8F1]'
+                          ? 'bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]'
+                          : 'text-[#52574E] dark:text-[#B5BFB7] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27]'
                       }`}
                     >
                       {f.label}
@@ -756,14 +756,14 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                 </div>
 
                 <div className="relative sm:w-56">
-                  <Search className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-[#666B62]" />
+                  <Search className="w-3.5 h-3.5 absolute right-3 top-1/2 -translate-y-1/2 text-[#666B62] dark:text-[#8E9A92]" />
                   <input
                     type="text"
                     value={friendFilterText}
                     onChange={(e) => setFriendFilterText(e.target.value)}
                     placeholder="تصفية الأصدقاء..."
                     aria-label="تصفية الأصدقاء"
-                    className="w-full min-h-[40px] pr-9 pl-3 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] focus:bg-white focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 text-xs font-bold text-[#1B1F1C] placeholder:text-[#666B62] outline-none transition-colors"
+                    className="w-full min-h-[40px] pr-9 pl-3 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] focus:bg-white dark:focus:bg-[#171E1A] focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] outline-none transition-colors"
                   />
                 </div>
               </div>
@@ -780,7 +780,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                   className="border-0 py-8"
                 />
               ) : (
-                <div className="divide-y divide-[#E5E8DD]">
+                <div className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                   {displayedFriends.map((friend) => (
                     <div
                       key={friend.uid}
@@ -791,7 +791,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                           <img
                             src={friend.photoURL}
                             alt={friend.displayName}
-                            className="w-11 h-11 rounded-2xl object-cover border border-[#E5E8DD] shrink-0"
+                            className="w-11 h-11 rounded-2xl object-cover border border-[#E5E8DD] dark:border-[#2B3830] shrink-0"
                           />
                         ) : (
                           <div className="w-11 h-11 rounded-2xl bg-[#14543D] text-white flex items-center justify-center font-display text-base font-bold shrink-0">
@@ -799,7 +799,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                           </div>
                         )}
                         <div className="min-w-0 space-y-1">
-                          <div className="font-display text-sm font-bold text-[#1B1F1C] truncate">
+                          <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                             {friend.displayName}
                           </div>
                           {renderPresenceBadge(friend.status, friend.currentRoomCode)}
@@ -808,8 +808,8 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
                         {confirmRemoveUid === friend.uid ? (
-                          <div className="flex items-center gap-2 bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-200">
-                            <span className="text-xs font-bold text-rose-800">
+                          <div className="flex items-center gap-2 bg-rose-50 dark:bg-rose-950/50 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800/60">
+                            <span className="text-xs font-bold text-rose-800 dark:text-rose-200">
                               تأكيد الإزالة؟
                             </span>
                             <button
@@ -825,14 +825,14 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmRemoveUid(null)}
-                              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg bg-white border border-[#E5E8DD] text-[#52574E] text-xs font-bold cursor-pointer transition-colors"
+                              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] text-xs font-bold cursor-pointer transition-colors"
                             >
                               لا
                             </button>
                           </div>
                         ) : confirmBlockUid === friend.uid ? (
-                          <div className="flex items-center gap-2 bg-rose-50 px-3 py-1.5 rounded-xl border border-rose-200">
-                            <span className="text-xs font-bold text-rose-800">
+                          <div className="flex items-center gap-2 bg-rose-50 dark:bg-rose-950/50 px-3 py-1.5 rounded-xl border border-rose-200 dark:border-rose-800/60">
+                            <span className="text-xs font-bold text-rose-800 dark:text-rose-200">
                               حظر وإزالة؟
                             </span>
                             <button
@@ -852,7 +852,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                             <button
                               type="button"
                               onClick={() => setConfirmBlockUid(null)}
-                              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg bg-white border border-[#E5E8DD] text-[#52574E] text-xs font-bold cursor-pointer transition-colors"
+                              className="min-h-[44px] sm:min-h-[36px] px-3 rounded-lg bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] text-xs font-bold cursor-pointer transition-colors"
                             >
                               إلغاء
                             </button>
@@ -891,7 +891,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                                   ? 'إرسال دعوة لمشاهدة المباراة'
                                   : 'أوقف هذا اللاعب استقبال الدعوات'
                               }
-                              className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F7F8F1] hover:bg-[#E5E8DD] disabled:opacity-45 text-[#1B1F1C] border border-[#E5E8DD] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
+                              className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] disabled:opacity-45 text-[#1B1F1C] dark:text-[#F1F4EE] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold flex items-center gap-1.5 cursor-pointer transition-colors"
                             >
                               <Eye className="w-3.5 h-3.5 text-[#F07842]" />
                               <span>دعوة للمشاهدة</span>
@@ -905,7 +905,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                               }}
                               title="إزالة الصديق"
                               aria-label={`إزالة ${friend.displayName} من الأصدقاء`}
-                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl border border-[#E5E8DD] text-[#52574E] hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 flex items-center justify-center cursor-pointer transition-colors"
+                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-600 hover:border-rose-200 hover:bg-rose-50 flex items-center justify-center cursor-pointer transition-colors"
                             >
                               <UserMinus className="w-4 h-4" />
                             </button>
@@ -918,7 +918,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                               }}
                               title="حظر المستخدم"
                               aria-label={`حظر ${friend.displayName}`}
-                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl border border-[#E5E8DD] text-[#52574E] hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50 flex items-center justify-center cursor-pointer transition-colors"
+                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-700 hover:border-rose-200 hover:bg-rose-50 flex items-center justify-center cursor-pointer transition-colors"
                             >
                               <Ban className="w-4 h-4" />
                             </button>
@@ -936,33 +936,33 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
           {activeTab === 'requests' && (
             <div className="space-y-5">
               {/* Incoming Requests */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-5 md:p-6 space-y-4 shadow-xs">
-                <div className="flex items-center justify-between border-b border-[#E5E8DD] pb-3">
-                  <h2 className="font-display text-base font-bold text-[#1B1F1C]">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-5 md:p-6 space-y-4 shadow-xs">
+                <div className="flex items-center justify-between border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3">
+                  <h2 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     طلبات الصداقة الواردة ({incomingRequests.length})
                   </h2>
                 </div>
 
                 {incomingRequests.length === 0 ? (
-                  <p className="text-xs text-[#666B62] py-6 text-center">
+                  <p className="text-xs text-[#666B62] dark:text-[#8E9A92] py-6 text-center">
                     لا توجد طلبات صداقة واردة حالياً.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#E5E8DD]">
+                  <div className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                     {incomingRequests.map((req) => (
                       <div
                         key={req.id}
                         className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-[#EAF2EE] text-[#14543D] flex items-center justify-center font-bold text-sm shrink-0">
+                          <div className="w-10 h-10 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center font-bold text-sm shrink-0">
                             {(req.fromName || 'ن')[0]?.toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <div className="text-sm font-bold text-[#1B1F1C] truncate">
+                            <div className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                               {req.fromName || 'لاعب نِزال'}
                             </div>
-                            <div className="text-[11px] text-[#52574E]">
+                            <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                               يريد إضافتك إلى قائمة أصدقائه
                             </div>
                           </div>
@@ -982,7 +982,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                             type="button"
                             disabled={busyAction === `rej_req_${req.id}`}
                             onClick={() => handleRejectRequest(req)}
-                            className="px-3.5 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] hover:bg-rose-50 hover:border-rose-200 text-[#52574E] hover:text-rose-700 text-xs font-bold cursor-pointer transition-colors"
+                            className="px-3.5 py-2 min-h-[44px] sm:min-h-[40px] rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] hover:bg-rose-50 hover:border-rose-200 text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-700 text-xs font-bold cursor-pointer transition-colors"
                           >
                             رفض
                           </button>
@@ -994,33 +994,33 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
               </div>
 
               {/* Outgoing Requests */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-5 md:p-6 space-y-4 shadow-xs">
-                <div className="flex items-center justify-between border-b border-[#E5E8DD] pb-3">
-                  <h2 className="font-display text-base font-bold text-[#1B1F1C]">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-5 md:p-6 space-y-4 shadow-xs">
+                <div className="flex items-center justify-between border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3">
+                  <h2 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     طلبات الصداقة المرسلة ({outgoingRequests.length})
                   </h2>
                 </div>
 
                 {outgoingRequests.length === 0 ? (
-                  <p className="text-xs text-[#666B62] py-6 text-center">
+                  <p className="text-xs text-[#666B62] dark:text-[#8E9A92] py-6 text-center">
                     لا توجد طلبات صداقة مرسلة بانتظار الرد.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#E5E8DD]">
+                  <div className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                     {outgoingRequests.map((req) => (
                       <div
                         key={req.id}
                         className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-[#1B1F1C] flex items-center justify-center font-bold text-sm shrink-0">
+                          <div className="w-10 h-10 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center justify-center font-bold text-sm shrink-0">
                             {(req.toName || 'ن')[0]?.toUpperCase()}
                           </div>
                           <div className="min-w-0">
-                            <div className="text-sm font-bold text-[#1B1F1C] truncate">
+                            <div className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                               {req.toName || 'لاعب نِزال'}
                             </div>
-                            <div className="text-[11px] text-[#52574E] inline-flex items-center gap-1">
+                            <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] inline-flex items-center gap-1">
                               <Clock className="w-3 h-3" />
                               <span>بانتظار الموافقة</span>
                             </div>
@@ -1031,7 +1031,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                           type="button"
                           disabled={busyAction === `can_req_${req.id}`}
                           onClick={() => handleCancelRequest(req)}
-                          className="px-3.5 py-2 min-h-[44px] sm:min-h-[40px] self-start sm:self-center rounded-xl border border-[#E5E8DD] hover:bg-rose-50 hover:border-rose-200 text-xs font-bold text-[#52574E] hover:text-rose-700 cursor-pointer shrink-0 transition-colors"
+                          className="px-3.5 py-2 min-h-[44px] sm:min-h-[40px] self-start sm:self-center rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] hover:bg-rose-50 hover:border-rose-200 text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-700 cursor-pointer shrink-0 transition-colors"
                         >
                           إلغاء الطلب
                         </button>
@@ -1047,17 +1047,17 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
           {activeTab === 'invites' && (
             <div className="space-y-5">
               {/* Incoming Invites */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-5 md:p-6 space-y-4 shadow-xs">
-                <h2 className="font-display text-base font-bold text-[#1B1F1C] border-b border-[#E5E8DD] pb-3">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-5 md:p-6 space-y-4 shadow-xs">
+                <h2 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3">
                   دعوات اللعب والمشاهدة الواردة ({incomingInvites.length})
                 </h2>
 
                 {incomingInvites.length === 0 ? (
-                  <p className="text-xs text-[#666B62] py-6 text-center">
+                  <p className="text-xs text-[#666B62] dark:text-[#8E9A92] py-6 text-center">
                     لا توجد دعوات واردة نشطة حالياً.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#E5E8DD]">
+                  <div className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                     {incomingInvites.map((inv) => {
                       const isSpectate = inv.inviteType === 'spectate';
                       return (
@@ -1070,13 +1070,13 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                               <StatusBadge tone={isSpectate ? 'green' : 'orange'}>
                                 {isSpectate ? 'دعوة للمشاهدة' : 'دعوة للعب'}
                               </StatusBadge>
-                              <span className="text-sm font-bold text-[#1B1F1C]">
+                              <span className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                                 {inv.fromName || 'صديق'}
                               </span>
                             </div>
-                            <div className="text-xs text-[#52574E]">
+                            <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                               رمز الغرفة:{' '}
-                              <span className="font-mono font-bold text-[#14543D]">
+                              <span className="font-mono font-bold text-[#14543D] dark:text-[#5CE0A4]">
                                 {inv.roomCode}
                               </span>
                             </div>
@@ -1105,7 +1105,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                               type="button"
                               disabled={busyAction === `rej_inv_${inv.id}`}
                               onClick={() => handleRejectInvite(inv)}
-                              className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] hover:bg-rose-50 hover:border-rose-200 text-[#52574E] hover:text-rose-700 text-xs font-bold cursor-pointer transition-colors"
+                              className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] hover:bg-rose-50 hover:border-rose-200 text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-700 text-xs font-bold cursor-pointer transition-colors"
                             >
                               رفض
                             </button>
@@ -1118,29 +1118,29 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
               </div>
 
               {/* Outgoing Invites */}
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-5 md:p-6 space-y-4 shadow-xs">
-                <h2 className="font-display text-base font-bold text-[#1B1F1C] border-b border-[#E5E8DD] pb-3">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-5 md:p-6 space-y-4 shadow-xs">
+                <h2 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3">
                   الدعوات التي أرسلتها ({outgoingInvites.length})
                 </h2>
 
                 {outgoingInvites.length === 0 ? (
-                  <p className="text-xs text-[#666B62] py-6 text-center">
+                  <p className="text-xs text-[#666B62] dark:text-[#8E9A92] py-6 text-center">
                     لا توجد دعوات مرسلة نشطة حالياً.
                   </p>
                 ) : (
-                  <div className="divide-y divide-[#E5E8DD]">
+                  <div className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                     {outgoingInvites.map((inv) => (
                       <div
                         key={inv.id}
                         className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
                         <div className="space-y-0.5">
-                          <div className="text-sm font-bold text-[#1B1F1C]">
+                          <div className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                             إلى: {inv.toName || 'صديق'}
                           </div>
-                          <div className="text-xs text-[#52574E]">
+                          <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                             {inv.inviteType === 'spectate' ? 'مشاهدة' : 'لعب'} • غرفة{' '}
-                            <span className="font-mono font-bold text-[#14543D]">
+                            <span className="font-mono font-bold text-[#14543D] dark:text-[#5CE0A4]">
                               {inv.roomCode}
                             </span>
                           </div>
@@ -1150,7 +1150,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                           type="button"
                           disabled={busyAction === `can_inv_${inv.id}`}
                           onClick={() => handleCancelInvite(inv)}
-                          className="px-3.5 py-2 min-h-[44px] sm:min-h-[40px] self-start sm:self-center rounded-xl border border-[#E5E8DD] hover:bg-rose-50 hover:border-rose-200 text-xs font-bold text-[#52574E] hover:text-rose-700 cursor-pointer shrink-0 transition-colors"
+                          className="px-3.5 py-2 min-h-[44px] sm:min-h-[40px] self-start sm:self-center rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] hover:bg-rose-50 hover:border-rose-200 text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-700 cursor-pointer shrink-0 transition-colors"
                         >
                           إلغاء الدعوة
                         </button>
@@ -1164,31 +1164,31 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
 
           {/* TAB 4: BLOCKED USERS */}
           {activeTab === 'blocked' && (
-            <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-5 md:p-6 space-y-4 shadow-xs">
-              <h2 className="font-display text-base font-bold text-[#1B1F1C] border-b border-[#E5E8DD] pb-3">
+            <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-5 md:p-6 space-y-4 shadow-xs">
+              <h2 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3">
                 الحسابات المحظورة ({blockedUsers.length})
               </h2>
 
               {blockedUsers.length === 0 ? (
-                <p className="text-xs text-[#666B62] py-8 text-center">
+                <p className="text-xs text-[#666B62] dark:text-[#8E9A92] py-8 text-center">
                   لم تقم بحظر أي حساب.
                 </p>
               ) : (
-                <div className="divide-y divide-[#E5E8DD]">
+                <div className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                   {blockedUsers.map((blk) => (
                     <div
                       key={blk.id}
                       className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="flex items-center gap-3 min-w-0">
-                        <div className="w-9 h-9 rounded-xl bg-rose-50 text-rose-700 flex items-center justify-center font-bold text-xs shrink-0">
+                        <div className="w-9 h-9 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 flex items-center justify-center font-bold text-xs shrink-0">
                           <Ban className="w-4 h-4" />
                         </div>
                         <div className="min-w-0">
-                          <div className="text-sm font-bold text-[#1B1F1C] truncate">
+                          <div className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                             {blk.blockedName || 'مستخدم'}
                           </div>
-                          <div className="text-[11px] text-[#52574E]">
+                          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                             لا يمكنه إرسال طلبات صداقة أو دعوات لك
                           </div>
                         </div>
@@ -1200,7 +1200,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                         onClick={() =>
                           handleUnblockUser(blk.blockedUid, blk.blockedName)
                         }
-                        className="px-3.5 py-2 min-h-[44px] sm:min-h-[40px] self-start sm:self-center rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] hover:bg-[#EAF2EE] text-xs font-bold text-[#14543D] flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
+                        className="px-3.5 py-2 min-h-[44px] sm:min-h-[40px] self-start sm:self-center rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center gap-1.5 cursor-pointer shrink-0 transition-colors"
                       >
                         <Unlock className="w-3.5 h-3.5" />
                         <span>إلغاء الحظر</span>
@@ -1214,29 +1214,29 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
         </div>
 
         {/* LEFT / SECONDARY COLUMN (4 cols): PLAYER USERNAME SEARCH */}
-        <aside className="lg:col-span-4 bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-5 md:p-6 space-y-5 shadow-xs">
-          <div className="space-y-1 border-b border-[#E5E8DD] pb-4">
-            <div className="flex items-center gap-2 text-[#14543D]">
+        <aside className="lg:col-span-4 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-5 md:p-6 space-y-5 shadow-xs">
+          <div className="space-y-1 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
+            <div className="flex items-center gap-2 text-[#14543D] dark:text-[#5CE0A4]">
               <UserPlus className="w-4 h-4 text-[#F07842]" />
-              <h2 className="font-display text-base font-bold text-[#1B1F1C]">
+              <h2 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 البحث عن لاعبين
               </h2>
             </div>
-            <p className="text-xs text-[#52574E]">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               ابحث باسم المستخدم لإرسال طلب صداقة دون كشف أي بيانات شخصية.
             </p>
           </div>
 
           <form onSubmit={handleSearchPlayers} className="space-y-2.5">
             <div className="relative">
-              <Search className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-[#666B62]" />
+              <Search className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-[#666B62] dark:text-[#8E9A92]" />
               <input
                 type="text"
                 value={searchInput}
                 onChange={(e) => setSearchInput(e.target.value)}
                 placeholder="اكتب اسم المستخدم..."
                 aria-label="البحث عن لاعب باسم المستخدم"
-                className="w-full min-h-[44px] pr-10 pl-4 py-2.5 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] focus:bg-white focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 text-xs font-bold text-[#1B1F1C] placeholder:text-[#666B62] outline-none transition-colors"
+                className="w-full min-h-[44px] pr-10 pl-4 py-2.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] focus:bg-white dark:focus:bg-[#171E1A] focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] outline-none transition-colors"
               />
             </div>
             <button
@@ -1250,13 +1250,13 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
 
           {/* Search Results */}
           {hasSearched && (
-            <div className="space-y-2.5 pt-2 border-t border-[#E5E8DD]">
-              <div className="text-[11px] font-bold text-[#52574E] tabular-nums">
+            <div className="space-y-2.5 pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830]">
+              <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7] tabular-nums">
                 نتائج البحث ({searchResults.length})
               </div>
 
               {searchResults.length === 0 ? (
-                <p className="text-xs text-[#666B62] py-6 text-center">
+                <p className="text-xs text-[#666B62] dark:text-[#8E9A92] py-6 text-center">
                   لم يتم العثور على لاعبين بهذا الاسم.
                 </p>
               ) : (
@@ -1271,17 +1271,17 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                     return (
                       <div
                         key={player.uid}
-                        className="p-3 rounded-2xl border border-[#E5E8DD] bg-[#F7F8F1] flex items-center justify-between gap-2.5"
+                        className="p-3 rounded-2xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] flex items-center justify-between gap-2.5"
                       >
                         <div className="flex items-center gap-2.5 min-w-0">
                           <div className="w-9 h-9 rounded-xl bg-[#14543D] text-white flex items-center justify-center text-xs font-bold shrink-0">
                             {player.displayName[0]?.toUpperCase() || 'ن'}
                           </div>
                           <div className="min-w-0">
-                            <div className="text-xs font-bold text-[#1B1F1C] truncate">
+                            <div className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                               {player.displayName}
                             </div>
-                            <div className="text-[10px] text-[#52574E]">
+                            <div className="text-[10px] text-[#52574E] dark:text-[#B5BFB7]">
                               {formatPresenceLabel(status)}
                             </div>
                           </div>

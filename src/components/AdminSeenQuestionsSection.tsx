@@ -419,12 +419,12 @@ export const AdminSeenQuestionsSection: React.FC<
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-1">
-          <h2 className="font-display text-xl font-bold text-[#1B1F1C]">
+          <h2 className="font-display text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             منع تكرار الأسئلة وسجل المشاهدات
           </h2>
-          <p className="text-xs text-[#52574E] leading-relaxed">
+          <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
             يتابع النظام الأسئلة التي ظهرت فعلياً لكل حساب مستخدم (UID) بشكل دائم، ويستبعدها في المباريات القادمة المحلية والأونلاين، مع تحكم كامل للإدارة في حالة نفاد الأسئلة.
           </p>
         </div>
@@ -433,7 +433,7 @@ export const AdminSeenQuestionsSection: React.FC<
           type="button"
           onClick={() => void loadSeenAnalytics(true)}
           disabled={loading}
-          className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] hover:bg-[#E5E8DD]/70 text-xs font-bold text-[#14543D] flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap transition-colors disabled:opacity-50"
+          className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD]/70 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap transition-colors disabled:opacity-50"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? 'animate-spin' : ''}`} />
           <span>تحديث السجلات</span>
@@ -458,25 +458,25 @@ export const AdminSeenQuestionsSection: React.FC<
       {/* 1. Admin Settings Form */}
       <form
         onSubmit={handleSaveSettings}
-        className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-5 text-xs"
+        className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-5 text-xs"
       >
-        <div className="border-b border-[#E5E8DD] pb-3">
-          <h3 className="font-display text-base font-bold text-[#1B1F1C]">
+        <div className="border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3">
+          <h3 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             إعدادات التعامل عند انتهاء الأسئلة والمشاهدين
           </h3>
-          <p className="text-xs text-[#52574E] mt-0.5">
+          <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] mt-0.5">
             تُطبق هذه الإعدادات فوراً على جميع المباريات دون مسح سجل أي لاعب.
           </p>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div className="space-y-1">
-              <div className="font-display text-sm font-bold text-[#1B1F1C]">
+              <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 إعادة الأسئلة القديمة بعد انتهاء الجديدة
               </div>
-              <p className="text-[11px] text-[#52574E] leading-relaxed">
-                عند التعطيل (الافتراضي): تظهر رسالة «خلصت الأسئلة الجديدة في هذي الفئة» ولا يتكرر أي سؤال. عند التفعيل: يُسمح بعرض أسئلة سابقة فقط بعد نفاد كل الأسئلة الجديدة.
+              <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
+                عند التفعيل (الافتراضي): يتم تكرار الأسئلة السابقة تلقائياً كسؤال عادي بعد انتهاء كل الأسئلة الجديدة في الفئة دون توقف اللعب. عند التعطيل: تبقى الأولوية دائماً للأسئلة الجديدة، وتستمر اللوحة بتكرار الأسئلة عند النفاد دون إظهار «غير متوفر».
               </p>
             </div>
             <button
@@ -485,19 +485,19 @@ export const AdminSeenQuestionsSection: React.FC<
               className={`min-h-[44px] sm:min-h-[40px] w-full sm:w-auto px-4 py-2 rounded-xl font-bold text-xs transition-colors shrink-0 cursor-pointer whitespace-nowrap ${
                 allowRepeatAfterExhaustion
                   ? 'bg-[#14543D] text-white'
-                  : 'bg-[#FFFFFF] text-[#52574E] border border-[#E5E8DD] hover:border-[#F07842]/50'
+                  : 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#52574E] dark:text-[#B5BFB7] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/50'
               }`}
             >
               {allowRepeatAfterExhaustion ? 'مسموح بعد النفاد' : 'ممنوع تماماً'}
             </button>
           </div>
 
-          <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
+          <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 sm:gap-4">
             <div className="space-y-1">
-              <div className="font-display text-sm font-bold text-[#1B1F1C]">
+              <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 تسجيل الأسئلة للمشاهدين (أونلاين)
               </div>
-              <p className="text-[11px] text-[#52574E] leading-relaxed">
+              <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
                 عند التعطيل (الافتراضي): لا تُحتسب الأسئلة في سجل المشاهدين الذين دخلوا للمتابعة فقط. عند التفعيل: تُسجل الأسئلة المعروضة للمشاهدين المسجلين أيضاً.
               </p>
             </div>
@@ -507,7 +507,7 @@ export const AdminSeenQuestionsSection: React.FC<
               className={`min-h-[44px] sm:min-h-[40px] w-full sm:w-auto px-4 py-2 rounded-xl font-bold text-xs transition-colors shrink-0 cursor-pointer whitespace-nowrap ${
                 trackSpectators
                   ? 'bg-[#14543D] text-white'
-                  : 'bg-[#FFFFFF] text-[#52574E] border border-[#E5E8DD] hover:border-[#F07842]/50'
+                  : 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#52574E] dark:text-[#B5BFB7] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/50'
               }`}
             >
               {trackSpectators ? 'احتساب المشاهدين' : 'استبعاد المشاهدين'}
@@ -531,84 +531,84 @@ export const AdminSeenQuestionsSection: React.FC<
 
       {/* 2. Summary KPI Row */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-1">
-          <div className="text-xs text-[#52574E] flex items-center gap-1.5">
-            <Layers className="w-4 h-4 text-[#14543D]" />
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-1">
+          <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] flex items-center gap-1.5">
+            <Layers className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
             <span>إجمالي الأسئلة المعتمدة</span>
           </div>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             {approvedQuestions.length}
           </div>
         </div>
 
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-1">
-          <div className="text-xs text-[#52574E] flex items-center gap-1.5">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-1">
+          <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] flex items-center gap-1.5">
             <Eye className="w-4 h-4 text-[#F07842]" />
             <span>سجلات المشاهدة الفريدة</span>
           </div>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             {seenRecords.length}
           </div>
         </div>
 
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-1">
-          <div className="text-xs text-[#52574E] flex items-center gap-1.5">
-            <Users className="w-4 h-4 text-[#14543D]" />
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-1">
+          <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] flex items-center gap-1.5">
+            <Users className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
             <span>حسابات لديها سجل</span>
           </div>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             {totalUniquePlayersWithHistory}
           </div>
         </div>
 
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-1">
-          <div className="text-xs text-[#52574E] flex items-center gap-1.5">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-1">
+          <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] flex items-center gap-1.5">
             <TrendingUp className="w-4 h-4 text-[#F07842]" />
             <span>أسئلة ظهرت للاعبين</span>
           </div>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             {totalUniqueQuestionsShown}
           </div>
         </div>
       </div>
 
       {/* 3. Per-User Seen History & Admin Reset */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
           <div className="space-y-0.5">
-            <h3 className="font-display text-base font-bold text-[#1B1F1C]">
+            <h3 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               سجل الأسئلة المشاهدة لكل مستخدم
             </h3>
-            <p className="text-xs text-[#52574E]">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               مربوط بمعرّف الحساب (UID). يمكنك استعراض المتبقي لكل لاعب أو تصفير سجله بعد التأكيد.
             </p>
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-4 h-4 text-[#666B62] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#666B62] dark:text-[#8E9A92] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={userSearch}
               onChange={(e) => setUserSearch(e.target.value)}
               placeholder="بحث بالاسم أو البريد أو UID..."
-              className="w-full min-h-[40px] pr-9 pl-3 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 transition-colors"
+              className="w-full min-h-[40px] pr-9 pl-3 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 transition-colors"
             />
           </div>
         </div>
 
         {loading ? (
-          <div className="py-10 text-center text-xs text-[#52574E]">
+          <div className="py-10 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
             جاري تحميل سجل المستخدمين...
           </div>
         ) : filteredUserRows.length === 0 ? (
-          <div className="py-10 text-center text-xs text-[#52574E]">
+          <div className="py-10 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
             لا توجد حسابات مطابقة لبحثك.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead>
-                <tr className="bg-[#F7F8F1] text-[#52574E] border-b border-[#E5E8DD]">
+                <tr className="bg-[#F7F8F1] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border-b border-[#E5E8DD] dark:border-[#2B3830]">
                   <th className="py-2.5 px-3 font-bold">المستخدم</th>
                   <th className="py-2.5 px-3 font-bold">الأسئلة المشاهدة</th>
                   <th className="py-2.5 px-3 font-bold">إجمالي مرات الظهور</th>
@@ -617,27 +617,27 @@ export const AdminSeenQuestionsSection: React.FC<
                   <th className="py-2.5 px-3 font-bold">إجراءات الإدارة</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E8DD]">
+              <tbody className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                 {filteredUserRows.slice(0, 40).map((u) => (
-                  <tr key={u.uid} className="hover:bg-[#F7F8F1]/60 transition-colors">
+                  <tr key={u.uid} className="hover:bg-[#F7F8F1]/60 dark:hover:bg-[#232D27]/60 transition-colors">
                     <td className="py-2.5 px-3">
-                      <div className="font-bold text-[#1B1F1C]">
+                      <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         {u.displayName}
                       </div>
-                      <div className="text-[11px] text-[#52574E]">
+                      <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                         {u.email} · <span className="font-mono">{u.uid.slice(0, 10)}</span>
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D]">
+                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4]">
                       {u.seenUniqueCount}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#1B1F1C]">
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {u.totalAppearances}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                       {u.categoriesTouchedCount}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                       {formatDateTimeAr(u.lastSeenAtMs)}
                     </td>
                     <td className="py-2.5 px-3">
@@ -647,8 +647,8 @@ export const AdminSeenQuestionsSection: React.FC<
                           onClick={() => setSelectedUserIdForBreakdown(u.uid)}
                           className={`min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg border text-[11px] font-bold cursor-pointer transition-colors whitespace-nowrap ${
                             selectedUserIdForBreakdown === u.uid
-                              ? 'bg-[#14543D] text-white border-[#14543D]'
-                              : 'bg-[#FFFFFF] text-[#14543D] border-[#E5E8DD] hover:bg-[#EAF2EE]'
+                              ? 'bg-[#14543D] text-white border-[#14543D] dark:border-[#5CE0A4]/50'
+                              : 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#14543D] dark:text-[#5CE0A4] border-[#E5E8DD] dark:border-[#2B3830] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232]'
                           }`}
                         >
                           المتبقي بالفئات
@@ -657,7 +657,7 @@ export const AdminSeenQuestionsSection: React.FC<
                           type="button"
                           disabled={u.seenUniqueCount === 0}
                           onClick={() => setResetTargetUser(u)}
-                          className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-200 bg-rose-50 hover:bg-rose-100 text-rose-700 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap transition-colors"
+                          className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg border border-rose-200 dark:border-rose-800/60 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 text-[11px] font-bold flex items-center gap-1 cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed whitespace-nowrap transition-colors"
                         >
                           <RotateCcw className="w-3 h-3" />
                           <span>تصفير السجل</span>
@@ -673,13 +673,13 @@ export const AdminSeenQuestionsSection: React.FC<
       </div>
 
       {/* 4. Remaining Unseen Questions per Category */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
           <div className="space-y-0.5">
-            <h3 className="font-display text-base font-bold text-[#1B1F1C]">
+            <h3 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               الأسئلة المتبقية في كل فئة
             </h3>
-            <p className="text-xs text-[#52574E]">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               {selectedUserRow
                 ? `يعرض المتبقي لحساب: ${selectedUserRow.displayName} (${selectedUserRow.email})`
                 : 'يعرض إجمالي الأسئلة التي لم يشاهدها أي لاعب بعد (أو اختر لاعباً محدداً للمقارنة).'}
@@ -688,12 +688,12 @@ export const AdminSeenQuestionsSection: React.FC<
 
           <div className="flex flex-wrap items-center gap-2">
             <div className="flex items-center gap-1.5">
-              <Filter className="w-3.5 h-3.5 text-[#52574E]" />
+              <Filter className="w-3.5 h-3.5 text-[#52574E] dark:text-[#B5BFB7]" />
               <select
                 value={selectedUserIdForBreakdown}
                 onChange={(e) => setSelectedUserIdForBreakdown(e.target.value)}
                 aria-label="اختيار الحساب للمقارنة"
-                className="min-h-[40px] px-3 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                className="min-h-[40px] px-3 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
               >
                 <option value="global">النظرة العامة (جميع اللاعبين)</option>
                 {userRows.map((u) => (
@@ -705,13 +705,13 @@ export const AdminSeenQuestionsSection: React.FC<
             </div>
 
             <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#666B62] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Search className="w-3.5 h-3.5 text-[#666B62] dark:text-[#8E9A92] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={categorySearch}
                 onChange={(e) => setCategorySearch(e.target.value)}
                 placeholder="تصفية الفئات..."
-                className="min-h-[40px] pr-8 pl-3 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                className="min-h-[40px] pr-8 pl-3 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
               />
             </div>
           </div>
@@ -719,8 +719,8 @@ export const AdminSeenQuestionsSection: React.FC<
 
         <div className="overflow-x-auto max-h-[380px] overflow-y-auto">
           <table className="w-full text-right text-xs">
-            <thead className="sticky top-0 bg-[#F7F8F1] z-10">
-              <tr className="text-[#52574E] border-b border-[#E5E8DD]">
+            <thead className="sticky top-0 bg-[#F7F8F1] dark:bg-[#1E2722] z-10">
+              <tr className="text-[#52574E] dark:text-[#B5BFB7] border-b border-[#E5E8DD] dark:border-[#2B3830]">
                 <th className="py-2.5 px-3 font-bold">الفئة الفرعية</th>
                 <th className="py-2.5 px-3 font-bold">الفئة الرئيسية</th>
                 <th className="py-2.5 px-3 font-bold">الإجمالي</th>
@@ -729,22 +729,22 @@ export const AdminSeenQuestionsSection: React.FC<
                 <th className="py-2.5 px-3 font-bold">الحالة</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-[#E5E8DD]">
+            <tbody className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
               {subcategoryBreakdown.map((stat) => (
-                <tr key={stat.subcategoryId} className="hover:bg-[#F7F8F1]/60 transition-colors">
-                  <td className="py-2.5 px-3 font-bold text-[#1B1F1C]">
+                <tr key={stat.subcategoryId} className="hover:bg-[#F7F8F1]/60 dark:hover:bg-[#232D27]/60 transition-colors">
+                  <td className="py-2.5 px-3 font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {stat.subcategoryName}
                   </td>
-                  <td className="py-2.5 px-3 text-[#52574E]">
+                  <td className="py-2.5 px-3 text-[#52574E] dark:text-[#B5BFB7]">
                     {stat.mainCategory}
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums text-[#1B1F1C]">
+                  <td className="py-2.5 px-3 font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {stat.totalQuestions}
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
+                  <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                     {stat.seenQuestions}
                   </td>
-                  <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D]">
+                  <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4]">
                     {stat.remainingUnseen}
                   </td>
                   <td className="py-2.5 px-3">
@@ -764,38 +764,38 @@ export const AdminSeenQuestionsSection: React.FC<
       </div>
 
       {/* 5. Most Frequently Appeared Questions */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-4">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-4">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
           <div className="space-y-0.5">
-            <h3 className="font-display text-base font-bold text-[#1B1F1C]">
+            <h3 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               الأسئلة الأكثر ظهوراً للاعبين
             </h3>
-            <p className="text-xs text-[#52574E]">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               أكثر 30 سؤالاً تم عرضها فعلياً عبر جميع الحسابات في المباريات المحلية والأونلاين.
             </p>
           </div>
 
           <div className="relative w-full sm:w-72">
-            <Search className="w-3.5 h-3.5 text-[#666B62] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-3.5 h-3.5 text-[#666B62] dark:text-[#8E9A92] absolute right-3 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={topQuestionSearch}
               onChange={(e) => setTopQuestionSearch(e.target.value)}
               placeholder="بحث في الأسئلة الأكثر ظهوراً..."
-              className="w-full min-h-[40px] pr-8 pl-3 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+              className="w-full min-h-[40px] pr-8 pl-3 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
         </div>
 
         {topAppearedQuestions.length === 0 ? (
-          <div className="py-10 text-center text-xs text-[#52574E]">
+          <div className="py-10 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
             لم يتم تسجيل ظهور أي أسئلة بعد.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead>
-                <tr className="bg-[#F7F8F1] text-[#52574E] border-b border-[#E5E8DD]">
+                <tr className="bg-[#F7F8F1] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border-b border-[#E5E8DD] dark:border-[#2B3830]">
                   <th className="py-2.5 px-3 font-bold w-12">#</th>
                   <th className="py-2.5 px-3 font-bold">السؤال</th>
                   <th className="py-2.5 px-3 font-bold">الفئة</th>
@@ -805,33 +805,33 @@ export const AdminSeenQuestionsSection: React.FC<
                   <th className="py-2.5 px-3 font-bold">آخر ظهور</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E8DD]">
+              <tbody className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                 {topAppearedQuestions.map((item, idx) => (
-                  <tr key={item.questionId} className="hover:bg-[#F7F8F1]/60 transition-colors">
-                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#52574E]">
+                  <tr key={item.questionId} className="hover:bg-[#F7F8F1]/60 dark:hover:bg-[#232D27]/60 transition-colors">
+                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#52574E] dark:text-[#B5BFB7]">
                       {idx + 1}
                     </td>
                     <td className="py-2.5 px-3 max-w-md">
-                      <div className="font-bold text-[#1B1F1C] line-clamp-2">
+                      <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] line-clamp-2">
                         {item.questionText}
                       </div>
-                      <div className="font-mono text-[10px] text-[#666B62]">
+                      <div className="font-mono text-[10px] text-[#666B62] dark:text-[#8E9A92]">
                         {item.questionId}
                       </div>
                     </td>
-                    <td className="py-2.5 px-3 text-[#1B1F1C] font-semibold">
+                    <td className="py-2.5 px-3 text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold">
                       {item.category}
                     </td>
                     <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#F07842]">
                       {item.points}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D]">
+                    <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4]">
                       {item.totalAppearances}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#1B1F1C]">
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {item.uniqueUsersCount}
                     </td>
-                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
+                    <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                       {formatDateTimeAr(item.lastSeenAtMs)}
                     </td>
                   </tr>
@@ -857,18 +857,18 @@ export const AdminSeenQuestionsSection: React.FC<
         message={
           resetTargetUser ? (
             <div className="space-y-3 text-xs leading-relaxed">
-              <p className="text-[#1B1F1C]">
+              <p className="text-[#1B1F1C] dark:text-[#F1F4EE]">
                 هل أنت متأكد من رغبتك في حذف سجل الأسئلة المشاهدة بالكامل للحساب التالي؟ بعد التصفير ستظهر له الأسئلة السابقة من جديد وكأنه لم يشاهدها.
               </p>
-              <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl p-3.5 space-y-1">
-                <div className="font-bold text-sm text-[#1B1F1C]">
+              <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3.5 space-y-1">
+                <div className="font-bold text-sm text-[#1B1F1C] dark:text-[#F1F4EE]">
                   {resetTargetUser.displayName}
                 </div>
-                <div className="text-[#52574E]">
+                <div className="text-[#52574E] dark:text-[#B5BFB7]">
                   {resetTargetUser.email} ·{' '}
                   <span className="font-mono">{resetTargetUser.uid}</span>
                 </div>
-                <div className="font-bold text-rose-700 pt-1">
+                <div className="font-bold text-rose-700 dark:text-rose-300 pt-1">
                   عدد الأسئلة المسجلة التي سيتم حذفها:{' '}
                   <span className="font-mono tabular-nums">
                     {resetTargetUser.seenUniqueCount}

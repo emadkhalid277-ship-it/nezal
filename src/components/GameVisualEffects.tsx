@@ -294,7 +294,7 @@ export const AnswerFeedbackBanner: React.FC<AnswerFeedbackBannerProps> = ({
           animate={{ scale: 1, rotate: 0 }}
           transition={{ type: 'spring', stiffness: 520, damping: 20 }}
           className={`flex h-9 w-9 sm:h-10 sm:w-10 shrink-0 items-center justify-center rounded-full ${
-            isCorrect ? 'bg-white text-emerald-700' : 'bg-white text-rose-600'
+            isCorrect ? 'bg-white dark:bg-[#171E1A] text-emerald-700 dark:text-emerald-300' : 'bg-white dark:bg-[#171E1A] text-rose-600 dark:text-rose-400'
           } shadow-xs`}
         >
           {isCorrect ? (
@@ -490,14 +490,14 @@ export function MatchCelebrationHeader<T extends MatchOutcomeTeamInput>({
           <div
             className={`relative flex h-18 w-18 sm:h-20 sm:w-20 items-center justify-center rounded-3xl border-2 shadow-lg ${
               outcome.isZeroScore
-                ? 'bg-[#F3F5E9] border-[#E5E8DD] text-[#52574E]'
+                ? 'bg-[#F3F5E9] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7]'
                 : 'bg-gradient-to-br from-amber-100 via-amber-50 to-white border-amber-400 text-amber-600'
             }`}
           >
             {outcome.isTie ? (
               <Scale className="h-9 w-9 sm:h-10 sm:w-10 text-amber-600" />
             ) : outcome.isZeroScore ? (
-              <Award className="h-9 w-9 sm:h-10 sm:w-10 text-[#52574E]" />
+              <Award className="h-9 w-9 sm:h-10 sm:w-10 text-[#52574E] dark:text-[#B5BFB7]" />
             ) : (
               <Trophy className="h-9 w-9 sm:h-11 sm:w-11 text-amber-500 drop-shadow-xs" />
             )}
@@ -506,7 +506,7 @@ export function MatchCelebrationHeader<T extends MatchOutcomeTeamInput>({
 
         {/* Match Ended Tag + Main Winner / Tie Headline */}
         <div className="space-y-2.5 text-center">
-          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#14543D]/20 bg-[#EAF2EE] px-4 py-1 text-xs font-extrabold text-[#14543D]">
+          <div className="inline-flex items-center gap-1.5 rounded-full border border-[#14543D]/20 dark:border-[#5CE0A4]/30 bg-[#EAF2EE] dark:bg-[#143326] px-4 py-1 text-xs font-extrabold text-[#14543D] dark:text-[#5CE0A4]">
             {!outcome.isZeroScore && <Sparkles className="h-3.5 w-3.5 text-[#F07842]" />}
             <span>
               انتهت المباراة!
@@ -515,7 +515,7 @@ export function MatchCelebrationHeader<T extends MatchOutcomeTeamInput>({
           </div>
 
           {outcome.isZeroScore ? (
-            <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-[#1B1F1C]">
+            <h1 className="font-display text-2xl sm:text-3xl md:text-4xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               انتهت الجولة بدون نقاط مسجلة
             </h1>
           ) : outcome.isTie ? (
@@ -529,13 +529,13 @@ export function MatchCelebrationHeader<T extends MatchOutcomeTeamInput>({
               transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
               className="space-y-2"
             >
-              <div className="inline-block rounded-xl bg-amber-100 px-3.5 py-1 text-xs sm:text-sm font-extrabold text-amber-800 border border-amber-300">
+              <div className="inline-block rounded-xl bg-amber-100 dark:bg-amber-900/50 px-3.5 py-1 text-xs sm:text-sm font-extrabold text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700/60">
                 مواجهة متكافئة ومثيرة!
               </div>
-              <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-extrabold text-[#1B1F1C]">
+              <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-extrabold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 تعادل!
               </h1>
-              <p className="font-display text-base sm:text-lg font-bold text-[#14543D]">
+              <p className="font-display text-base sm:text-lg font-bold text-[#14543D] dark:text-[#5CE0A4]">
                 تقاسم{' '}
                 {outcome.winners
                   .map((w, idx) => w.name?.trim() || `الفريق ${idx + 1}`)
@@ -566,19 +566,19 @@ export function MatchCelebrationHeader<T extends MatchOutcomeTeamInput>({
               }}
               className="space-y-2"
             >
-              <div className="inline-block rounded-xl bg-amber-100 px-3.5 py-1 text-xs sm:text-sm font-extrabold text-amber-800 border border-amber-300">
+              <div className="inline-block rounded-xl bg-amber-100 dark:bg-amber-900/50 px-3.5 py-1 text-xs sm:text-sm font-extrabold text-amber-800 dark:text-amber-200 border border-amber-300 dark:border-amber-700/60">
                 مبروك الفوز! 🏆
               </div>
-              <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-extrabold text-[#1B1F1C] tracking-tight">
+              <h1 className="font-display text-3xl sm:text-4xl md:text-5xl font-extrabold text-[#1B1F1C] dark:text-[#F1F4EE] tracking-tight">
                 {outcome.singleWinner?.name?.trim() || 'الفريق الفائز'}
               </h1>
-              <p className="text-sm sm:text-base font-medium text-[#52574E]">
+              <p className="text-sm sm:text-base font-medium text-[#52574E] dark:text-[#B5BFB7]">
                 حسموا صدارة النزال برصيد{' '}
                 <AnimatedScoreCounter
                   value={outcome.topScore}
                   animateOnMount
                   motionEnabled={effects.motion && effects.winner}
-                  className="font-mono text-lg sm:text-xl font-extrabold text-[#14543D]"
+                  className="font-mono text-lg sm:text-xl font-extrabold text-[#14543D] dark:text-[#5CE0A4]"
                 />{' '}
                 نقطة!
               </p>

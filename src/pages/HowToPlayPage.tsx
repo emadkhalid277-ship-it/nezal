@@ -9,6 +9,7 @@ import {
   Users,
   Zap,
 } from 'lucide-react';
+import { getAdaptiveCategorySurface, useThemeMode } from '../services/themeService';
 
 interface HowToPlayPageProps {
   onBackToHome: () => void;
@@ -56,10 +57,10 @@ const CORE_RULES = [
 ];
 
 const POINT_TIERS = [
-  { pts: 100, level: 'سهل', bg: 'bg-[#FFFFFF]', text: 'text-[#14543D]' },
-  { pts: 200, level: 'متوسط', bg: 'bg-[#FFFFFF]', text: 'text-[#14543D]' },
-  { pts: 300, level: 'صعب', bg: 'bg-[#FEF2EC]', text: 'text-[#F07842]' },
-  { pts: 400, level: 'صعب جداً', bg: 'bg-[#FEF2EC]', text: 'text-[#D9632E]' },
+  { pts: 100, level: 'سهل', bg: 'bg-[#FFFFFF] dark:bg-[#171E1A]', text: 'text-[#14543D] dark:text-[#5CE0A4]' },
+  { pts: 200, level: 'متوسط', bg: 'bg-[#FFFFFF] dark:bg-[#171E1A]', text: 'text-[#14543D] dark:text-[#5CE0A4]' },
+  { pts: 300, level: 'صعب', bg: 'bg-[#FEF2EC] dark:bg-[#2F1D16]', text: 'text-[#F07842]' },
+  { pts: 400, level: 'صعب جداً', bg: 'bg-[#FEF2EC] dark:bg-[#2F1D16]', text: 'text-[#D9632E] dark:text-[#FF9E70]' },
   { pts: 500, level: 'خبير', bg: 'bg-[#14543D]', text: 'text-[#FFFFFF]' },
 ];
 
@@ -68,6 +69,7 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
   onStartLocalGame,
   onStartOnlineGame,
 }) => {
+  const { isDark } = useThemeMode();
   return (
     <div className="max-w-[1320px] mx-auto px-3 sm:px-6 py-5 md:py-12 space-y-8 md:space-y-16">
       {/* Top Bar + Hero Header */}
@@ -75,52 +77,52 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
         <button
           type="button"
           onClick={onBackToHome}
-          className="inline-flex items-center gap-2 min-h-[44px] px-3 py-2 rounded-xl text-sm font-bold text-[#14543D] hover:text-[#F07842] hover:bg-[#FFFFFF] transition-colors cursor-pointer"
+          className="inline-flex items-center gap-2 min-h-[44px] px-3 py-2 rounded-xl text-sm font-bold text-[#14543D] dark:text-[#5CE0A4] hover:text-[#F07842] hover:bg-[#FFFFFF] dark:hover:bg-[#1E2722] transition-colors cursor-pointer"
         >
           <ArrowRight className="w-4 h-4" />
           <span>العودة إلى الرئيسية</span>
         </button>
 
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl sm:rounded-3xl p-5 sm:p-7 md:p-11 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl sm:rounded-3xl p-5 sm:p-7 md:p-11 grid grid-cols-1 lg:grid-cols-12 gap-6 sm:gap-8 items-center shadow-xs">
           <div className="lg:col-span-8 space-y-3 sm:space-y-4 text-right">
             <div className="text-xs font-bold text-[#F07842] tracking-wide">
               دليل اللاعبين · قواعد اللعبة في نِزال
             </div>
-            <h1 className="font-display text-2xl sm:text-4xl md:text-5xl font-bold text-[#1B1F1C] leading-tight">
+            <h1 className="font-display text-2xl sm:text-4xl md:text-5xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-tight">
               كيف تلعب وتفوز في نِزال؟
             </h1>
-            <p className="text-sm sm:text-base md:text-lg text-[#52574E] leading-relaxed max-w-[60ch]">
+            <p className="text-sm sm:text-base md:text-lg text-[#52574E] dark:text-[#B5BFB7] leading-relaxed max-w-[60ch]">
               كل ما تحتاج معرفته للانطلاق في المنافسة: من تكوين الفرق واختيار الفئات، حتى نظام
               النقاط والمؤقت وحسم الفوز لصالح فريقك.
             </p>
           </div>
 
-          <div className="lg:col-span-4 bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-5 space-y-3">
-            <div className="text-xs font-bold text-[#14543D]">ملخص سريع قبل البدء</div>
+          <div className="lg:col-span-4 bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-3">
+            <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">ملخص سريع قبل البدء</div>
             <div className="grid grid-cols-2 gap-3 text-center">
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-xl p-3">
-                <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D]">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3">
+                <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D] dark:text-[#5CE0A4]">
                   2–4
                 </div>
-                <div className="text-xs text-[#52574E] mt-0.5">فرق متنافسة</div>
+                <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] mt-0.5">فرق متنافسة</div>
               </div>
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-xl p-3">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3">
                 <div className="font-mono tabular-nums text-2xl font-bold text-[#F07842]">
                   3
                 </div>
-                <div className="text-xs text-[#52574E] mt-0.5">فئات لكل فريق</div>
+                <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] mt-0.5">فئات لكل فريق</div>
               </div>
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-xl p-3">
-                <div className="font-mono tabular-nums text-xl font-bold text-[#1B1F1C]">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3">
+                <div className="font-mono tabular-nums text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   100–500
                 </div>
-                <div className="text-xs text-[#52574E] mt-0.5">نقاط الأسئلة</div>
+                <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] mt-0.5">نقاط الأسئلة</div>
               </div>
-              <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-xl p-3">
-                <div className="font-mono tabular-nums text-xl font-bold text-[#14543D]">
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3">
+                <div className="font-mono tabular-nums text-xl font-bold text-[#14543D] dark:text-[#5CE0A4]">
                   30–90ث
                 </div>
-                <div className="text-xs text-[#52574E] mt-0.5">مؤقت الإجابة</div>
+                <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] mt-0.5">مؤقت الإجابة</div>
               </div>
             </div>
           </div>
@@ -131,10 +133,10 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
       <section className="space-y-7">
         <div className="space-y-1.5">
           <div className="text-xs font-bold text-[#F07842]">أولاً · نظام المباراة</div>
-          <h2 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C]">
+          <h2 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             قواعد اللعبة الأساسية
           </h2>
-          <p className="text-sm md:text-base text-[#52574E]">
+          <p className="text-sm md:text-base text-[#52574E] dark:text-[#B5BFB7]">
             تسير كل جولة في نِزال وفق خطوات واضحة تضمن العدالة والحماس بين جميع الفرق:
           </p>
         </div>
@@ -142,32 +144,38 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-5">
           {CORE_RULES.map((rule) => {
             const Icon = rule.icon;
+            const ruleSurface = getAdaptiveCategorySurface(
+              rule.accent,
+              rule.bgTint,
+              '#E5E8DD',
+              isDark
+            );
             return (
               <article
                 key={rule.num}
-                className="bg-[#FFFFFF] border border-[#E5E8DD] hover:border-[#F07842]/60 rounded-2xl p-6 flex flex-col justify-between space-y-5 transition-colors shadow-xs"
+                className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/60 rounded-2xl p-6 flex flex-col justify-between space-y-5 transition-colors shadow-xs"
               >
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
                     <div
-                      className="w-11 h-11 rounded-xl flex items-center justify-center border border-[#E5E8DD]"
+                      className="w-11 h-11 rounded-xl flex items-center justify-center border border-[#E5E8DD] dark:border-[#2B3830]"
                       style={{
-                        backgroundColor: rule.bgTint,
-                        color: rule.accent,
+                        backgroundColor: ruleSurface.backgroundColor,
+                        color: ruleSurface.accentTextColor,
                       }}
                     >
                       <Icon className="w-5 h-5" />
                     </div>
-                    <span className="font-mono tabular-nums text-lg font-bold text-[#666B62]/60">
+                    <span className="font-mono tabular-nums text-lg font-bold text-[#666B62]/60 dark:text-[#8E9A92]/60">
                       {rule.num}
                     </span>
                   </div>
 
                   <div className="space-y-2">
-                    <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
+                    <h3 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {rule.title}
                     </h3>
-                    <p className="text-sm text-[#52574E] leading-relaxed">
+                    <p className="text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
                       {rule.description}
                     </p>
                   </div>
@@ -178,17 +186,17 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
         </div>
 
         {/* Points Scale Strip */}
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-6 space-y-4 shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-6 space-y-4 shadow-xs">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div>
-              <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
+              <h3 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 سُلّم النقاط ومستويات الصعوبة
               </h3>
-              <p className="text-xs sm:text-sm text-[#52574E]">
+              <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7]">
                 كل فئة تحتوي على 5 مستويات متدرجة — كلما ارتفعت النقاط زاد التحدي والربح.
               </p>
             </div>
-            <span className="text-xs font-bold text-[#14543D]">
+            <span className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
               5 مستويات في كل عمود فئة
             </span>
           </div>
@@ -197,7 +205,7 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
             {POINT_TIERS.map((tier) => (
               <div
                 key={tier.pts}
-                className={`${tier.bg} border border-[#E5E8DD] rounded-xl p-3.5 text-center space-y-1`}
+                className={`${tier.bg} border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3.5 text-center space-y-1`}
               >
                 <div
                   className={`font-mono tabular-nums text-2xl font-bold ${tier.text}`}
@@ -206,7 +214,7 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
                 </div>
                 <div
                   className={`text-xs font-bold ${
-                    tier.pts === 500 ? 'text-[#F3F5E9]/90' : 'text-[#52574E]'
+                    tier.pts === 500 ? 'text-[#F3F5E9]/90' : 'text-[#52574E] dark:text-[#B5BFB7]'
                   }`}
                 >
                   {tier.level}
@@ -219,16 +227,16 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
 
       {/* Section 2: Local vs Online Modes + Start Playing CTAs */}
       <section className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl sm:rounded-3xl p-5 sm:p-7 flex flex-col justify-between space-y-5 sm:space-y-6 shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl sm:rounded-3xl p-5 sm:p-7 flex flex-col justify-between space-y-5 sm:space-y-6 shadow-xs">
           <div className="space-y-3">
             <div className="inline-flex items-center gap-2 text-xs font-bold text-[#F07842]">
               <Zap className="w-4 h-4" />
               <span>للمجالس والجمعات</span>
             </div>
-            <h3 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C]">
+            <h3 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               المباراة المحلية (على نفس الجهاز)
             </h3>
-            <p className="text-sm text-[#52574E] leading-relaxed">
+            <p className="text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
               مناسبة إذا كنتم مجتمعين في نفس المكان. كوّنوا من فريقين إلى أربعة فرق، اختاروا
               فئاتكم، وأديروا الأدوار والنتائج من شاشة واحدة بكل سلاسة.
             </p>
@@ -244,16 +252,16 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
           </button>
         </div>
 
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl sm:rounded-3xl p-5 sm:p-7 flex flex-col justify-between space-y-5 sm:space-y-6 shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl sm:rounded-3xl p-5 sm:p-7 flex flex-col justify-between space-y-5 sm:space-y-6 shadow-xs">
           <div className="space-y-3">
-            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#14543D]">
+            <div className="inline-flex items-center gap-2 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
               <Radio className="w-4 h-4 text-[#F07842]" />
               <span>للتحدي عن بُعد</span>
             </div>
-            <h3 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C]">
+            <h3 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               اللعب عن بُعد (أونلاين)
             </h3>
-            <p className="text-sm text-[#52574E] leading-relaxed">
+            <p className="text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
               أنشئ غرفة خاصة برمز فريد أو ادعُ أصدقاءك مباشرة للعب أو المشاهدة. تتزامن الفئات،
               المؤقت، الإجابات، والنقاط لحظياً بين الجميع.
             </p>

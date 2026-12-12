@@ -157,7 +157,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             type="button"
             onClick={handleGoogleSignIn}
             disabled={loading}
-            className="w-full min-h-[44px] py-3 px-4 rounded-xl border border-[#E5E8DD] hover:bg-[#F7F8F1] hover:border-[#F07842]/45 bg-[#FFFFFF] text-xs font-bold text-[#1B1F1C] flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-2xs disabled:opacity-60"
+            className="w-full min-h-[44px] py-3 px-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] hover:border-[#F07842]/45 bg-[#FFFFFF] dark:bg-[#171E1A] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center justify-center gap-2.5 transition-colors cursor-pointer shadow-2xs disabled:opacity-60"
           >
             <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24">
               <path
@@ -181,16 +181,16 @@ export const AuthModal: React.FC<AuthModalProps> = ({
           </button>
 
           <div className="flex items-center gap-3">
-            <div className="flex-1 h-px bg-[#E5E8DD]" />
-            <span className="text-[11px] text-[#52574E]">أو عبر البريد الإلكتروني</span>
-            <div className="flex-1 h-px bg-[#E5E8DD]" />
+            <div className="flex-1 h-px bg-[#E5E8DD] dark:bg-[#26322B]" />
+            <span className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">أو عبر البريد الإلكتروني</span>
+            <div className="flex-1 h-px bg-[#E5E8DD] dark:bg-[#26322B]" />
           </div>
         </div>
       )}
 
       {/* Tab switch between Login & Register */}
       {mode !== 'forgot' && (
-        <div className="grid grid-cols-2 p-1 bg-[#F3F5E9] rounded-xl border border-[#E5E8DD]">
+        <div className="grid grid-cols-2 p-1 bg-[#F3F5E9] dark:bg-[#1E2722] rounded-xl border border-[#E5E8DD] dark:border-[#2B3830]">
           <button
             type="button"
             onClick={() => {
@@ -200,8 +200,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             }}
             className={`min-h-[44px] py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
               mode === 'login'
-                ? 'bg-white text-[#14543D] shadow-xs'
-                : 'text-[#52574E] hover:text-[#1B1F1C]'
+                ? 'bg-white dark:bg-[#171E1A] text-[#14543D] dark:text-[#5CE0A4] shadow-xs'
+                : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
             }`}
           >
             <LogIn className="w-3.5 h-3.5" />
@@ -217,8 +217,8 @@ export const AuthModal: React.FC<AuthModalProps> = ({
             }}
             className={`min-h-[44px] py-2 text-xs font-bold rounded-lg transition-colors cursor-pointer flex items-center justify-center gap-1.5 ${
               mode === 'register'
-                ? 'bg-white text-[#14543D] shadow-xs'
-                : 'text-[#52574E] hover:text-[#1B1F1C]'
+                ? 'bg-white dark:bg-[#171E1A] text-[#14543D] dark:text-[#5CE0A4] shadow-xs'
+                : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
             }`}
           >
             <UserPlus className="w-3.5 h-3.5" />
@@ -242,11 +242,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
       <form onSubmit={handleEmailSubmit} className="space-y-3.5">
         {mode === 'register' && (
           <div className="space-y-1">
-            <label className="block text-xs font-bold text-[#1B1F1C]">
+            <label className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               الاسم أو اسم اللاعب
             </label>
             <div className="relative">
-              <UserIcon className="w-4 h-4 text-[#52574E] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <UserIcon className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="text"
                 value={displayName}
@@ -260,11 +260,11 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         )}
 
         <div className="space-y-1">
-          <label className="block text-xs font-bold text-[#1B1F1C]">
+          <label className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             البريد الإلكتروني
           </label>
           <div className="relative">
-            <Mail className="w-4 h-4 text-[#52574E] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Mail className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="email"
               required
@@ -280,7 +280,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
         {mode !== 'forgot' && (
           <div className="space-y-1">
             <div className="flex items-center justify-between">
-              <label className="block text-xs font-bold text-[#1B1F1C]">
+              <label className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 كلمة المرور
               </label>
               {mode === 'login' && (
@@ -298,7 +298,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               )}
             </div>
             <div className="relative">
-              <Lock className="w-4 h-4 text-[#52574E] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+              <Lock className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
               <input
                 type="password"
                 required
@@ -339,7 +339,7 @@ export const AuthModal: React.FC<AuthModalProps> = ({
               setError(null);
               setSuccessMessage(null);
             }}
-            className="min-h-[44px] px-4 text-xs font-bold text-[#14543D] hover:text-[#F07842] hover:underline cursor-pointer"
+            className="min-h-[44px] px-4 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] hover:text-[#F07842] hover:underline cursor-pointer"
           >
             العودة لتسجيل الدخول
           </button>

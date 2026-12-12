@@ -158,11 +158,11 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
         <AlertBanner tone="info">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
             <div className="space-y-1">
-              <div className="flex items-center gap-2 font-bold text-[#1B1F1C]">
+              <div className="flex items-center gap-2 font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 <Lock className="w-4 h-4 text-[#F07842] shrink-0" />
                 <span>إعدادات الفرق والفئات مقفلة تماماً (الجولة قيد التشغيل)</span>
               </div>
-              <p className="text-xs text-[#52574E] font-normal leading-relaxed">
+              <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] font-normal leading-relaxed">
                 {`بدأت الجولة بالفعل. تم قفل عدد الفرق وأسمائها وألوانها، والفئات الـ ${totalRequiredCount} المختارة لمنع التعديل أثناء سير اللعبة حتى إعلان الفائز والبدء في «لعبة جديدة».`}
               </p>
             </div>
@@ -181,17 +181,17 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
       )}
 
       {/* Selected Subcategories Summary Strip (Grouped by Team) */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 sm:p-5 md:p-6 space-y-3.5 sm:space-y-4 shadow-xs">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-5 md:p-6 space-y-3.5 sm:space-y-4 shadow-xs">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex items-center gap-2 text-xs font-bold text-[#14543D]">
+            <div className="flex items-center gap-2 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
               <Layers className="w-4 h-4 text-[#F07842]" />
               <span>
                 ملخص فئات اللوحة المختارة ({totalSelectedCount} /{' '}
                 {totalRequiredCount} أعمدة · {totalRequiredCount * 5} سؤال):
               </span>
             </div>
-            <p className="text-xs text-[#52574E]">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               لكل فريق {SUBCATEGORIES_PER_TEAM} فئات فرعية مستقلة بدون أي تكرار بين الفرق.
             </p>
           </div>
@@ -201,7 +201,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
             onClick={() => onBackToCategories()}
             className={`${UI_CLASSES.btnNeutral} min-h-[44px] text-xs shrink-0 self-start sm:self-center`}
           >
-            <ArrowRight className="w-4 h-4 text-[#14543D]" />
+            <ArrowRight className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
             <span>
               {isGameLocked
                 ? 'عرض الفئات الـ 6 المختارة (مقفلة)'
@@ -214,7 +214,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
         {!isAllTeamsSelectionComplete && (
           <AlertBanner tone="warning">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 w-full">
-              <span className="text-xs font-semibold text-[#1B1F1C] leading-relaxed">
+              <span className="text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed">
                 {`عدد الفرق الحالي (${teams.length} فرق) يتطلب اختيار ${totalRequiredCount} فئات فرعية (3 فئات لكل فريق). يرجى إكمال اختيار الفئات المتبقية قبل بدء الجولة.`}
               </span>
               <button
@@ -235,17 +235,17 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
       </div>
 
       {/* Header */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 sm:p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 shadow-xs">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-6 md:p-8 flex flex-col lg:flex-row lg:items-center justify-between gap-4 sm:gap-6 shadow-xs">
         <div className="space-y-2">
           <div className="text-xs font-semibold text-[#F07842]">
             {isGameLocked
               ? 'معلومات الجولة الحالية · إعدادات الفرق مقفلة'
               : 'الخطوة الثانية · تجهيز الفرق ومراجعة الاختيارات'}
           </div>
-          <h1 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C]">
+          <h1 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             {isGameLocked ? 'بيانات الفرق المشاركة في الجولة' : 'سوّ فريقك وجهّز المتنافسين'}
           </h1>
-          <p className="text-sm text-[#52574E]">
+          <p className="text-sm text-[#52574E] dark:text-[#B5BFB7]">
             {isGameLocked
               ? 'الجولة نشطة حالياً. جميع الفرق والفئات مقفلة لمنع التغيير أثناء اللعب.'
               : 'حدد عدد الفرق (3 فئات لكل فريق)، سمّ كل فريق، وتأكد من الفئات الثلاث المختارة لكل فريق قبل فتح لوحة التحدي.'}
@@ -254,9 +254,9 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
 
         {/* Team Count & Timer Controls */}
         <div className="flex flex-wrap items-center gap-3 sm:gap-4">
-          <div className="w-full sm:w-auto bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl p-1.5 sm:p-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-[#52574E] px-2 flex items-center gap-1">
-              <Users className="w-3.5 h-3.5 text-[#14543D]" />
+          <div className="w-full sm:w-auto bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-1.5 sm:p-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7] px-2 flex items-center gap-1">
+              <Users className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4]" />
               <span>عدد الفرق:</span>
             </span>
             {[2, 3, 4].map((num) => (
@@ -273,7 +273,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                 } ${
                   teams.length === num
                     ? 'bg-[#14543D] text-white'
-                    : 'text-[#1B1F1C] hover:bg-white'
+                    : 'text-[#1B1F1C] dark:text-[#F1F4EE] hover:bg-white dark:hover:bg-[#1E2722]'
                 }`}
               >
                 {num} فرق ({num * SUBCATEGORIES_PER_TEAM})
@@ -281,8 +281,8 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
             ))}
           </div>
 
-          <div className="w-full sm:w-auto bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl p-1.5 sm:p-2 flex flex-wrap items-center gap-1.5">
-            <span className="text-xs font-semibold text-[#52574E] px-2 flex items-center gap-1">
+          <div className="w-full sm:w-auto bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-1.5 sm:p-2 flex flex-wrap items-center gap-1.5">
+            <span className="text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7] px-2 flex items-center gap-1">
               <Clock className="w-3.5 h-3.5 text-[#F07842]" />
               <span>وقت السؤال:</span>
             </span>
@@ -300,7 +300,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                 } ${
                   timerDuration === sec
                     ? 'bg-[#F07842] text-white'
-                    : 'text-[#1B1F1C] hover:bg-white'
+                    : 'text-[#1B1F1C] dark:text-[#F1F4EE] hover:bg-white dark:hover:bg-[#1E2722]'
                 }`}
               >
                 {sec} ث
@@ -312,12 +312,12 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
 
       {/* Warning if database has 0 approved questions */}
       {approvedQuestionsCount === 0 && (
-        <div className="bg-[#FFFFFF] border-2 border-[#F07842] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border-2 border-[#F07842] rounded-2xl p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-xs">
           <div className="space-y-1">
-            <h2 className="font-display text-base font-bold text-[#1B1F1C]">
+            <h2 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               تنبيه: قاعدة بيانات Firestore لا تحتوي على أسئلة معتمدة بعد
             </h2>
-            <p className="text-xs text-[#52574E]">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               لتشغيل اللوحة بأسئلة حقيقية، يمكنك تعبئة الحزمة التأسيسية المعتمدة في Firestore بضغطة زر.
             </p>
           </div>
@@ -351,23 +351,23 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
           return (
             <div
               key={team.id}
-              className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs"
+              className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-6 space-y-5 sm:space-y-6 shadow-xs"
             >
-              <div className="flex items-center justify-between border-b border-[#E5E8DD] pb-4">
+              <div className="flex items-center justify-between border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
                 <div className="flex items-center gap-3">
                   <span
                     className="w-4 h-4 rounded-xs shrink-0"
                     style={{ backgroundColor: team.color }}
                   />
-                  <span className="font-display text-base font-bold text-[#1B1F1C]">
+                  <span className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     الفريق رقم {index + 1}
                   </span>
                 </div>
                 <span
                   className={`px-2.5 py-0.5 rounded-lg font-mono tabular-nums text-xs font-bold ${
                     isTeamComplete
-                      ? 'bg-[#EAF2EE] text-[#14543D]'
-                      : 'bg-[#FEF2EC] text-[#F07842]'
+                      ? 'bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]'
+                      : 'bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#F07842]'
                   }`}
                 >
                   الفئات المختارة: {teamPicks.length}/{SUBCATEGORIES_PER_TEAM}
@@ -375,13 +375,13 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
               </div>
 
               {/* Team's 3 Selected Subcategories Box */}
-              <div className="p-3.5 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] space-y-2.5">
+              <div className="p-3.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] space-y-2.5">
                 <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-[#1B1F1C]">
+                  <span className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     فئات هذا الفريق (3 فئات):
                   </span>
                   {isGameLocked ? (
-                    <span className="text-xs font-bold text-[#52574E] flex items-center gap-1">
+                    <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] flex items-center gap-1">
                       <Lock className="w-3.5 h-3.5 text-[#F07842]" />
                       <span>مقفلة طوال الجولة</span>
                     </span>
@@ -389,7 +389,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                     <button
                       type="button"
                       onClick={() => onBackToCategories(index)}
-                      className="min-h-[44px] sm:min-h-[40px] px-2.5 text-xs font-bold text-[#14543D] hover:text-[#F07842] flex items-center gap-1 cursor-pointer transition-colors"
+                      className="min-h-[44px] sm:min-h-[40px] px-2.5 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] hover:text-[#F07842] flex items-center gap-1 cursor-pointer transition-colors"
                     >
                       <Edit3 className="w-3.5 h-3.5" />
                       <span>
@@ -404,7 +404,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                     {teamPicks.map((sub) => (
                       <span
                         key={sub.id}
-                        className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#C5DDD1] text-xs font-bold text-[#14543D]"
+                        className="px-2.5 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#C5DDD1] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]"
                       >
                         {sub.name}
                       </span>
@@ -421,7 +421,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
               <div className="space-y-2">
                 <label
                   htmlFor={`name-${team.id}`}
-                  className="block text-xs font-semibold text-[#1B1F1C]"
+                  className="block text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE]"
                 >
                   اسم الفريق
                 </label>
@@ -442,7 +442,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
 
               {/* Team Color Picker */}
               <div className="space-y-2">
-                <span className="block text-xs font-semibold text-[#1B1F1C]">
+                <span className="block text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   لون الفريق
                 </span>
                 <div className="flex flex-wrap items-center gap-2.5">
@@ -481,7 +481,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
               <div className="space-y-3">
                 <label
                   htmlFor={`player-input-${team.id}`}
-                  className="block text-xs font-semibold text-[#1B1F1C]"
+                  className="block text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE]"
                 >
                   أعضاء الفريق
                 </label>
@@ -504,7 +504,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                         }
                       }}
                       placeholder="اكتب اسم اللاعب واضغط إضافة..."
-                      className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                      className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
                     />
                     <button
                       type="button"
@@ -522,7 +522,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                     {team.players.map((player, pIdx) => (
                       <span
                         key={`${player}-${pIdx}`}
-                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F7F8F1] border border-[#E5E8DD] text-xs font-medium text-[#1B1F1C]"
+                        className="inline-flex items-center gap-1.5 px-3 py-1 rounded-lg bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-medium text-[#1B1F1C] dark:text-[#F1F4EE]"
                       >
                         <span>{player}</span>
                         {!isGameLocked && (
@@ -530,7 +530,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                             type="button"
                             onClick={() => handleRemovePlayer(team.id, pIdx)}
                             aria-label={`حذف ${player}`}
-                            className="relative min-w-[32px] min-h-[32px] -ml-1 flex items-center justify-center rounded-md text-[#52574E] hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors after:content-[''] after:absolute after:-inset-1.5"
+                            className="relative min-w-[32px] min-h-[32px] -ml-1 flex items-center justify-center rounded-md text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors after:content-[''] after:absolute after:-inset-1.5"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -539,7 +539,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                     ))}
                   </div>
                 ) : (
-                  <p className="text-xs text-[#52574E]">
+                  <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                     ما أضفتوا أسماء لاعبين بعد (اختياري).
                   </p>
                 )}
@@ -550,33 +550,33 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
       </div>
 
       {/* Preview & Start Action */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs">
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#E5E8DD] pb-5">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-6 md:p-8 space-y-5 sm:space-y-6 shadow-xs">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-5">
           <div>
-            <div className="text-xs font-semibold text-[#14543D]">
+            <div className="text-xs font-semibold text-[#14543D] dark:text-[#5CE0A4]">
               معاينة المواجهة والملخص النهائي
             </div>
-            <h2 className="font-display text-xl font-bold text-[#1B1F1C]">
+            <h2 className="font-display text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               مين يتحدى مين؟
             </h2>
           </div>
-          <div className="text-xs text-[#52574E]">
+          <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
             <span>عدد الفرق: </span>
-            <strong className="font-mono tabular-nums text-[#1B1F1C]">
+            <strong className="font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
               {teams.length}
             </strong>
             <span className="mx-2" aria-hidden="true">
               ·
             </span>
             <span>الأعمدة والفئات المختارة: </span>
-            <strong className="font-mono tabular-nums text-[#14543D]">
+            <strong className="font-mono tabular-nums text-[#14543D] dark:text-[#5CE0A4]">
               {totalSelectedCount} / {totalRequiredCount}
             </strong>
             <span className="mx-2" aria-hidden="true">
               ·
             </span>
             <span>مدة الإجابة: </span>
-            <strong className="font-mono tabular-nums text-[#1B1F1C]">
+            <strong className="font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
               {timerDuration} ثانية
             </strong>
           </div>
@@ -592,7 +592,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
             return (
               <div
                 key={t.id}
-                className="p-4 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] space-y-2"
+                className="p-4 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] space-y-2"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
@@ -600,20 +600,20 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                       className="w-3 h-3 rounded-xs shrink-0"
                       style={{ backgroundColor: t.color }}
                     />
-                    <span className="font-display text-sm font-bold text-[#1B1F1C] truncate">
+                    <span className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                       {t.name || `الفريق ${tIdx + 1}`}
                     </span>
                   </div>
-                  <span className="font-mono tabular-nums text-xs font-bold text-[#14543D]">
+                  <span className="font-mono tabular-nums text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
                     {teamPicks.length}/{SUBCATEGORIES_PER_TEAM}
                   </span>
                 </div>
-                <div className="text-xs text-[#1B1F1C] font-semibold">
+                <div className="text-xs text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold">
                   {teamPicks.length > 0
                     ? teamPicks.join(' · ')
                     : 'لم يتم اختيار الفئات بعد'}
                 </div>
-                <div className="text-[11px] text-[#52574E] truncate">
+                <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
                   {t.players.length > 0
                     ? t.players.join(' · ')
                     : 'بدون أسماء لاعبين محددة'}
@@ -627,7 +627,7 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
           <button
             type="button"
             onClick={() => onBackToCategories()}
-            className="w-full sm:w-auto min-h-[44px] px-5 py-3 text-xs font-bold text-[#1B1F1C] bg-[#F7F8F1] hover:bg-[#E5E8DD] border border-[#E5E8DD] rounded-xl transition-colors cursor-pointer flex items-center justify-center"
+            className="w-full sm:w-auto min-h-[44px] px-5 py-3 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl transition-colors cursor-pointer flex items-center justify-center"
           >
             {isGameLocked ? 'عرض الفئات المختارة (مقفلة)' : 'الرجوع لتعديل الفئات'}
           </button>

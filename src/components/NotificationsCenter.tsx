@@ -244,15 +244,15 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
   const getNotificationIcon = (type: UserNotification['type']) => {
     switch (type) {
       case 'friend_request':
-        return <UserPlus className="w-4 h-4 text-[#14543D]" />;
+        return <UserPlus className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />;
       case 'friend_accepted':
         return <UserCheck className="w-4 h-4 text-emerald-600" />;
       case 'play_invite':
         return <Play className="w-4 h-4 text-[#F07842]" />;
       case 'spectate_invite':
-        return <Eye className="w-4 h-4 text-[#14543D]" />;
+        return <Eye className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />;
       default:
-        return <AlertCircle className="w-4 h-4 text-[#52574E]" />;
+        return <AlertCircle className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7]" />;
     }
   };
 
@@ -269,10 +269,10 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
         title="مركز الإشعارات"
         className={`relative min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] flex items-center justify-center rounded-xl border transition-colors cursor-pointer ${
           isOpen
-            ? 'bg-[#14543D] border-[#14543D] text-white'
+            ? 'bg-[#14543D] border-[#14543D] dark:border-[#5CE0A4]/50 text-white'
             : unreadCount > 0
-            ? 'bg-[#FEF2EC] border-[#F07842]/30 text-[#14543D] hover:bg-[#FDE5D7]'
-            : 'bg-[#F3F5E9] border-[#E5E8DD] text-[#1B1F1C] hover:bg-[#E7EAD8]'
+            ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-[#F07842]/30 text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#FDE5D7]'
+            : 'bg-[#F3F5E9] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] hover:bg-[#E7EAD8] dark:hover:bg-[#26322B]'
         }`}
       >
         <Bell className="w-4 h-4" />
@@ -290,16 +290,16 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
             onClick={() => setIsOpen(false)}
             className="sm:hidden fixed inset-0 top-[50px] bg-[#1B1F1C]/25 z-40"
           />
-          <div className="fixed sm:absolute top-[56px] sm:top-auto left-3 right-3 sm:right-auto sm:left-0 sm:mt-2 sm:w-96 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] shadow-2xl z-50 overflow-hidden text-right">
+          <div className="fixed sm:absolute top-[56px] sm:top-auto left-3 right-3 sm:right-auto sm:left-0 sm:mt-2 sm:w-96 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] shadow-2xl z-50 overflow-hidden text-right">
             {/* Header */}
-            <div className="px-4 py-2.5 sm:py-3 bg-[#F7F8F1] border-b border-[#E5E8DD] flex items-center justify-between gap-2">
+            <div className="px-4 py-2.5 sm:py-3 bg-[#F7F8F1] dark:bg-[#1E2722] border-b border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <Bell className="w-4 h-4 text-[#F07842]" />
-                <span className="font-display text-sm font-bold text-[#1B1F1C]">
+                <span className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   مركز الإشعارات
                 </span>
                 {unreadCount > 0 && (
-                  <span className="text-[11px] font-bold text-[#14543D] tabular-nums">
+                  <span className="text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4] tabular-nums">
                     ({unreadCount} جديد)
                   </span>
                 )}
@@ -310,7 +310,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
                   <button
                     type="button"
                     onClick={() => markAllNotificationsRead(notifications)}
-                    className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] px-2 rounded-lg text-[11px] font-bold text-[#14543D] hover:text-[#F07842] hover:bg-[#FFFFFF] cursor-pointer transition-colors"
+                    className="inline-flex items-center gap-1 min-h-[44px] sm:min-h-[32px] px-2 rounded-lg text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4] hover:text-[#F07842] hover:bg-[#FFFFFF] dark:hover:bg-[#1E2722] cursor-pointer transition-colors"
                   >
                     <CheckCheck className="w-3.5 h-3.5" />
                     <span>تحديد الكل كمقروء</span>
@@ -320,7 +320,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
                   type="button"
                   onClick={() => setIsOpen(false)}
                   aria-label="إغلاق الإشعارات"
-                  className="sm:hidden min-w-[44px] min-h-[44px] rounded-xl hover:bg-[#E5E8DD]/50 text-[#52574E] flex items-center justify-center cursor-pointer"
+                  className="sm:hidden min-w-[44px] min-h-[44px] rounded-xl hover:bg-[#E5E8DD]/50 text-[#52574E] dark:text-[#B5BFB7] flex items-center justify-center cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -336,9 +336,9 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
           )}
 
           {/* Notifications List */}
-          <div className="max-h-[380px] overflow-y-auto divide-y divide-[#E5E8DD]">
+          <div className="max-h-[380px] overflow-y-auto divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
             {notifications.length === 0 ? (
-              <div className="py-12 px-4 text-center space-y-2 text-[#52574E]">
+              <div className="py-12 px-4 text-center space-y-2 text-[#52574E] dark:text-[#B5BFB7]">
                 <Bell className="w-7 h-7 mx-auto opacity-35" />
                 <p className="text-xs font-bold">لا توجد إشعارات حالياً</p>
               </div>
@@ -375,27 +375,27 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
                       if (!notif.isRead) markNotificationRead(notif.id);
                     }}
                     className={`p-3.5 space-y-2.5 transition-colors ${
-                      notif.isRead ? 'bg-[#FFFFFF]' : 'bg-[#EAF2EE]/35'
+                      notif.isRead ? 'bg-[#FFFFFF] dark:bg-[#171E1A]' : 'bg-[#EAF2EE]/35 dark:bg-[#143326]/35'
                     }`}
                   >
                     <div className="flex items-start justify-between gap-2.5">
                       <div className="flex items-start gap-2.5 min-w-0">
-                        <div className="w-8 h-8 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] flex items-center justify-center shrink-0 mt-0.5">
+                        <div className="w-8 h-8 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-center shrink-0 mt-0.5">
                           {getNotificationIcon(notif.type)}
                         </div>
                         <div className="min-w-0 space-y-0.5">
                           <div className="flex items-center gap-1.5">
-                            <span className="text-xs font-bold text-[#1B1F1C]">
+                            <span className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                               {notif.title}
                             </span>
                             {!notif.isRead && (
                               <span className="w-2 h-2 rounded-full bg-[#F07842] shrink-0" />
                             )}
                           </div>
-                          <p className="text-xs text-[#52574E] leading-relaxed">
+                          <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
                             {notif.message}
                           </p>
-                          <div className="text-[10px] text-[#666B62] tabular-nums">
+                          <div className="text-[10px] text-[#666B62] dark:text-[#8E9A92] tabular-nums">
                             {formatRelativeArabicTime(notif.createdAt)}
                           </div>
                         </div>
@@ -409,7 +409,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
                         }}
                         title="حذف الإشعار"
                         aria-label="حذف الإشعار"
-                        className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center text-[#52574E] hover:text-rose-600 hover:bg-rose-50 rounded-xl cursor-pointer shrink-0 transition-colors"
+                        className="min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 rounded-xl cursor-pointer shrink-0 transition-colors"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -434,7 +434,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
                           type="button"
                           disabled={isBusy}
                           onClick={() => handleFriendDecision(notif, false)}
-                          className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#F3F5E9] hover:bg-rose-50 text-[#52574E] hover:text-rose-700 text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
+                          className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-700 text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
                         >
                           رفض
                         </button>
@@ -469,7 +469,7 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
                           type="button"
                           disabled={isBusy}
                           onClick={() => handleInviteDecision(notif, false)}
-                          className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#F3F5E9] hover:bg-rose-50 text-[#52574E] hover:text-rose-700 text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
+                          className="min-h-[44px] sm:min-h-[36px] px-3.5 py-1.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-rose-50 dark:hover:bg-rose-950/50 text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-700 text-xs font-bold cursor-pointer disabled:opacity-50 transition-colors"
                         >
                           رفض
                         </button>
@@ -482,14 +482,14 @@ export const NotificationsCenter: React.FC<NotificationsCenterProps> = ({
           </div>
 
           {/* Footer link to Friends page */}
-          <div className="px-4 py-2.5 bg-[#F7F8F1] border-t border-[#E5E8DD]">
+          <div className="px-4 py-2.5 bg-[#F7F8F1] dark:bg-[#1E2722] border-t border-[#E5E8DD] dark:border-[#2B3830]">
             <button
               type="button"
               onClick={() => {
                 setIsOpen(false);
                 onNavigate('friends');
               }}
-              className="w-full min-h-[44px] sm:min-h-[40px] py-2 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] hover:border-[#F07842] text-xs font-bold text-[#14543D] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
+              className="w-full min-h-[44px] sm:min-h-[40px] py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center gap-1.5 cursor-pointer transition-colors"
             >
               <Users className="w-3.5 h-3.5 text-[#F07842]" />
               <span>فتح صفحة الأصدقاء</span>

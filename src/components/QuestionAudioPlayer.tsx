@@ -198,7 +198,7 @@ export const QuestionAudioPlayer: React.FC<QuestionAudioPlayerProps> = ({
 
   return (
     <div
-      className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-4 sm:p-5 space-y-4 text-right"
+      className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-5 space-y-4 text-right"
       aria-label="مشغل المقطع الصوتي للسؤال"
     >
       <audio
@@ -255,14 +255,14 @@ export const QuestionAudioPlayer: React.FC<QuestionAudioPlayerProps> = ({
 
       {/* Header metadata row (zero filenames / zero spoilers) */}
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#14543D]">
+        <div className="flex items-center gap-2 text-xs sm:text-sm font-bold text-[#14543D] dark:text-[#5CE0A4]">
           <span className="w-8 h-8 rounded-xl bg-[#14543D] text-white flex items-center justify-center shrink-0">
             <Volume2 className="w-4 h-4 text-[#F07842]" />
           </span>
           <span>مقطع صوتي للسؤال</span>
         </div>
 
-        <div className="text-xs font-semibold text-[#52574E]">
+        <div className="text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7]">
           {previewMode ? (
             <span>
               {normalizedMaxPlays !== null
@@ -272,7 +272,7 @@ export const QuestionAudioPlayer: React.FC<QuestionAudioPlayerProps> = ({
           ) : normalizedMaxPlays !== null ? (
             <span
               className={`font-bold ${
-                remainingPlays === 0 ? 'text-rose-700' : 'text-[#F07842]'
+                remainingPlays === 0 ? 'text-rose-700 dark:text-rose-300' : 'text-[#F07842]'
               }`}
             >
               المتبقي للتشغيل: {remainingPlays} من {normalizedMaxPlays}
@@ -285,9 +285,9 @@ export const QuestionAudioPlayer: React.FC<QuestionAudioPlayerProps> = ({
 
       {/* Error State with Explicit Retry */}
       {hasError ? (
-        <div className="bg-[#FFFFFF] border border-rose-200 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-          <div className="flex items-start gap-2.5 text-rose-800">
-            <AlertTriangle className="w-4 h-4 text-rose-600 shrink-0 mt-0.5" />
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-rose-200 dark:border-rose-800/60 rounded-xl p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+          <div className="flex items-start gap-2.5 text-rose-800 dark:text-rose-200">
+            <AlertTriangle className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
             <div className="space-y-0.5">
               <div className="text-xs font-bold">
                 تعذر تحميل أو تشغيل المقطع الصوتي
@@ -308,7 +308,7 @@ export const QuestionAudioPlayer: React.FC<QuestionAudioPlayerProps> = ({
           </button>
         </div>
       ) : (
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-xl p-3.5 sm:p-4 space-y-3.5">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3.5 sm:p-4 space-y-3.5">
           {/* Controls + Scrubber */}
           <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-3">
             <div className="flex items-center gap-2 shrink-0">
@@ -321,7 +321,7 @@ export const QuestionAudioPlayer: React.FC<QuestionAudioPlayerProps> = ({
                 }
                 onClick={handleTogglePlayPause}
                 aria-label={isPlaying ? 'إيقاف مؤقت' : 'تشغيل الصوت'}
-                className="flex-1 sm:flex-initial min-h-[44px] min-w-[124px] px-4 py-2.5 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] disabled:bg-[#E5E8DD] disabled:text-[#666B62] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                className="flex-1 sm:flex-initial min-h-[44px] min-w-[124px] px-4 py-2.5 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] disabled:bg-[#E5E8DD] dark:disabled:bg-[#26322B] disabled:text-[#666B62] dark:disabled:text-[#8E9A92] text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
                 {isLoading ? (
                   <>
@@ -359,7 +359,7 @@ export const QuestionAudioPlayer: React.FC<QuestionAudioPlayerProps> = ({
                 onClick={handleRestart}
                 aria-label="إعادة تشغيل المقطع من البداية"
                 title="إعادة تشغيل المقطع من البداية"
-                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F7F8F1] hover:bg-[#E5E8DD] disabled:opacity-45 text-[#1B1F1C] border border-[#E5E8DD] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
+                className="min-h-[44px] px-3.5 py-2.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] disabled:opacity-45 text-[#1B1F1C] dark:text-[#F1F4EE] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:cursor-not-allowed"
               >
                 <RotateCcw className="w-4 h-4 text-[#F07842]" />
                 <span>إعادة</span>
@@ -368,12 +368,12 @@ export const QuestionAudioPlayer: React.FC<QuestionAudioPlayerProps> = ({
 
             {/* Scrubber & Time (LTR for consistent slider progress direction) */}
             <div className="flex-1 flex items-center gap-3 min-w-0" dir="ltr">
-              <span className="font-mono tabular-nums text-xs font-bold text-[#1B1F1C] w-11 text-center shrink-0">
+              <span className="font-mono tabular-nums text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] w-11 text-center shrink-0">
                 {formatAudioSeconds(currentTime)}
               </span>
 
               <div className="relative flex-1 flex items-center">
-                <div className="w-full h-2 rounded-full bg-[#E5E8DD] overflow-hidden">
+                <div className="w-full h-2 rounded-full bg-[#E5E8DD] dark:bg-[#26322B] overflow-hidden">
                   <div
                     className="h-full bg-[#F07842] transition-all duration-100"
                     style={{ width: `${progressPercent}%` }}
@@ -392,14 +392,14 @@ export const QuestionAudioPlayer: React.FC<QuestionAudioPlayerProps> = ({
                 />
               </div>
 
-              <span className="font-mono tabular-nums text-xs font-semibold text-[#666B62] w-11 text-center shrink-0">
+              <span className="font-mono tabular-nums text-xs font-semibold text-[#666B62] dark:text-[#8E9A92] w-11 text-center shrink-0">
                 {duration > 0 ? formatAudioSeconds(duration) : '--:--'}
               </span>
             </div>
           </div>
 
           {!previewMode && isLoading && (
-            <div className="text-[11px] font-semibold text-[#14543D] flex items-center gap-1.5">
+            <div className="text-[11px] font-semibold text-[#14543D] dark:text-[#5CE0A4] flex items-center gap-1.5">
               <Loader2 className="w-3.5 h-3.5 animate-spin text-[#F07842]" />
               <span>جاري تجهيز المقطع الصوتي — تم إيقاف المؤقت تلقائياً لحين الجاهزية</span>
             </div>

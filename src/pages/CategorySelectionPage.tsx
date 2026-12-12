@@ -731,8 +731,8 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
         }}
         className={`flex flex-col gap-3 p-3.5 sm:p-4 rounded-2xl transition-all select-none cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F07842] ${
           isCurrent
-            ? 'bg-[#FFFFFF] border-2 border-[#F07842] shadow-sm'
-            : 'bg-[#F7F8F1] border border-[#E5E8DD] hover:border-[#F07842]/50'
+            ? 'bg-[#FFFFFF] dark:bg-[#171E1A] border-2 border-[#F07842] shadow-sm'
+            : 'bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/50'
         }`}
       >
         <div className="flex items-center justify-between gap-2">
@@ -741,7 +741,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
               className="w-3 h-3 rounded-xs shrink-0"
               style={{ backgroundColor: team.color }}
             />
-            <span className="font-display text-sm font-bold text-[#1B1F1C] truncate">
+            <span className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
               {teamDisplayName}
             </span>
             {isCurrent && !isGameLocked && (
@@ -756,8 +756,8 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
               isComplete
                 ? 'bg-[#14543D] text-white'
                 : isCurrent
-                ? 'bg-[#FEF2EC] text-[#F07842] border border-[#F07842]/35'
-                : 'bg-[#FFFFFF] text-[#52574E] border border-[#E5E8DD]'
+                ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#F07842] border border-[#F07842]/35'
+                : 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#52574E] dark:text-[#B5BFB7] border border-[#E5E8DD] dark:border-[#2B3830]'
             }`}
           >
             {picks.length}/{SUBCATEGORIES_PER_TEAM}
@@ -774,7 +774,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
               return (
                 <div
                   key={subObj.id}
-                  className="group relative min-h-[78px] sm:min-h-[84px] rounded-xl overflow-hidden border border-[#F07842]/60 bg-[#FFFFFF] flex flex-col shadow-xs"
+                  className="group relative min-h-[78px] sm:min-h-[84px] rounded-xl overflow-hidden border border-[#F07842]/60 bg-[#FFFFFF] dark:bg-[#171E1A] flex flex-col shadow-xs"
                   title={`${subObj.name} (${teamDisplayName})`}
                 >
                   <div className="relative h-7 w-full overflow-hidden shrink-0 bg-[#14543D]">
@@ -785,7 +785,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                       className="w-full h-full object-cover"
                     />
                   </div>
-                  <div className="flex-1 bg-[#1B1F1C] px-1.5 py-1.5 flex items-center justify-center text-center">
+                  <div className="flex-1 bg-[#1B1F1C] dark:bg-[#26322B] px-1.5 py-1.5 flex items-center justify-center text-center">
                     <span className="font-display text-[11px] font-bold text-white line-clamp-2 leading-tight w-full">
                       {subObj.name}
                     </span>
@@ -813,8 +813,8 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                 key={`empty-${slotIdx}`}
                 className={`min-h-[78px] sm:min-h-[84px] rounded-xl border border-dashed flex flex-col items-center justify-center gap-1 transition-colors ${
                   isCurrent
-                    ? 'border-[#F07842]/60 bg-[#FEF2EC]/60 text-[#F07842]'
-                    : 'border-[#D4D9CC] bg-[#FFFFFF]/70 text-[#666B62]'
+                    ? 'border-[#F07842]/60 bg-[#FEF2EC]/60 dark:bg-[#2F1D16]/60 text-[#F07842]'
+                    : 'border-[#D4D9CC] bg-[#FFFFFF]/70 dark:bg-[#171E1A]/70 text-[#666B62] dark:text-[#8E9A92]'
                 }`}
                 title={`الخانة ${slotIdx + 1} لـ ${teamDisplayName}`}
               >
@@ -838,7 +838,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
           <div
             role="status"
             aria-live="polite"
-            className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md bg-[#1B1F1C] text-[#FFFFFF] px-4 py-3 rounded-2xl shadow-xl border border-[#F07842] text-xs sm:text-sm font-bold flex items-center justify-center gap-2.5 text-center"
+            className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md bg-[#1B1F1C] dark:bg-[#26322B] text-[#FFFFFF] px-4 py-3 rounded-2xl shadow-xl border border-[#F07842] text-xs sm:text-sm font-bold flex items-center justify-center gap-2.5 text-center"
           >
             <Clock className="w-4 h-4 text-[#F07842] shrink-0" />
             <span>{comingSoonToast}</span>
@@ -847,7 +847,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
 
         {/* Lock Banner if Game is Active */}
         {isGameLocked && (
-          <div className="p-4 sm:p-5 rounded-2xl bg-[#1B1F1C] text-white border border-[#F07842]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
+          <div className="p-4 sm:p-5 rounded-2xl bg-[#1B1F1C] dark:bg-[#26322B] text-white border border-[#F07842]/60 flex flex-col sm:flex-row sm:items-center justify-between gap-4 shadow-sm">
             <div className="flex items-start gap-3">
               <Lock className="w-5 h-5 text-[#F07842] shrink-0 mt-0.5" />
               <div className="space-y-1">
@@ -884,21 +884,21 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
         )}
 
         {/* MAIN ARENA SETUP CONTAINER */}
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl md:rounded-3xl p-3 sm:p-6 md:p-8 lg:p-10 space-y-6 sm:space-y-8">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl md:rounded-3xl p-3 sm:p-6 md:p-8 lg:p-10 space-y-6 sm:space-y-8">
           {/* Header & Step Progress */}
-          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#E5E8DD] pb-5">
+          <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-5">
             <div className="space-y-2 text-right">
               <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#F07842]">
                 <span>إعداد تحدي نِزال</span>
                 <span aria-hidden="true">·</span>
-                <span className="font-mono tabular-nums text-[#52574E]">
+                <span className="font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                   {totalSelectedCount} / {totalRequiredCount} فئات مختارة
                 </span>
               </div>
-              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1B1F1C]">
+              <h1 className="font-display text-2xl sm:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 اختيار فئات التحدي وتجهيز الفرق
               </h1>
-              <p className="text-xs sm:text-sm text-[#52574E] max-w-[60ch] leading-relaxed">
+              <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] max-w-[60ch] leading-relaxed">
                 يختار كل فريق {SUBCATEGORIES_PER_TEAM} فئات فرعية كحد أقصى دون
                 تكرار، ثم تُثبّت الاختيارات عند بدء المباراة مباشرة.
               </p>
@@ -908,16 +908,16 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
               <button
                 type="button"
                 onClick={onBackToHome}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F3F5E9] hover:bg-[#E7EAD8] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E7EAD8] dark:hover:bg-[#26322B] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5 cursor-pointer transition-colors"
               >
-                <ArrowRight className="w-4 h-4 text-[#14543D] shrink-0" />
+                <ArrowRight className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4] shrink-0" />
                 <span>الرئيسية</span>
               </button>
 
               <button
                 type="button"
                 onClick={() => scrollToSection('step-team-setup')}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EAF2EE] hover:bg-[#DCEAE3] border border-[#14543D]/20 text-xs font-bold text-[#14543D] flex items-center gap-1.5 cursor-pointer transition-colors"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] hover:bg-[#DCEAE3] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center gap-1.5 cursor-pointer transition-colors"
               >
                 <Users className="w-4 h-4 text-[#F07842] shrink-0" />
                 <span>تجهيز الفرق</span>
@@ -928,7 +928,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                 <button
                   type="button"
                   onClick={handleClearCurrentTeamPicks}
-                  className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold text-[#52574E] hover:text-[#1B1F1C] bg-[#F3F5E9] hover:bg-[#E7EAD8] border border-[#E5E8DD] flex items-center gap-1.5 cursor-pointer transition-colors"
+                  className="min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E7EAD8] dark:hover:bg-[#26322B] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center gap-1.5 cursor-pointer transition-colors"
                   title="مسح اختيارات الفريق الحالي"
                 >
                   <RotateCcw className="w-3.5 h-3.5 shrink-0" />
@@ -943,19 +943,19 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
           {/* ================================================================= */}
           <section
             aria-label="حالة اختيار الفرق"
-            className="bg-[#F3F5E9]/85 border border-[#E5E8DD] rounded-2xl p-3 sm:p-5 space-y-3.5 sm:space-y-4"
+            className="bg-[#F3F5E9]/85 border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-3 sm:p-5 space-y-3.5 sm:space-y-4"
           >
             <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
               <div className="space-y-1">
                 <div className="flex flex-wrap items-center gap-2">
-                  <h2 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C]">
+                  <h2 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     ملخص اختيارات الفرق
                   </h2>
-                  <span className="text-xs font-semibold text-[#52574E] tabular-nums">
+                  <span className="text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7] tabular-nums">
                     ({SUBCATEGORIES_PER_TEAM} فئات كحد أقصى لكل فريق)
                   </span>
                 </div>
-                <p className="text-xs text-[#52574E] flex items-center gap-1.5">
+                <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] flex items-center gap-1.5">
                   <Lock className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
                   <span>
                     تُثبّت جميع اختيارات الفرق والفئات تلقائياً بمجرد بدء
@@ -968,7 +968,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                 <button
                   type="button"
                   onClick={handleToggleBetweenTeams}
-                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B1F1C] hover:bg-[#2C312D] text-white text-xs font-bold flex items-center justify-center gap-2 self-start md:self-center cursor-pointer transition-colors shrink-0"
+                  className="min-h-[44px] px-4 py-2 rounded-xl bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2C312D] text-white text-xs font-bold flex items-center justify-center gap-2 self-start md:self-center cursor-pointer transition-colors shrink-0"
                 >
                   <ArrowLeftRight className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
                   <span>
@@ -1009,11 +1009,11 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                 <div className="space-y-0.5">
                   <h2
                     id="main-categories-heading"
-                    className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C]"
+                    className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
                   >
                     اختر الفئة الرئيسية
                   </h2>
-                  <p className="text-xs text-[#52574E]">
+                  <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                     اضغط على أي قسم لاستعراض فئاته الفرعية والاختيار منها، أو
                     استعرض جميع الفئات معاً.
                   </p>
@@ -1025,8 +1025,8 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                 onClick={() => setSelectedMainFilter('all')}
                 className={`min-h-[44px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold border transition-colors flex items-center justify-center gap-2 cursor-pointer shrink-0 whitespace-nowrap ${
                   selectedMainFilter === 'all'
-                    ? 'bg-[#1B1F1C] text-white border-[#1B1F1C]'
-                    : 'bg-[#F3F5E9] hover:bg-[#E7EAD8] text-[#1B1F1C] border-[#E5E8DD]'
+                    ? 'bg-[#1B1F1C] dark:bg-[#26322B] text-white border-[#1B1F1C] dark:border-[#3A4A40]'
+                    : 'bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E7EAD8] dark:hover:bg-[#26322B] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830]'
                 }`}
               >
                 <LayoutGrid className="w-4 h-4 text-[#F07842] shrink-0" />
@@ -1038,11 +1038,11 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
             </div>
 
             {visibleMainCategories.length === 0 ? (
-              <div className="bg-[#F3F5E9] border border-[#E5E8DD] rounded-2xl py-10 px-4 text-center space-y-2">
-                <p className="font-display text-sm font-bold text-[#1B1F1C]">
+              <div className="bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl py-10 px-4 text-center space-y-2">
+                <p className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   جاري تحميل الفئات الرئيسية أو لا توجد فئات مفعّلة حالياً.
                 </p>
-                <p className="text-xs text-[#52574E]">
+                <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                   تأكد من اتصال البيانات أو أعد المحاولة بعد لحظات.
                 </p>
               </div>
@@ -1081,11 +1081,11 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                       className={`group relative w-full min-w-0 rounded-2xl overflow-hidden flex flex-col text-right transition-[border-color,box-shadow,background-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F07842] ${
                         isComingSoon
                           ? isSelected
-                            ? 'bg-[#FEF2EC] border-2 border-dashed border-[#F07842] cursor-pointer'
-                            : 'bg-[#F7F8F1] border border-dashed border-[#D4D9CC] hover:border-[#F07842]/70 cursor-pointer'
+                            ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-2 border-dashed border-[#F07842] cursor-pointer'
+                            : 'bg-[#F7F8F1] dark:bg-[#1E2722] border border-dashed border-[#D4D9CC] hover:border-[#F07842]/70 cursor-pointer'
                           : isSelected
-                          ? 'bg-[#FFFFFF] border-2 border-[#F07842] shadow-md cursor-pointer'
-                          : 'bg-[#FFFFFF] border border-[#E5E8DD] hover:border-[#F07842]/70 shadow-xs hover:shadow-sm cursor-pointer'
+                          ? 'bg-[#FFFFFF] dark:bg-[#171E1A] border-2 border-[#F07842] shadow-md cursor-pointer'
+                          : 'bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/70 shadow-xs hover:shadow-sm cursor-pointer'
                       }`}
                     >
                       {/* Top Highlight Bar when selected */}
@@ -1128,10 +1128,10 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                       <div
                         className={`flex-1 w-full p-3 sm:p-4 flex flex-col justify-between gap-2 ${
                           isSelected && !isComingSoon
-                            ? 'bg-[#FEF2EC]/55'
+                            ? 'bg-[#FEF2EC]/55 dark:bg-[#2F1D16]/55'
                             : isComingSoon
-                            ? 'bg-[#F7F8F1]'
-                            : 'bg-[#FFFFFF]'
+                            ? 'bg-[#F7F8F1] dark:bg-[#1E2722]'
+                            : 'bg-[#FFFFFF] dark:bg-[#171E1A]'
                         }`}
                       >
                         <div className="space-y-1">
@@ -1140,7 +1140,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                               className={`font-display text-sm sm:text-base font-bold leading-snug line-clamp-1 ${
                                 isSelected
                                   ? 'text-[#F07842]'
-                                  : 'text-[#1B1F1C] group-hover:text-[#F07842] transition-colors'
+                                  : 'text-[#1B1F1C] dark:text-[#F1F4EE] group-hover:text-[#F07842] transition-colors'
                               }`}
                             >
                               {mainCat.name}
@@ -1152,21 +1152,21 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                             )}
                           </div>
                           {mainCat.tagline && (
-                            <p className="text-[11px] sm:text-xs text-[#52574E] line-clamp-1">
+                            <p className="text-[11px] sm:text-xs text-[#52574E] dark:text-[#B5BFB7] line-clamp-1">
                               {mainCat.tagline}
                             </p>
                           )}
                         </div>
 
-                        <div className="pt-2 border-t border-[#E5E8DD] flex items-center justify-between text-[11px] font-bold">
-                          <span className="tabular-nums text-[#666B62]">
+                        <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-between text-[11px] font-bold">
+                          <span className="tabular-nums text-[#666B62] dark:text-[#8E9A92]">
                             {isComingSoon
                               ? 'تفتح قريباً'
                               : `${subsCount} فئات فرعية`}
                           </span>
                           <span
                             className={`inline-flex items-center gap-1 ${
-                              isSelected ? 'text-[#F07842]' : 'text-[#14543D]'
+                              isSelected ? 'text-[#F07842]' : 'text-[#14543D] dark:text-[#5CE0A4]'
                             }`}
                           >
                             <span>{isSelected ? 'محددة' : 'تصفح'}</span>
@@ -1187,7 +1187,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
           <section
             id="step-subcategories"
             aria-labelledby="subcategories-heading"
-            className="border-t border-[#E5E8DD] pt-7 space-y-4 scroll-mt-24"
+            className="border-t border-[#E5E8DD] dark:border-[#2B3830] pt-7 space-y-4 scroll-mt-24"
           >
             {/* Subcategories Heading, Active Turn Indicator & Search */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3.5">
@@ -1195,7 +1195,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                 <div className="flex flex-wrap items-center gap-2">
                   <h2
                     id="subcategories-heading"
-                    className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C]"
+                    className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
                   >
                     {activeMainCategoryObj
                       ? `الفئات الفرعية · ${activeMainCategoryObj.name}`
@@ -1212,9 +1212,9 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                   )}
                 </div>
 
-                <p className="text-xs text-[#52574E]">
+                <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                   الدور الحالي للاختيار:{' '}
-                  <strong className="text-[#1B1F1C]">
+                  <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {currentTeam?.name || `الفريق ${safeSelectingTeamIndex + 1}`}
                   </strong>{' '}
                   <span className="font-mono tabular-nums font-bold text-[#F07842]">
@@ -1230,21 +1230,21 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
               </div>
 
               <div className="relative w-full lg:w-80">
-                <Search className="w-4 h-4 text-[#666B62] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                <Search className="w-4 h-4 text-[#666B62] dark:text-[#8E9A92] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                 <input
                   type="text"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="ابحث بالاسم أو الوصف..."
                   aria-label="ابحث عن فئة فرعية"
-                  className="w-full min-h-[44px] pr-10 pl-9 py-2.5 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs sm:text-sm font-medium text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-none focus:border-[#F07842] transition-colors"
+                  className="w-full min-h-[44px] pr-10 pl-9 py-2.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs sm:text-sm font-medium text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-none focus:border-[#F07842] transition-colors"
                 />
                 {searchQuery && (
                   <button
                     type="button"
                     onClick={() => setSearchQuery('')}
                     aria-label="مسح البحث"
-                    className="absolute left-1.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-lg text-[#666B62] hover:text-[#1B1F1C] cursor-pointer"
+                    className="absolute left-1.5 top-1/2 -translate-y-1/2 min-w-[44px] min-h-[44px] sm:min-w-[36px] sm:min-h-[36px] flex items-center justify-center rounded-lg text-[#666B62] dark:text-[#8E9A92] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] cursor-pointer"
                   >
                     <X className="w-4 h-4" />
                   </button>
@@ -1256,7 +1256,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
             {autoAdvanceBanner && (
               <div
                 role="status"
-                className="p-3.5 rounded-xl bg-[#EAF2EE] border border-[#14543D]/30 text-xs font-bold text-[#14543D] flex flex-wrap items-center justify-between gap-3"
+                className="p-3.5 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/30 dark:border-[#5CE0A4]/35 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex flex-wrap items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-2">
                   <Sparkles className="w-4 h-4 text-[#F07842] shrink-0" />
@@ -1275,7 +1275,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setAutoAdvanceBanner(null)}
-                    className="min-h-[44px] sm:min-h-[36px] text-[#52574E] hover:text-[#1B1F1C] text-xs cursor-pointer px-2.5 py-1"
+                    className="min-h-[44px] sm:min-h-[36px] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] text-xs cursor-pointer px-2.5 py-1"
                   >
                     إخفاء
                   </button>
@@ -1287,7 +1287,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
             {validationMessage && (
               <div
                 role="alert"
-                className="p-3.5 rounded-xl bg-[#FEF2EC] border border-[#F07842] text-xs font-bold text-[#C74E1C] flex items-center justify-between gap-3"
+                className="p-3.5 rounded-xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842] text-xs font-bold text-[#C74E1C] flex items-center justify-between gap-3"
               >
                 <div className="flex items-center gap-2">
                   <Clock className="w-4 h-4 text-[#F07842] shrink-0" />
@@ -1320,11 +1320,11 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                 >
                   {filteredSubcategories.length === 0 &&
                   filteredComingSoonMainCards.length === 0 ? (
-                    <div className="bg-[#F3F5E9] border border-[#E5E8DD] rounded-2xl py-12 px-4 text-center space-y-3">
-                      <p className="font-display text-sm sm:text-base font-bold text-[#1B1F1C]">
+                    <div className="bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl py-12 px-4 text-center space-y-3">
+                      <p className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         لا توجد فئات فرعية مطابقة للبحث أو التصنيف المحدد.
                       </p>
-                      <p className="text-xs text-[#52574E]">
+                      <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                         جرّب مسح كلمة البحث أو عرض جميع الفئات الفرعية المتاحة.
                       </p>
                       <button
@@ -1363,7 +1363,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                               aria-disabled="true"
                               onClick={() => triggerComingSoonMessage()}
                               aria-label={`${sub.name} - قريباً، هذه الفئة غير متاحة حالياً`}
-                              className="group relative min-h-[196px] sm:min-h-[224px] w-full min-w-0 rounded-2xl overflow-hidden bg-[#F7F8F1] border border-dashed border-[#D4D9CC] flex flex-col select-none hover:border-[#F07842]/70 transition-colors cursor-not-allowed text-right"
+                              className="group relative min-h-[196px] sm:min-h-[224px] w-full min-w-0 rounded-2xl overflow-hidden bg-[#F7F8F1] dark:bg-[#1E2722] border border-dashed border-[#D4D9CC] flex flex-col select-none hover:border-[#F07842]/70 transition-colors cursor-not-allowed text-right"
                             >
                               <div className="relative h-20 sm:h-28 w-full overflow-hidden shrink-0">
                                 <CategoryCardArtwork
@@ -1383,18 +1383,18 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                                 </div>
                               </div>
 
-                              <div className="flex-1 w-full p-3 sm:p-3.5 flex flex-col justify-between gap-2 bg-[#F7F8F1]">
+                              <div className="flex-1 w-full p-3 sm:p-3.5 flex flex-col justify-between gap-2 bg-[#F7F8F1] dark:bg-[#1E2722]">
                                 <div className="space-y-1">
-                                  <h3 className="font-display text-sm sm:text-[15px] font-bold text-[#1B1F1C] leading-snug line-clamp-2">
+                                  <h3 className="font-display text-sm sm:text-[15px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-snug line-clamp-2">
                                     {sub.name}
                                   </h3>
                                   {sub.description && (
-                                    <p className="text-[11px] text-[#666B62] line-clamp-2 leading-relaxed">
+                                    <p className="text-[11px] text-[#666B62] dark:text-[#8E9A92] line-clamp-2 leading-relaxed">
                                       {sub.description}
                                     </p>
                                   )}
                                 </div>
-                                <div className="pt-2 border-t border-[#E5E8DD] text-[11px] font-bold text-[#D9602B]">
+                                <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] text-[11px] font-bold text-[#D9602B] dark:text-[#FF9E70]">
                                   قادمة قريباً
                                 </div>
                               </div>
@@ -1429,10 +1429,10 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                             }
                             className={`group relative min-h-[196px] sm:min-h-[224px] w-full min-w-0 rounded-2xl overflow-hidden flex flex-col select-none text-right transition-[border-color,box-shadow,background-color] duration-200 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#F07842] ${
                               isSelectedByCurrentTeam
-                                ? 'bg-[#FEF2EC] border-2 border-[#F07842] shadow-md cursor-pointer z-10'
+                                ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-2 border-[#F07842] shadow-md cursor-pointer z-10'
                                 : isLockedByOtherTeam
-                                ? 'bg-[#F7F8F1] border border-[#E5E8DD] opacity-70 saturate-50 cursor-not-allowed'
-                                : 'bg-[#FFFFFF] border border-[#E5E8DD] hover:border-[#F07842]/80 shadow-xs hover:shadow-md cursor-pointer'
+                                ? 'bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] opacity-70 saturate-50 cursor-not-allowed'
+                                : 'bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/80 shadow-xs hover:shadow-md cursor-pointer'
                             }`}
                           >
                             {isSelectedByCurrentTeam && (
@@ -1499,26 +1499,26 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                             <div
                               className={`flex-1 w-full p-3 sm:p-3.5 flex flex-col justify-between gap-2 transition-colors ${
                                 isSelectedByCurrentTeam
-                                  ? 'bg-[#FEF2EC]'
+                                  ? 'bg-[#FEF2EC] dark:bg-[#2F1D16]'
                                   : isLockedByOtherTeam
-                                  ? 'bg-[#F7F8F1]'
-                                  : 'bg-[#FFFFFF]'
+                                  ? 'bg-[#F7F8F1] dark:bg-[#1E2722]'
+                                  : 'bg-[#FFFFFF] dark:bg-[#171E1A]'
                               }`}
                             >
                               <div className="space-y-1">
                                 <h3
                                   className={`font-display text-sm sm:text-[15px] font-bold leading-snug line-clamp-2 ${
                                     isSelectedByCurrentTeam
-                                      ? 'text-[#1B1F1C]'
+                                      ? 'text-[#1B1F1C] dark:text-[#F1F4EE]'
                                       : isLockedByOtherTeam
-                                      ? 'text-[#52574E]'
-                                      : 'text-[#1B1F1C] group-hover:text-[#F07842] transition-colors'
+                                      ? 'text-[#52574E] dark:text-[#B5BFB7]'
+                                      : 'text-[#1B1F1C] dark:text-[#F1F4EE] group-hover:text-[#F07842] transition-colors'
                                   }`}
                                 >
                                   {sub.name}
                                 </h3>
                                 {sub.description && (
-                                  <p className="text-[11px] text-[#52574E] line-clamp-2 leading-relaxed">
+                                  <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] line-clamp-2 leading-relaxed">
                                     {sub.description}
                                   </p>
                                 )}
@@ -1527,24 +1527,24 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                               <div
                                 className={`pt-2 border-t flex items-center justify-between text-[11px] font-bold ${
                                   isSelectedByCurrentTeam
-                                    ? 'border-[#F07842]/30 text-[#D9602B]'
-                                    : 'border-[#E5E8DD]'
+                                    ? 'border-[#F07842]/30 text-[#D9602B] dark:text-[#FF9E70]'
+                                    : 'border-[#E5E8DD] dark:border-[#2B3830]'
                                 }`}
                               >
                                 {isSelectedByCurrentTeam ? (
                                   <>
                                     <span>مختارة للفريق</span>
-                                    <span className="text-[#1B1F1C] opacity-75">
+                                    <span className="text-[#1B1F1C] dark:text-[#F1F4EE] opacity-75">
                                       إلغاء ×
                                     </span>
                                   </>
                                 ) : isLockedByOtherTeam ? (
-                                  <span className="text-[#666B62] truncate max-w-full">
+                                  <span className="text-[#666B62] dark:text-[#8E9A92] truncate max-w-full">
                                     محجوزة لـ {ownerTeamName}
                                   </span>
                                 ) : (
                                   <>
-                                    <span className="text-[#14543D] group-hover:text-[#F07842] transition-colors">
+                                    <span className="text-[#14543D] dark:text-[#5CE0A4] group-hover:text-[#F07842] transition-colors">
                                       اختيار الفئة
                                     </span>
                                     <Plus className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
@@ -1564,7 +1564,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                           aria-disabled="true"
                           onClick={() => triggerComingSoonMessage()}
                           aria-label={`${mainCat.name} - قريباً، هذه الفئة غير متاحة حالياً`}
-                          className="group relative min-h-[196px] sm:min-h-[224px] w-full min-w-0 rounded-2xl overflow-hidden bg-[#F7F8F1] border border-dashed border-[#D4D9CC] flex flex-col select-none hover:border-[#F07842]/75 transition-colors cursor-not-allowed text-right"
+                          className="group relative min-h-[196px] sm:min-h-[224px] w-full min-w-0 rounded-2xl overflow-hidden bg-[#F7F8F1] dark:bg-[#1E2722] border border-dashed border-[#D4D9CC] flex flex-col select-none hover:border-[#F07842]/75 transition-colors cursor-not-allowed text-right"
                         >
                           <div className="relative h-20 sm:h-28 w-full overflow-hidden shrink-0">
                             <CategoryCardArtwork
@@ -1585,18 +1585,18 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                             </div>
                           </div>
 
-                          <div className="flex-1 w-full p-3 sm:p-3.5 flex flex-col justify-between gap-2 bg-[#F7F8F1]">
+                          <div className="flex-1 w-full p-3 sm:p-3.5 flex flex-col justify-between gap-2 bg-[#F7F8F1] dark:bg-[#1E2722]">
                             <div className="space-y-1">
-                              <h3 className="font-display text-sm sm:text-[15px] font-bold text-[#1B1F1C] leading-snug line-clamp-2">
+                              <h3 className="font-display text-sm sm:text-[15px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-snug line-clamp-2">
                                 {mainCat.name}
                               </h3>
                               {(mainCat.description || mainCat.tagline) && (
-                                <p className="text-[11px] text-[#666B62] line-clamp-2 leading-relaxed">
+                                <p className="text-[11px] text-[#666B62] dark:text-[#8E9A92] line-clamp-2 leading-relaxed">
                                   {mainCat.description || mainCat.tagline}
                                 </p>
                               )}
                             </div>
-                            <div className="pt-2 border-t border-[#E5E8DD] text-[11px] font-bold text-[#D9602B]">
+                            <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] text-[11px] font-bold text-[#D9602B] dark:text-[#FF9E70]">
                               غير متاحة حالياً · قريباً
                             </div>
                           </div>
@@ -1610,7 +1610,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
 
             {/* Quick Next-Step Nudge when all teams have 3/3 */}
             {!isGameLocked && isAllTeamsComplete && (
-              <div className="p-4 rounded-2xl bg-[#1B1F1C] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 rounded-2xl bg-[#1B1F1C] dark:bg-[#26322B] text-white flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="space-y-0.5">
                   <div className="font-display text-sm sm:text-base font-bold text-white">
                     اكتمل اختيار جميع الفئات ({totalSelectedCount}/
@@ -1648,24 +1648,24 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
           <section
             id="step-team-setup"
             aria-labelledby="step-team-setup-heading"
-            className="border-t border-[#E5E8DD] pt-8 space-y-6 scroll-mt-24"
+            className="border-t border-[#E5E8DD] dark:border-[#2B3830] pt-8 space-y-6 scroll-mt-24"
           >
             {/* Step 2 Subheading + Team Count & Timer Controls */}
             <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
               <div className="flex items-start gap-3">
-                <span className="w-8 h-8 rounded-xl bg-[#1B1F1C] text-white font-mono tabular-nums text-sm font-bold flex items-center justify-center shrink-0 mt-0.5">
+                <span className="w-8 h-8 rounded-xl bg-[#1B1F1C] dark:bg-[#26322B] text-white font-mono tabular-nums text-sm font-bold flex items-center justify-center shrink-0 mt-0.5">
                   2
                 </span>
                 <div className="space-y-1">
                   <h2
                     id="step-team-setup-heading"
-                    className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C]"
+                    className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
                   >
                     {isGameLocked
                       ? 'بيانات الفرق المشاركة في الجولة'
                       : 'تجهيز الفرق وإعدادات الجولة'}
                   </h2>
-                  <p className="text-xs text-[#52574E]">
+                  <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                     {isGameLocked
                       ? 'الجولة نشطة حالياً. جميع الفرق والفئات مقفلة لمنع التغيير أثناء اللعب.'
                       : 'حدد عدد الفرق، سمّ كل فريق، اختر لونه وأضف أسماء اللاعبين ومدة الإجابة.'}
@@ -1675,9 +1675,9 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
 
               {/* Team Count & Timer Controls */}
               <div className="flex flex-wrap items-center gap-2.5 sm:gap-3">
-                <div className="bg-[#F3F5E9] border border-[#E5E8DD] rounded-xl p-1.5 flex flex-wrap items-center gap-1 w-full sm:w-auto">
-                  <span className="text-xs font-semibold text-[#52574E] px-2 flex items-center gap-1">
-                    <Users className="w-3.5 h-3.5 text-[#14543D]" />
+                <div className="bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-1.5 flex flex-wrap items-center gap-1 w-full sm:w-auto">
+                  <span className="text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7] px-2 flex items-center gap-1">
+                    <Users className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4]" />
                     <span>عدد الفرق:</span>
                   </span>
                   {[2, 3, 4].map((num) => (
@@ -1693,8 +1693,8 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                           : 'cursor-pointer'
                       } ${
                         teams.length === num
-                          ? 'bg-[#1B1F1C] text-white'
-                          : 'text-[#1B1F1C] hover:bg-white'
+                          ? 'bg-[#1B1F1C] dark:bg-[#26322B] text-white'
+                          : 'text-[#1B1F1C] dark:text-[#F1F4EE] hover:bg-white dark:hover:bg-[#1E2722]'
                       }`}
                     >
                       {num} فرق ({num * SUBCATEGORIES_PER_TEAM})
@@ -1702,8 +1702,8 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                   ))}
                 </div>
 
-                <div className="bg-[#F3F5E9] border border-[#E5E8DD] rounded-xl p-1.5 flex flex-wrap items-center gap-1 w-full sm:w-auto">
-                  <span className="text-xs font-semibold text-[#52574E] px-2 flex items-center gap-1">
+                <div className="bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-1.5 flex flex-wrap items-center gap-1 w-full sm:w-auto">
+                  <span className="text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7] px-2 flex items-center gap-1">
                     <Clock className="w-3.5 h-3.5 text-[#F07842]" />
                     <span>وقت السؤال:</span>
                   </span>
@@ -1721,7 +1721,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                       } ${
                         timerDuration === sec
                           ? 'bg-[#F07842] text-white'
-                          : 'text-[#1B1F1C] hover:bg-white'
+                          : 'text-[#1B1F1C] dark:text-[#F1F4EE] hover:bg-white dark:hover:bg-[#1E2722]'
                       }`}
                     >
                       {sec} ث
@@ -1733,12 +1733,12 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
 
             {/* Warning if database has 0 approved questions */}
             {approvedQuestionsCount === 0 && (
-              <div className="bg-[#FEF2EC] border border-[#F07842] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+              <div className="bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842] rounded-2xl p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="space-y-1">
-                  <h3 className="font-display text-sm sm:text-base font-bold text-[#1B1F1C]">
+                  <h3 className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     تنبيه: قاعدة بيانات Firestore لا تحتوي على أسئلة معتمدة بعد
                   </h3>
-                  <p className="text-xs text-[#52574E]">
+                  <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                     لتشغيل اللوحة بأسئلة حقيقية، يمكنك تعبئة الحزمة التأسيسية
                     المعتمدة في Firestore بضغطة زر.
                   </p>
@@ -1763,7 +1763,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
 
             {/* Incomplete Selection Warning */}
             {!isAllTeamsComplete && (
-              <div className="p-4 rounded-xl bg-[#FEF2EC] border border-[#F07842] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+              <div className="p-4 rounded-xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842] flex flex-col sm:flex-row sm:items-center justify-between gap-3">
                 <div className="flex items-start gap-2.5 text-xs font-bold text-[#C74E1C]">
                   <AlertTriangle className="w-4 h-4 shrink-0 mt-0.5" />
                   <span>
@@ -1807,23 +1807,23 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                 return (
                   <div
                     key={team.id}
-                    className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-4 sm:p-5 space-y-4 sm:space-y-5"
+                    className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-5 space-y-4 sm:space-y-5"
                   >
-                    <div className="flex items-center justify-between border-b border-[#E5E8DD] pb-3.5">
+                    <div className="flex items-center justify-between border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3.5">
                       <div className="flex items-center gap-2.5">
                         <span
                           className="w-3.5 h-3.5 rounded-xs shrink-0"
                           style={{ backgroundColor: team.color }}
                         />
-                        <span className="font-display text-base font-bold text-[#1B1F1C]">
+                        <span className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           الفريق رقم {index + 1}
                         </span>
                       </div>
                       <span
                         className={`px-2.5 py-0.5 rounded-lg font-mono tabular-nums text-xs font-bold ${
                           isTeamComplete
-                            ? 'bg-[#EAF2EE] text-[#14543D]'
-                            : 'bg-[#FEF2EC] text-[#F07842]'
+                            ? 'bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]'
+                            : 'bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#F07842]'
                         }`}
                       >
                         {teamPicks.length}/{SUBCATEGORIES_PER_TEAM} فئات
@@ -1831,13 +1831,13 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                     </div>
 
                     {/* Team's Selected Subcategories Preview */}
-                    <div className="p-3.5 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-2.5">
+                    <div className="p-3.5 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-2.5">
                       <div className="flex items-center justify-between">
-                        <span className="text-xs font-bold text-[#1B1F1C]">
+                        <span className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           فئات هذا الفريق (3 فئات):
                         </span>
                         {isGameLocked ? (
-                          <span className="text-xs font-bold text-[#666B62] flex items-center gap-1">
+                          <span className="text-xs font-bold text-[#666B62] dark:text-[#8E9A92] flex items-center gap-1">
                             <Lock className="w-3.5 h-3.5 text-[#F07842]" />
                             <span>مقفلة طوال الجولة</span>
                           </span>
@@ -1845,7 +1845,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                           <button
                             type="button"
                             onClick={() => handleFocusTeamCategories(index)}
-                            className="min-h-[44px] sm:min-h-[40px] px-2 text-xs font-bold text-[#14543D] hover:text-[#F07842] flex items-center gap-1 cursor-pointer"
+                            className="min-h-[44px] sm:min-h-[40px] px-2 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] hover:text-[#F07842] flex items-center gap-1 cursor-pointer"
                           >
                             <Edit3 className="w-3.5 h-3.5" />
                             <span>
@@ -1862,7 +1862,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                           {teamPicks.map((sub) => (
                             <span
                               key={sub.id}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FEF2EC] border border-[#F07842]/35 text-xs font-bold text-[#1B1F1C]"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/35 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
                             >
                               <span>{sub.name}</span>
                               {!isGameLocked && (
@@ -1875,7 +1875,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                                     )
                                   }
                                   aria-label={`إزالة ${sub.name}`}
-                                  className="relative min-w-[32px] min-h-[32px] -ml-1 flex items-center justify-center rounded-md text-[#666B62] hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors after:content-[''] after:absolute after:-inset-1.5"
+                                  className="relative min-w-[32px] min-h-[32px] -ml-1 flex items-center justify-center rounded-md text-[#666B62] dark:text-[#8E9A92] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer transition-colors after:content-[''] after:absolute after:-inset-1.5"
                                 >
                                   <X className="w-3.5 h-3.5" />
                                 </button>
@@ -1895,7 +1895,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                       <div className="space-y-1.5">
                         <label
                           htmlFor={`name-${team.id}`}
-                          className="block text-xs font-semibold text-[#1B1F1C]"
+                          className="block text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE]"
                         >
                           اسم الفريق
                         </label>
@@ -1910,14 +1910,14 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                           }
                           placeholder="مثال: فريق طويق"
                           maxLength={35}
-                          className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-sm font-semibold text-[#1B1F1C] focus:outline-none focus:border-[#F07842] ${
+                          className={`w-full min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-sm font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] ${
                             isGameLocked ? 'cursor-not-allowed opacity-80' : ''
                           }`}
                         />
                       </div>
 
                       <div className="space-y-1.5">
-                        <span className="block text-xs font-semibold text-[#1B1F1C]">
+                        <span className="block text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           لون الفريق
                         </span>
                         <div className="flex flex-wrap items-center gap-2 pt-1">
@@ -1962,7 +1962,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                     <div className="space-y-2.5">
                       <label
                         htmlFor={`player-input-${team.id}`}
-                        className="block text-xs font-semibold text-[#1B1F1C]"
+                        className="block text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE]"
                       >
                         أعضاء الفريق
                       </label>
@@ -1985,12 +1985,12 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                               }
                             }}
                             placeholder="اكتب اسم اللاعب واضغط إضافة..."
-                            className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-xs text-[#1B1F1C] focus:outline-none focus:border-[#F07842]"
+                            className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842]"
                           />
                           <button
                             type="button"
                             onClick={() => handleAddPlayer(team.id)}
-                            className="min-h-[44px] px-4 py-2 bg-[#1B1F1C] hover:bg-[#2C312D] text-white text-xs font-bold rounded-xl flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                            className="min-h-[44px] px-4 py-2 bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2C312D] text-white text-xs font-bold rounded-xl flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
                           >
                             <Plus className="w-3.5 h-3.5 text-[#F07842]" />
                             <span>إضافة</span>
@@ -2003,7 +2003,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                           {team.players.map((player, pIdx) => (
                             <span
                               key={`${player}-${pIdx}`}
-                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] text-xs font-medium text-[#1B1F1C]"
+                              className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-medium text-[#1B1F1C] dark:text-[#F1F4EE]"
                             >
                               <span>{player}</span>
                               {!isGameLocked && (
@@ -2013,7 +2013,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                                     handleRemovePlayer(team.id, pIdx)
                                   }
                                   aria-label={`حذف ${player}`}
-                                  className="relative min-w-[44px] min-h-[44px] sm:min-w-[32px] sm:min-h-[32px] -ml-1 flex items-center justify-center rounded-md text-[#666B62] hover:text-rose-600 hover:bg-rose-50 cursor-pointer transition-colors after:content-[''] after:absolute after:-inset-1.5"
+                                  className="relative min-w-[44px] min-h-[44px] sm:min-w-[32px] sm:min-h-[32px] -ml-1 flex items-center justify-center rounded-md text-[#666B62] dark:text-[#8E9A92] hover:text-rose-600 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer transition-colors after:content-[''] after:absolute after:-inset-1.5"
                                 >
                                   <X className="w-3.5 h-3.5" />
                                 </button>
@@ -2022,7 +2022,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                           ))}
                         </div>
                       ) : (
-                        <p className="text-xs text-[#666B62]">
+                        <p className="text-xs text-[#666B62] dark:text-[#8E9A92]">
                           ما أضفتوا أسماء لاعبين بعد (اختياري).
                         </p>
                       )}
@@ -2033,35 +2033,35 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
             </div>
 
             {/* Matchup Preview & Start Game Footer */}
-            <div className="border-t border-[#E5E8DD] pt-6 space-y-5">
+            <div className="border-t border-[#E5E8DD] dark:border-[#2B3830] pt-6 space-y-5">
               <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
                 <div>
                   <div className="text-xs font-bold text-[#F07842]">
                     معاينة المواجهة والملخص النهائي
                   </div>
-                  <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
+                  <h3 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     جاهزون لبداية النِزال؟
                   </h3>
                 </div>
 
-                <div className="text-xs text-[#52574E] flex flex-wrap items-center gap-2">
+                <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] flex flex-wrap items-center gap-2">
                   <span>
                     عدد الفرق:{' '}
-                    <strong className="font-mono tabular-nums text-[#1B1F1C]">
+                    <strong className="font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {teams.length}
                     </strong>
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
                     الأعمدة المختارة:{' '}
-                    <strong className="font-mono tabular-nums text-[#14543D]">
+                    <strong className="font-mono tabular-nums text-[#14543D] dark:text-[#5CE0A4]">
                       {totalSelectedCount} / {totalRequiredCount}
                     </strong>
                   </span>
                   <span aria-hidden="true">·</span>
                   <span>
                     مدة الإجابة:{' '}
-                    <strong className="font-mono tabular-nums text-[#1B1F1C]">
+                    <strong className="font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {timerDuration} ثانية
                     </strong>
                   </span>
@@ -2078,7 +2078,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                   return (
                     <div
                       key={t.id}
-                      className="p-3.5 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] space-y-1.5"
+                      className="p-3.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1.5"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
@@ -2086,20 +2086,20 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                             className="w-2.5 h-2.5 rounded-xs shrink-0"
                             style={{ backgroundColor: t.color }}
                           />
-                          <span className="font-display text-xs sm:text-sm font-bold text-[#1B1F1C] truncate">
+                          <span className="font-display text-xs sm:text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                             {t.name || `الفريق ${tIdx + 1}`}
                           </span>
                         </div>
-                        <span className="font-mono tabular-nums text-[11px] font-bold text-[#14543D]">
+                        <span className="font-mono tabular-nums text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4]">
                           {teamPicks.length}/{SUBCATEGORIES_PER_TEAM}
                         </span>
                       </div>
-                      <div className="text-xs text-[#1B1F1C] font-semibold line-clamp-1">
+                      <div className="text-xs text-[#1B1F1C] dark:text-[#F1F4EE] font-semibold line-clamp-1">
                         {teamPicks.length > 0
                           ? teamPicks.join(' · ')
                           : 'لم يتم اختيار الفئات بعد'}
                       </div>
-                      <div className="text-[11px] text-[#666B62] truncate">
+                      <div className="text-[11px] text-[#666B62] dark:text-[#8E9A92] truncate">
                         {t.players.length > 0
                           ? t.players.join(' · ')
                           : 'بدون أسماء لاعبين محددة'}
@@ -2110,7 +2110,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
               </div>
 
               {!isGameLocked && (
-                <div className="p-3 rounded-xl bg-[#F3F5E9] border border-[#E5E8DD] text-xs text-[#52574E] flex items-center gap-2">
+                <div className="p-3 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#52574E] dark:text-[#B5BFB7] flex items-center gap-2">
                   <Lock className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
                   <span>
                     ملاحظة: بمجرد الضغط على بدء التحدي، تُثبّت اختيارات الفرق
@@ -2123,9 +2123,9 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                 <button
                   type="button"
                   onClick={() => scrollToSection('step-categories')}
-                  className="w-full sm:w-auto min-h-[46px] px-4 py-2.5 text-xs font-bold text-[#1B1F1C] bg-[#F3F5E9] hover:bg-[#E7EAD8] border border-[#E5E8DD] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
+                  className="w-full sm:w-auto min-h-[46px] px-4 py-2.5 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E7EAD8] dark:hover:bg-[#26322B] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
-                  <ArrowUp className="w-3.5 h-3.5 text-[#14543D]" />
+                  <ArrowUp className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4]" />
                   <span>الرجوع لاختيار الفئات</span>
                 </button>
 
@@ -2154,7 +2154,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                   <button
                     type="button"
                     onClick={handleStartChallenge}
-                    className="w-full sm:w-auto min-h-[50px] px-6 sm:px-8 py-3.5 text-sm font-bold text-[#FFFFFF] bg-[#1B1F1C] hover:bg-[#2C312D] rounded-xl transition-colors flex items-center justify-center gap-2.5 cursor-pointer"
+                    className="w-full sm:w-auto min-h-[50px] px-6 sm:px-8 py-3.5 text-sm font-bold text-[#FFFFFF] bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2C312D] rounded-xl transition-colors flex items-center justify-center gap-2.5 cursor-pointer"
                   >
                     <Layers className="w-4 h-4 text-[#F07842]" />
                     <span>
@@ -2171,7 +2171,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
         {/* Slim Thumb-Zone Mobile Sticky Bar (stays strictly compact <= 48px) */}
         <div
           data-testid="mobile-category-sticky-bar"
-          className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-[#FFFFFF]/95 backdrop-blur-sm border-t border-[#E5E8DD] px-3 py-0.5 shadow-lg"
+          className="fixed bottom-0 inset-x-0 z-30 lg:hidden bg-[#FFFFFF]/95 dark:bg-[#171E1A]/95 backdrop-blur-sm border-t border-[#E5E8DD] dark:border-[#2B3830] px-3 py-0.5 shadow-lg"
         >
           <div className="max-w-[1320px] mx-auto flex items-center justify-between gap-2">
             <div className="flex items-center gap-2 min-w-0">
@@ -2181,7 +2181,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                     className="w-2.5 h-2.5 rounded-full shrink-0"
                     style={{ backgroundColor: currentTeam.color }}
                   />
-                  <span className="font-display text-xs font-bold text-[#1B1F1C] truncate max-w-[105px]">
+                  <span className="font-display text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate max-w-[105px]">
                     {currentTeam.name || `الفريق ${safeSelectingTeamIndex + 1}`}
                   </span>
                   <span className="font-mono tabular-nums text-[11px] font-bold text-[#F07842] shrink-0">
@@ -2195,7 +2195,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                   type="button"
                   onClick={handleToggleBetweenTeams}
                   aria-label="تبديل الفريق النشط"
-                  className="min-h-[44px] px-2.5 rounded-xl bg-[#F3F5E9] hover:bg-[#E7EAD8] border border-[#E5E8DD] text-[11px] font-bold text-[#14543D] flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
+                  className="min-h-[44px] px-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E7EAD8] dark:hover:bg-[#26322B] border border-[#E5E8DD] dark:border-[#2B3830] text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center gap-1 shrink-0 cursor-pointer transition-colors"
                 >
                   <ArrowLeftRight className="w-3 h-3 text-[#F07842]" />
                   <span>تبديل</span>
@@ -2226,7 +2226,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
               <button
                 type="button"
                 onClick={() => scrollToSection('step-team-setup')}
-                className="min-h-[44px] px-3.5 rounded-xl bg-[#1B1F1C] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#1B1F1C] dark:bg-[#26322B] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
               >
                 <span className="font-mono tabular-nums">
                   {totalSelectedCount}/{totalRequiredCount}

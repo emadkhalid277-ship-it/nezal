@@ -1814,7 +1814,7 @@ var DEFAULT_VISUAL_EFFECTS_VALUE = {
 };
 var DEFAULT_QUESTION_DEDUP_VALUE = {
   id: "question_dedup",
-  allowRepeatAfterExhaustion: false,
+  allowRepeatAfterExhaustion: true,
   trackSpectators: false
 };
 var LEGACY_SUBCATEGORY_NAME_UPGRADES = {
@@ -2134,7 +2134,7 @@ function normalizeQuestionDedupDoc(data, options) {
   if (!data) return DEFAULT_QUESTION_DEDUP_VALUE;
   return {
     id: "question_dedup",
-    allowRepeatAfterExhaustion: Boolean(data.allowRepeatAfterExhaustion),
+    allowRepeatAfterExhaustion: typeof data.allowRepeatAfterExhaustion === "boolean" ? data.allowRepeatAfterExhaustion : true,
     trackSpectators: Boolean(data.trackSpectators),
     updatedBy: options?.sanitizeAuthor ? "" : String(data.updatedBy || ""),
     updatedAt: normalizeCatalogTimestamp(data.updatedAt)

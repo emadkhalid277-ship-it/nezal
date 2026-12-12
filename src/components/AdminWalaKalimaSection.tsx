@@ -358,7 +358,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
   return (
     <div className="space-y-6">
       {/* Header Banner */}
-      <div className="bg-white border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
+      <div className="bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 flex flex-col md:flex-row md:items-center justify-between gap-4 shadow-xs">
         <div className="space-y-1">
           <div className="flex flex-wrap items-center gap-2 text-xs font-bold text-[#F07842]">
             <QrCode className="w-4 h-4" />
@@ -370,12 +370,12 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
               </StatusBadge>
             )}
           </div>
-          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C]">
+          <h2 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             إدارة كلمات وإعدادات «ولا كلمة» (تمثيل صامت)
           </h2>
-          <p className="text-xs sm:text-sm text-[#52574E]">
+          <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7]">
             إجمالي الكلمات المحفوظة على الخادم:{' '}
-            <span className="font-mono font-bold text-[#14543D] tabular-nums">
+            <span className="font-mono font-bold text-[#14543D] dark:text-[#5CE0A4] tabular-nums">
               {words.length}
             </span>{' '}
             بطاقة (تظهر على جوال الممثل فقط ولا تصل لشاشة المباراة)
@@ -395,8 +395,8 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
               }
               className={`min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl text-xs sm:text-sm font-bold flex items-center gap-1.5 transition-colors cursor-pointer border disabled:opacity-60 ${
                 isComingSoon
-                  ? 'bg-[#EAF2EE] hover:bg-[#D7E6DF] text-[#14543D] border-[#14543D]/25'
-                  : 'bg-[#FEF2EC] hover:bg-[#FDE4D7] text-[#D9602B] border-[#F07842]/25'
+                  ? 'bg-[#EAF2EE] dark:bg-[#143326] hover:bg-[#D7E6DF] text-[#14543D] dark:text-[#5CE0A4] border-[#14543D]/25 dark:border-[#5CE0A4]/30'
+                  : 'bg-[#FEF2EC] dark:bg-[#2F1D16] hover:bg-[#FDE4D7] text-[#D9602B] dark:text-[#FF9E70] border-[#F07842]/25'
               }`}
             >
               <Clock className="w-4 h-4 shrink-0" />
@@ -413,7 +413,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
             type="button"
             onClick={() => void loadData()}
             disabled={loading}
-            className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C] hover:border-[#14543D] flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
+            className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] hover:border-[#14543D] dark:hover:border-[#5CE0A4] flex items-center gap-1.5 cursor-pointer transition-colors disabled:opacity-50"
           >
             <RefreshCw className={`w-3.5 h-3.5 ${loading ? 'animate-spin' : ''}`} />
             <span>تحديث</span>
@@ -438,12 +438,12 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
       {/* Challenge Rules & Content Types Control Form */}
       <form
         onSubmit={handleSaveSettings}
-        className="bg-white border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-5 shadow-xs"
+        className="bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-5 shadow-xs"
       >
-        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
           <div className="flex items-center gap-2">
-            <Settings2 className="w-5 h-5 text-[#14543D]" />
-            <h3 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C]">
+            <Settings2 className="w-5 h-5 text-[#14543D] dark:text-[#5CE0A4]" />
+            <h3 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               قواعد الجولة والفئات الفرعية ({contentOptions.length} فئة)
             </h3>
           </div>
@@ -455,7 +455,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
               onChange={(e) => setSettings((prev) => ({ ...prev, enabled: e.target.checked }))}
               className="w-4 h-4 accent-[#14543D]"
             />
-            <span className="text-xs sm:text-sm font-bold text-[#14543D]">
+            <span className="text-xs sm:text-sm font-bold text-[#14543D] dark:text-[#5CE0A4]">
               تفعيل فئة «ولا كلمة» في المنصة
             </span>
           </label>
@@ -463,7 +463,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
 
         <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
           <div className="space-y-1.5">
-            <label className="flex items-center gap-1.5 text-xs font-bold text-[#52574E]">
+            <label className="flex items-center gap-1.5 text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
               <Clock className="w-3.5 h-3.5 text-[#F07842]" />
               <span>مدة التمثيل الصامت (بالثواني)</span>
             </label>
@@ -475,12 +475,12 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
               onChange={(e) =>
                 setSettings((prev) => ({ ...prev, timerSeconds: Number(e.target.value) || 45 }))
               }
-              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] font-mono text-sm font-bold text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] font-mono text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#52574E] block">
+            <label className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] block">
               محاولات التخطي المسموحة في الجولة
             </label>
             <input
@@ -496,19 +496,19 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                   wordsPerRound: nextMaxSkips + 1,
                 }));
               }}
-              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] font-mono text-sm font-bold text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+              className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] font-mono text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
 
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#52574E] block">
+            <label className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] block">
               مستويات النقاط المعتمدة (5 مستويات)
             </label>
-            <div className="min-h-[42px] px-3 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] flex flex-wrap items-center gap-1.5">
+            <div className="min-h-[42px] px-3 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] flex flex-wrap items-center gap-1.5">
               {WALA_KALIMA_POINT_LEVELS.map((tier) => (
                 <span
                   key={tier.points}
-                  className="px-2 py-0.5 rounded-lg bg-white border border-[#14543D]/20 font-mono text-xs font-bold text-[#14543D] tabular-nums"
+                  className="px-2 py-0.5 rounded-lg bg-white dark:bg-[#171E1A] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 font-mono text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] tabular-nums"
                   title={`${tier.levelLabel}: ${tier.points} نقطة (${tier.difficulty})`}
                 >
                   {tier.points}
@@ -520,7 +520,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
 
         {/* Dynamic Subcategories Activation Grid */}
         <div className="space-y-2.5">
-          <div className="text-xs font-bold text-[#52574E]">
+          <div className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
             تفعيل أو إيقاف الفئات الفرعية لولا كلمة ({enabledOptionsCount} من{' '}
             {contentOptions.length} مفعّلة):
           </div>
@@ -535,8 +535,8 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                   onClick={() => toggleContentTypeEnabled(opt)}
                   className={`p-3 rounded-2xl border-2 text-right flex items-center justify-between gap-2 transition-colors cursor-pointer ${
                     isEnabled
-                      ? 'bg-[#EAF2EE] border-[#14543D] text-[#14543D]'
-                      : 'bg-[#F7F8F1] border-[#E5E8DD] text-[#52574E] opacity-80'
+                      ? 'bg-[#EAF2EE] dark:bg-[#143326] border-[#14543D] dark:border-[#5CE0A4]/50 text-[#14543D] dark:text-[#5CE0A4]'
+                      : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] opacity-80'
                   }`}
                 >
                   <div className="min-w-0">
@@ -548,7 +548,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                   </div>
                   <div
                     className={`w-6 h-6 rounded-lg flex items-center justify-center shrink-0 ${
-                      isEnabled ? 'bg-[#14543D] text-white' : 'bg-white border border-[#E5E8DD]'
+                      isEnabled ? 'bg-[#14543D] text-white' : 'bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830]'
                     }`}
                   >
                     {isEnabled && <Check className="w-3.5 h-3.5 stroke-[3]" />}
@@ -572,16 +572,16 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
       </form>
 
       {/* Word Bank Filter + List */}
-      <div className="bg-white border border-[#E5E8DD] rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
+      <div className="bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
         <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
           <div className="relative">
-            <Search className="w-4 h-4 text-[#666B62] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#666B62] dark:text-[#8E9A92] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="ابحث عن كلمة أو شخصية..."
-              className="w-full min-h-[42px] pr-10 pl-3.5 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-xs sm:text-sm text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+              className="w-full min-h-[42px] pr-10 pl-3.5 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] text-xs sm:text-sm text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
 
@@ -589,7 +589,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
             value={filterType}
             onChange={(e) => setFilterType(e.target.value as 'all' | WalaKalimaContentTypeId)}
             aria-label="تصفية حسب الفئة الفرعية"
-            className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-xs sm:text-sm font-semibold text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+            className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] text-xs sm:text-sm font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
           >
             <option value="all">جميع الفئات الفرعية ({contentOptions.length})</option>
             {contentOptions.map((opt) => (
@@ -612,7 +612,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
             value={filterDifficulty}
             onChange={(e) => setFilterDifficulty(e.target.value as 'all' | DifficultyLevel)}
             aria-label="تصفية حسب مستوى الصعوبة"
-            className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-xs sm:text-sm font-semibold text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+            className="w-full min-h-[42px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] text-xs sm:text-sm font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
           >
             <option value="all">كل مستويات الصعوبة</option>
             {DIFFICULTIES.map((diff) => (
@@ -623,15 +623,15 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
           </select>
         </div>
 
-        <div className="text-xs font-bold text-[#52574E] font-mono tabular-nums">
+        <div className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
           عرض {filteredWords.length} من أصل {words.length} بطاقة
         </div>
 
         {loading ? (
-          <div className="py-12 text-center text-sm text-[#52574E]">جاري تحميل الكلمات...</div>
+          <div className="py-12 text-center text-sm text-[#52574E] dark:text-[#B5BFB7]">جاري تحميل الكلمات...</div>
         ) : filteredWords.length === 0 ? (
           <div className="py-12 text-center space-y-3">
-            <p className="text-sm font-bold text-[#1B1F1C]">لا توجد كلمات مطابقة للبحث الحالي</p>
+            <p className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">لا توجد كلمات مطابقة للبحث الحالي</p>
             <button
               type="button"
               onClick={openAddWordModal}
@@ -647,8 +647,8 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                 key={item.id}
                 className={`p-4 rounded-2xl border transition-colors flex flex-col justify-between gap-3 ${
                   item.isActive
-                    ? 'bg-[#FFFFFF] border-[#E5E8DD]'
-                    : 'bg-[#F7F8F1] border-dashed border-[#D4D9CC] opacity-80'
+                    ? 'bg-[#FFFFFF] dark:bg-[#171E1A] border-[#E5E8DD] dark:border-[#2B3830]'
+                    : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-dashed border-[#D4D9CC] opacity-80'
                 }`}
               >
                 <div className="space-y-2">
@@ -666,7 +666,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                         </StatusBadge>
                         {!item.isActive && <StatusBadge tone="neutral">متوقفة</StatusBadge>}
                       </div>
-                      <h4 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C]">
+                      <h4 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         {item.word}
                       </h4>
                     </div>
@@ -676,7 +676,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                         type="button"
                         onClick={() => void handleQuickToggleWordActive(item)}
                         title={item.isActive ? 'إيقاف مؤقت' : 'تفعيل'}
-                        className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] px-2.5 sm:px-2 rounded-lg bg-[#F3F5E9] border border-[#E5E8DD] text-[11px] font-bold text-[#52574E] hover:text-[#14543D] cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] px-2.5 sm:px-2 rounded-lg bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#14543D] dark:hover:text-[#5CE0A4] cursor-pointer"
                       >
                         {item.isActive ? 'مفعّلة' : 'تفعيل'}
                       </button>
@@ -684,7 +684,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                         type="button"
                         onClick={() => openEditWordModal(item)}
                         aria-label={`تعديل ${item.word}`}
-                        className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-lg bg-[#EAF2EE] text-[#14543D] hover:bg-[#D5E6DC] flex items-center justify-center cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-lg bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#D5E6DC] flex items-center justify-center cursor-pointer"
                       >
                         <Edit3 className="w-3.5 h-3.5" />
                       </button>
@@ -692,7 +692,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                         type="button"
                         onClick={() => setConfirmDeleteId(item.id)}
                         aria-label={`حذف ${item.word}`}
-                        className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-lg bg-rose-50 text-rose-600 hover:bg-rose-100 flex items-center justify-center cursor-pointer"
+                        className="min-w-[44px] min-h-[44px] sm:min-w-[34px] sm:min-h-[34px] rounded-lg bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-400 hover:bg-rose-100 flex items-center justify-center cursor-pointer"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
                       </button>
@@ -703,8 +703,8 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                 </div>
 
                 {confirmDeleteId === item.id && (
-                  <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 flex flex-wrap items-center justify-between gap-2 text-xs">
-                    <span className="font-bold text-rose-800">تأكيد الحذف النهائي؟</span>
+                  <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 flex flex-wrap items-center justify-between gap-2 text-xs">
+                    <span className="font-bold text-rose-800 dark:text-rose-200">تأكيد الحذف النهائي؟</span>
                     <div className="flex items-center gap-1.5">
                       <button
                         type="button"
@@ -716,7 +716,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
                       <button
                         type="button"
                         onClick={() => setConfirmDeleteId(null)}
-                        className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-white border border-rose-200 text-[#1B1F1C] font-bold cursor-pointer transition-colors"
+                        className="min-h-[44px] sm:min-h-[36px] px-3 py-1.5 rounded-lg bg-white dark:bg-[#171E1A] border border-rose-200 dark:border-rose-800/60 text-[#1B1F1C] dark:text-[#F1F4EE] font-bold cursor-pointer transition-colors"
                       >
                         إلغاء
                       </button>
@@ -746,7 +746,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
               type="button"
               disabled={savingWord}
               onClick={() => setWordModalOpen(false)}
-              className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] hover:bg-[#E5E8DD]/60 text-xs font-bold text-[#1B1F1C] cursor-pointer disabled:opacity-50 transition-colors"
+              className="min-h-[44px] sm:min-h-[42px] px-4 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:bg-[#E5E8DD]/60 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] cursor-pointer disabled:opacity-50 transition-colors"
             >
               إلغاء
             </button>
@@ -763,7 +763,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
       >
         <form id="wala-kalima-word-form" onSubmit={handleSaveWord} className="space-y-4">
           <div className="space-y-1.5">
-            <label className="text-xs font-bold text-[#1B1F1C] block">
+            <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] block">
               الكلمة / الشخصية / المعلومة السرية *
             </label>
             <input
@@ -772,19 +772,19 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
               value={formWord}
               onChange={(e) => setFormWord(e.target.value)}
               placeholder="مثال: سالم الدوسري"
-              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-sm font-bold text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+              className="w-full min-h-[44px] px-3.5 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[#1B1F1C] block">الفئة الفرعية (ولا كلمة)</label>
+              <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] block">الفئة الفرعية (ولا كلمة)</label>
               <select
                 value={formContentType}
                 onChange={(e) =>
                   setFormContentType(e.target.value as WalaKalimaContentTypeId)
                 }
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-xs sm:text-sm font-semibold text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] text-xs sm:text-sm font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
               >
                 {contentOptions.map((opt) => (
                   <option key={opt.subcategoryId || opt.id} value={opt.id}>
@@ -800,13 +800,13 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
             </div>
 
             <div className="space-y-1.5">
-              <label className="text-xs font-bold text-[#1B1F1C] block">
+              <label className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] block">
                 مستوى الصعوبة والنقاط
               </label>
               <select
                 value={formDifficulty}
                 onChange={(e) => setFormDifficulty(e.target.value as DifficultyLevel)}
-                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-xs sm:text-sm font-semibold text-[#1B1F1C] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                className="w-full min-h-[44px] px-3 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] text-xs sm:text-sm font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
               >
                 {DIFFICULTIES.map((diff) => (
                   <option key={diff} value={diff}>
@@ -817,7 +817,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
             </div>
           </div>
 
-          <div className="text-xs text-[#52574E] bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl p-3 leading-relaxed">
+          <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3 leading-relaxed">
             يُفضّل اختيار كلمات أو شخصيات أو أفعال يمكن تمثيلها بالحركات وتعبيرات الوجه دون كلام.
           </div>
 
@@ -828,7 +828,7 @@ export const AdminWalaKalimaSection: React.FC<AdminWalaKalimaSectionProps> = ({
               onChange={(e) => setFormIsActive(e.target.checked)}
               className="w-4 h-4 accent-[#14543D]"
             />
-            <span className="text-xs font-bold text-[#14543D]">
+            <span className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
               البطاقة نشطة ومتاحة للظهور في الجولات
             </span>
           </label>

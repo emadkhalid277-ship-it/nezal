@@ -218,7 +218,7 @@ export const Footer: React.FC<FooterProps> = ({
 
   return (
     <>
-      <footer className="relative bg-[#1B1F1C] text-[#F3F5E9] border-t-2 border-[#F07842] mt-16 overflow-hidden">
+      <footer className="relative bg-[#1B1F1C] dark:bg-[#101512] text-[#F3F5E9] border-t-2 border-[#F07842] mt-16 overflow-hidden transition-colors duration-200">
         {/* Subtle decorative top glow */}
         <div
           aria-hidden="true"
@@ -398,7 +398,7 @@ export const Footer: React.FC<FooterProps> = ({
                       rel="noopener noreferrer"
                       title="واتساب نِزال"
                       aria-label="واتساب نِزال"
-                      className="w-11 h-11 rounded-xl bg-[#272B27] border border-white/15 text-[#F3F5E9] hover:bg-[#14543D] hover:border-[#14543D] hover:text-white hover:-translate-y-0.5 transition-all duration-200 flex items-center justify-center shadow-xs"
+                      className="w-11 h-11 rounded-xl bg-[#272B27] border border-white/15 text-[#F3F5E9] hover:bg-[#14543D] hover:border-[#14543D] dark:hover:border-[#5CE0A4] hover:text-white hover:-translate-y-0.5 transition-all duration-200 flex items-center justify-center shadow-xs"
                     >
                       <MessageCircle className="w-4 h-4" />
                     </a>
@@ -408,7 +408,7 @@ export const Footer: React.FC<FooterProps> = ({
                       onClick={() => goTo('contact')}
                       title="قنوات التواصل المباشر"
                       aria-label="قنوات التواصل المباشر"
-                      className="w-11 h-11 rounded-xl bg-[#272B27]/80 border border-white/10 text-[#B8BDB3] hover:border-[#14543D] hover:text-white hover:bg-[#14543D] hover:-translate-y-0.5 transition-all duration-200 flex items-center justify-center cursor-pointer"
+                      className="w-11 h-11 rounded-xl bg-[#272B27]/80 border border-white/10 text-[#B8BDB3] hover:border-[#14543D] dark:hover:border-[#5CE0A4] hover:text-white hover:bg-[#14543D] hover:-translate-y-0.5 transition-all duration-200 flex items-center justify-center cursor-pointer"
                     >
                       <MessageCircle className="w-4 h-4" />
                     </button>
@@ -451,7 +451,7 @@ export const Footer: React.FC<FooterProps> = ({
                       onClick={() => setActiveModal('about')}
                       className="group inline-flex items-center gap-2 min-h-[44px] sm:min-h-[36px] text-[#C5CBBF] hover:text-[#F07842] transition-all duration-200 hover:-translate-x-1 cursor-pointer"
                     >
-                      <Info className="w-3.5 h-3.5 text-[#14543D] group-hover:text-[#F07842] transition-colors" />
+                      <Info className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4] group-hover:text-[#F07842] transition-colors" />
                       <span>عن المنصة</span>
                     </button>
                   </li>
@@ -461,7 +461,7 @@ export const Footer: React.FC<FooterProps> = ({
                       onClick={() => setActiveModal('privacy')}
                       className="group inline-flex items-center gap-2 min-h-[44px] sm:min-h-[36px] text-[#C5CBBF] hover:text-[#F07842] transition-all duration-200 hover:-translate-x-1 cursor-pointer"
                     >
-                      <Shield className="w-3.5 h-3.5 text-[#14543D] group-hover:text-[#F07842] transition-colors" />
+                      <Shield className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4] group-hover:text-[#F07842] transition-colors" />
                       <span>سياسة الخصوصية</span>
                     </button>
                   </li>
@@ -471,7 +471,7 @@ export const Footer: React.FC<FooterProps> = ({
                       onClick={() => setActiveModal('terms')}
                       className="group inline-flex items-center gap-2 min-h-[44px] sm:min-h-[36px] text-[#C5CBBF] hover:text-[#F07842] transition-all duration-200 hover:-translate-x-1 cursor-pointer"
                     >
-                      <FileText className="w-3.5 h-3.5 text-[#14543D] group-hover:text-[#F07842] transition-colors" />
+                      <FileText className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4] group-hover:text-[#F07842] transition-colors" />
                       <span>شروط الاستخدام</span>
                     </button>
                   </li>
@@ -544,12 +544,12 @@ export const Footer: React.FC<FooterProps> = ({
               {faqItems.map((item) => (
                 <div
                   key={item.q}
-                  className="p-4 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] space-y-1.5"
+                  className="p-4 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1.5"
                 >
-                  <h4 className="font-display text-sm font-bold text-[#14543D]">
+                  <h4 className="font-display text-sm font-bold text-[#14543D] dark:text-[#5CE0A4]">
                     {item.q}
                   </h4>
-                  <p className="text-xs sm:text-sm text-[#1B1F1C]/85 leading-relaxed">
+                  <p className="text-xs sm:text-sm text-[#1B1F1C]/85 dark:text-[#D5DDD7] leading-relaxed">
                     {item.a}
                   </p>
                 </div>
@@ -558,7 +558,7 @@ export const Footer: React.FC<FooterProps> = ({
           )}
 
           {activeModal === 'about' && (
-            <div className="space-y-3 text-sm text-[#1B1F1C]/90 leading-relaxed">
+            <div className="space-y-3 text-sm text-[#1B1F1C]/90 dark:text-[#D5DDD7] leading-relaxed">
               <p>
                 <strong>{brandName || 'نِزال'} (NIZAL)</strong> منصة عربية تفاعلية لتحدي المعلومات الجماعية، صُممت لتجمع الأصدقاء والعائلة في منافسات حماسية سواءً على جهاز واحد محلياً أو عن بُعد عبر غرف الأونلاين المباشرة.
               </p>
@@ -569,11 +569,11 @@ export const Footer: React.FC<FooterProps> = ({
           )}
 
           {activeModal === 'privacy' && (
-            <div className="space-y-3 text-sm text-[#1B1F1C]/90 leading-relaxed">
+            <div className="space-y-3 text-sm text-[#1B1F1C]/90 dark:text-[#D5DDD7] leading-relaxed">
               <p>
                 نحترم خصوصية لاعبي <strong>{brandName || 'نِزال'}</strong> ونلتزم بحماية بيانات الحسابات والمباريات:
               </p>
-              <ul className="list-disc pr-5 space-y-1.5 text-xs sm:text-sm text-[#52574E]">
+              <ul className="list-disc pr-5 space-y-1.5 text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7]">
                 <li>يُستخدم البريد الإلكتروني واسم العرض لإدارة حسابك وحفظ سجل مبارياتك وقوائمك فقط.</li>
                 <li>لا يتم مشاركة بريدك الإلكتروني مع اللاعبين الآخرين في البحث أو قائمة الأصدقاء.</li>
                 <li>يمكنك التحكم في استقبال دعوات اللعب والمشاهدة أو حظر أي مستخدم في أي وقت من صفحة الأصدقاء.</li>
@@ -582,11 +582,11 @@ export const Footer: React.FC<FooterProps> = ({
           )}
 
           {activeModal === 'terms' && (
-            <div className="space-y-3 text-sm text-[#1B1F1C]/90 leading-relaxed">
+            <div className="space-y-3 text-sm text-[#1B1F1C]/90 dark:text-[#D5DDD7] leading-relaxed">
               <p>
                 باستخدامك منصة <strong>{brandName || 'نِزال'}</strong> فإنك توافق على الالتزام بالضوابط التالية:
               </p>
-              <ul className="list-disc pr-5 space-y-1.5 text-xs sm:text-sm text-[#52574E]">
+              <ul className="list-disc pr-5 space-y-1.5 text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7]">
                 <li>الالتزام باللعب النظيف واحترام جميع اللاعبين داخل الغرف والمنافسات.</li>
                 <li>عند إرسال مساهمات أو أسئلة جديدة، يجب أن يكون المحتوى دقيقاً وخالياً من أي إساءة.</li>
                 <li>تخضع الأسئلة المقترحة لمراجعة فريق الإشراف قبل اعتمادها في بنك الأسئلة العام.</li>
@@ -597,7 +597,7 @@ export const Footer: React.FC<FooterProps> = ({
           {activeModal === 'report' && (
             <form onSubmit={handleSubmitReport} className="space-y-4">
               {reportSubmitted ? (
-                <div className="p-4 rounded-xl bg-[#EAF2EE] border border-[#14543D]/30 text-sm font-bold text-[#14543D] space-y-3">
+                <div className="p-4 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/30 dark:border-[#5CE0A4]/30 text-sm font-bold text-[#14543D] dark:text-[#5CE0A4] space-y-3">
                   <p>تم تجهيز بلاغك بنجاح! شكراً لمساعدتنا في تحسين منصة نِزال.</p>
                   <div className="flex flex-wrap items-center gap-2.5">
                     {reportWhatsappLink && (
@@ -637,7 +637,7 @@ export const Footer: React.FC<FooterProps> = ({
               ) : (
                 <>
                   <div className="space-y-1.5">
-                    <span className="block text-xs font-bold text-[#1B1F1C]">
+                    <span className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       نوع البلاغ:
                     </span>
                     <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
@@ -652,8 +652,8 @@ export const Footer: React.FC<FooterProps> = ({
                           onClick={() => setReportType(opt.id)}
                           className={`min-h-[44px] py-2 px-3 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
                             reportType === opt.id
-                              ? 'bg-[#14543D] text-white border-[#14543D]'
-                              : 'bg-[#F7F8F1] text-[#1B1F1C] border-[#E5E8DD] hover:border-[#F07842]'
+                              ? 'bg-[#14543D] text-white border-[#14543D] dark:border-[#5CE0A4]/50'
+                              : 'bg-[#F7F8F1] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]'
                           }`}
                         >
                           {opt.label}
@@ -665,7 +665,7 @@ export const Footer: React.FC<FooterProps> = ({
                   <div className="space-y-1.5">
                     <label
                       htmlFor="footer-report-details"
-                      className="block text-xs font-bold text-[#1B1F1C]"
+                      className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
                     >
                       تفاصيل البلاغ أو اسم الفئة / السؤال:
                     </label>
@@ -676,7 +676,7 @@ export const Footer: React.FC<FooterProps> = ({
                       value={reportDetails}
                       onChange={(e) => setReportDetails(e.target.value)}
                       placeholder="اكتب نص السؤال أو وصف المشكلة بوضوح لنتمكن من معالجتها سريعاً..."
-                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs sm:text-sm text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+                      className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs sm:text-sm text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
                     />
                   </div>
 
@@ -687,7 +687,7 @@ export const Footer: React.FC<FooterProps> = ({
                         setActiveModal(null);
                         goTo('contact');
                       }}
-                      className="min-h-[44px] inline-flex items-center text-xs font-bold text-[#14543D] hover:text-[#F07842] cursor-pointer"
+                      className="min-h-[44px] inline-flex items-center text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] hover:text-[#F07842] dark:hover:text-[#F07842] cursor-pointer"
                     >
                       أو عرض جميع قنوات التواصل →
                     </button>

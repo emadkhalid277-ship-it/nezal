@@ -133,18 +133,18 @@ export const MatchReactionsPanel: React.FC<MatchReactionsPanelProps> = ({
 
       <section
         aria-label="التفاعلات السريعة في المباراة"
-        className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-3.5 sm:p-5 shadow-xs space-y-3"
+        className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-3.5 sm:p-5 shadow-xs space-y-3"
       >
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <div className="flex items-center gap-2">
-            <span className="w-8 h-8 rounded-xl bg-[#EAF2EE] text-[#14543D] flex items-center justify-center shrink-0">
+            <span className="w-8 h-8 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center shrink-0">
               <MessageSquare className="w-4 h-4 text-[#F07842]" />
             </span>
             <div>
-              <h2 className="font-display text-sm sm:text-base font-bold text-[#1B1F1C]">
+              <h2 className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 التفاعلات والرسائل السريعة
               </h2>
-              <p className="text-[11px] text-[#52574E]">
+              <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                 تفاعل برمز أو عبارة جاهزة مع اللاعبين والمشاهدين دون مقاطعة اللعب
               </p>
             </div>
@@ -152,14 +152,14 @@ export const MatchReactionsPanel: React.FC<MatchReactionsPanelProps> = ({
 
           <div className="flex items-center gap-2">
             {isCoolingDown && (
-              <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FEF2EC] text-[#D9632E] border border-[#F07842]/25 font-mono tabular-nums">
+              <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9632E] dark:text-[#FF9E70] border border-[#F07842]/25 font-mono tabular-nums">
                 انتظر {cooldownLeftSec}ث
               </span>
             )}
             <button
               type="button"
               onClick={() => setIsExpanded((v) => !v)}
-              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#F7F8F1] hover:bg-[#EAF2EE] border border-[#E5E8DD] text-xs font-bold text-[#14543D] cursor-pointer"
+              className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] cursor-pointer"
             >
               {isExpanded ? 'إخفاء الأزرار' : 'إظهار التفاعلات'}
             </button>
@@ -167,7 +167,7 @@ export const MatchReactionsPanel: React.FC<MatchReactionsPanelProps> = ({
         </div>
 
         {inlineError && (
-          <div className="text-xs font-bold text-rose-700 bg-rose-50 border border-rose-200 rounded-xl px-3 py-2">
+          <div className="text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 rounded-xl px-3 py-2">
             {inlineError}
           </div>
         )}
@@ -182,7 +182,7 @@ export const MatchReactionsPanel: React.FC<MatchReactionsPanelProps> = ({
                   disabled={disabled || Boolean(sendingId) || isCoolingDown}
                   aria-label={item.ariaLabel}
                   onClick={() => void handleClickReaction(item.id)}
-                  className="min-h-[44px] rounded-xl bg-[#F7F8F1] hover:bg-[#FEF2EC] border border-[#E5E8DD] hover:border-[#F07842]/50 text-xl flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="min-h-[44px] rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/50 text-xl flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span>{item.label}</span>
                 </button>
@@ -196,7 +196,7 @@ export const MatchReactionsPanel: React.FC<MatchReactionsPanelProps> = ({
                   type="button"
                   disabled={disabled || Boolean(sendingId) || isCoolingDown}
                   onClick={() => void handleClickReaction(item.id)}
-                  className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#F7F8F1] hover:bg-[#EAF2EE] border border-[#E5E8DD] hover:border-[#14543D]/40 text-xs font-bold text-[#1B1F1C] flex items-center justify-center text-center transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
+                  className="min-h-[44px] px-2.5 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#14543D]/40 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center justify-center text-center transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed"
                 >
                   <span>{item.label}</span>
                 </button>
@@ -206,23 +206,23 @@ export const MatchReactionsPanel: React.FC<MatchReactionsPanelProps> = ({
         )}
 
         {recentReactions.length > 0 && (
-          <div className="pt-2 border-t border-[#E5E8DD] grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+          <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] grid grid-cols-1 sm:grid-cols-2 gap-1.5">
             {recentReactions.map((entry) => (
               <div
                 key={entry.id}
-                className="px-3 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] flex items-center justify-between gap-2 text-xs"
+                className="px-3 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-between gap-2 text-xs"
               >
                 <div className="flex items-center gap-2 min-w-0">
                   <Sparkles className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
-                  <span className="font-bold text-[#14543D] shrink-0 truncate max-w-[110px]">
+                  <span className="font-bold text-[#14543D] dark:text-[#5CE0A4] shrink-0 truncate max-w-[110px]">
                     {entry.senderName}
                   </span>
-                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FFFFFF] border border-[#E5E8DD] text-[#52574E] shrink-0">
+                  <span className="text-[10px] font-bold px-1.5 py-0.5 rounded bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] shrink-0">
                     {formatReactionRoleLabel(entry.senderRole)}
                   </span>
-                  <span className="font-bold text-[#1B1F1C] truncate">{entry.text}</span>
+                  <span className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">{entry.text}</span>
                 </div>
-                <span className="text-[10px] font-mono tabular-nums text-[#52574E] shrink-0">
+                <span className="text-[10px] font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7] shrink-0">
                   {formatReactionTime(entry.timestamp)}
                 </span>
               </div>

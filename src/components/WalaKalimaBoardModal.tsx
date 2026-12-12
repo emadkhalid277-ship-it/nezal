@@ -493,9 +493,9 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
       aria-label={`ولا كلمة: ${contentMeta.label}`}
       dir="rtl"
     >
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-3xl overflow-hidden max-w-xl w-full max-h-[94dvh] flex flex-col shadow-2xl">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-3xl overflow-hidden max-w-xl w-full max-h-[94dvh] flex flex-col shadow-2xl">
         {/* Top Modal Header */}
-        <div className="bg-[#1B1F1C] text-white px-3.5 sm:px-6 py-3 sm:py-4 flex items-start justify-between gap-3 shrink-0">
+        <div className="bg-[#1B1F1C] dark:bg-[#26322B] text-white px-3.5 sm:px-6 py-3 sm:py-4 flex items-start justify-between gap-3 shrink-0">
           <div className="space-y-1.5 min-w-0">
             <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 text-xs font-bold">
               <span
@@ -531,7 +531,7 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
 
         <div className="p-3.5 sm:p-6 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
           {errorMsg && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs sm:text-sm font-bold text-rose-800">
+            <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-xs sm:text-sm font-bold text-rose-800 dark:text-rose-200">
               {errorMsg}
             </div>
           )}
@@ -539,12 +539,12 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
           {/* PHASE 1: ACTOR SELECTION BEFORE GENERATING QR */}
           {!activeStatusValue && canControl && (
             <div className="space-y-5">
-              <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-4 space-y-3">
-                <div className="flex items-center gap-2 text-sm font-bold text-[#1B1F1C]">
+              <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 space-y-3">
+                <div className="flex items-center gap-2 text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   <UserCheck className="w-4 h-4 text-[#F07842]" />
                   <span>اختاروا الممثل لفريق {activeTeam.name}</span>
                 </div>
-                <p className="text-xs text-[#52574E] leading-relaxed">
+                <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
                   يمسح الممثل رمز QR بهاتفه لتظهر له الكلمة السرية وحده فقط، ثم يمثلها بالحركات والإشارات وتعبيرات الوجه دون كلام خلال {settings.timerSeconds} ثانية.
                 </p>
 
@@ -562,8 +562,8 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                           }}
                           className={`min-h-[44px] px-3 py-2 rounded-xl border text-xs sm:text-sm font-bold transition-all cursor-pointer truncate ${
                             isSelected
-                              ? 'bg-[#1B1F1C] border-[#1B1F1C] text-white shadow-sm'
-                              : 'bg-white border-[#E5E8DD] text-[#1B1F1C] hover:border-[#F07842]'
+                              ? 'bg-[#1B1F1C] dark:bg-[#26322B] border-[#1B1F1C] dark:border-[#3A4A40] text-white shadow-sm'
+                              : 'bg-white dark:bg-[#171E1A] border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] hover:border-[#F07842]'
                           }`}
                         >
                           {pName}
@@ -574,7 +574,7 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                 )}
 
                 <div className="space-y-1.5 pt-1">
-                  <label className="block text-xs font-bold text-[#52574E]">
+                  <label className="block text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
                     {rosterPlayers.length > 0
                       ? 'أو اكتب اسم لاعب آخر من الفريق:'
                       : 'اسم اللاعب الممثل:'}
@@ -587,30 +587,30 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                       if (e.target.value.trim()) setSelectedPlayerName('');
                     }}
                     placeholder={`مثال: لاعب ${activeTeam.name}`}
-                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#E5E8DD] bg-white text-sm font-semibold text-[#1B1F1C] focus:outline-none focus:border-[#F07842]"
+                    className="w-full min-h-[44px] px-3.5 py-2.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-white dark:bg-[#171E1A] text-sm font-semibold text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842]"
                   />
                 </div>
               </div>
 
               {/* Round Parameters Summary */}
               <div className="grid grid-cols-3 gap-2.5 text-center">
-                <div className="rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] p-3">
-                  <div className="text-[11px] font-bold text-[#52574E]">مدة التمثيل</div>
-                  <div className="font-mono text-lg font-extrabold text-[#1B1F1C] tabular-nums mt-0.5">
+                <div className="rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] p-3">
+                  <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">مدة التمثيل</div>
+                  <div className="font-mono text-lg font-extrabold text-[#1B1F1C] dark:text-[#F1F4EE] tabular-nums mt-0.5">
                     {settings.timerSeconds} ث
                   </div>
                 </div>
-                <div className="rounded-2xl bg-[#FEF2EC] border border-[#F07842]/25 p-3">
-                  <div className="text-[11px] font-bold text-[#52574E]">التخطي المتاح</div>
+                <div className="rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/25 p-3">
+                  <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">التخطي المتاح</div>
                   <div className="font-mono text-lg font-extrabold text-[#F07842] tabular-nums mt-0.5">
                     {settings.maxSkips ?? 3}
                   </div>
                 </div>
-                <div className="rounded-2xl bg-[#EAF2EE] border border-[#14543D]/20 p-3">
-                  <div className="text-[11px] font-bold text-[#52574E]">
+                <div className="rounded-2xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 p-3">
+                  <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
                     نقاط {selectedLevelMeta.levelLabel}
                   </div>
-                  <div className="font-mono text-lg font-extrabold text-[#14543D] tabular-nums mt-0.5">
+                  <div className="font-mono text-lg font-extrabold text-[#14543D] dark:text-[#5CE0A4] tabular-nums mt-0.5">
                     +{selectedPoints}
                   </div>
                 </div>
@@ -629,7 +629,7 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                 <button
                   type="button"
                   onClick={handleCancelAndExit}
-                  className="min-h-[48px] px-5 py-3 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-[#52574E] hover:text-[#1B1F1C] font-bold text-sm cursor-pointer transition-colors"
+                  className="min-h-[48px] px-5 py-3 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] font-bold text-sm cursor-pointer transition-colors"
                 >
                   إلغاء
                 </button>
@@ -641,7 +641,7 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
           {!activeStatusValue && !canControl && (
             <div className="py-10 text-center space-y-3">
               <QrCode className="w-10 h-10 text-[#F07842] mx-auto" />
-              <p className="text-sm font-bold text-[#1B1F1C]">
+              <p className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 يقوم المضيف باختيار الممثل وتجهيز رمز QR لجولة «ولا كلمة»...
               </p>
             </div>
@@ -650,13 +650,13 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
           {/* PHASE 2A: WAITING FOR QR SCAN */}
           {activeStatusValue === 'waiting_scan' && (
             <div className="space-y-4 text-center">
-              <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-5 flex flex-col items-center gap-4">
+              <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 flex flex-col items-center gap-4">
                 <div className="space-y-1">
-                  <div className="text-xs font-bold text-[#52574E]">
+                  <div className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
                     الدور للممثل:{' '}
                     <span className="text-[#F07842]">{activePlayerName}</span>
                   </div>
-                  <p className="text-xs sm:text-sm font-bold text-[#1B1F1C]">
+                  <p className="text-xs sm:text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     امسح رمز QR بكاميرا جوالك لتظهر الكلمة السرية ويبدأ مؤقت الـ {activeTimerSeconds} ثانية
                   </p>
                 </div>
@@ -670,13 +670,13 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                         className="w-44 h-44 sm:w-56 sm:h-56 object-contain"
                       />
                     ) : (
-                      <div className="w-44 h-44 sm:w-52 sm:h-52 flex items-center justify-center text-xs text-[#666B62]">
+                      <div className="w-44 h-44 sm:w-52 sm:h-52 flex items-center justify-center text-xs text-[#666B62] dark:text-[#8E9A92]">
                         جاري توليد رمز QR...
                       </div>
                     )}
                   </div>
 
-                  <div className="bg-white border border-[#E5E8DD] rounded-2xl p-4 flex flex-col items-center gap-2 min-w-[144px] shadow-xs">
+                  <div className="bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 flex flex-col items-center gap-2 min-w-[144px] shadow-xs">
                     <CircularCountdownTimer
                       totalSeconds={activeTimerSeconds}
                       remainingSeconds={activeTimerSeconds}
@@ -685,13 +685,13 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                       strokeWidth={8}
                       variant="light"
                     />
-                    <span className="text-[11px] font-bold text-[#14543D]">
+                    <span className="text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4]">
                       يبدأ فور مسح الرمز
                     </span>
                   </div>
                 </div>
 
-                <div className="flex items-center justify-center gap-2 text-xs font-bold text-[#14543D] bg-[#EAF2EE] px-4 py-2 rounded-xl border border-[#14543D]/15">
+                <div className="flex items-center justify-center gap-2 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] bg-[#EAF2EE] dark:bg-[#143326] px-4 py-2 rounded-xl border border-[#14543D]/15 dark:border-[#5CE0A4]/25">
                   <ShieldCheck className="w-4 h-4 shrink-0" />
                   <span>الرمز مخصص لجوال الممثل فقط — الكلمة السرية لا تظهر هنا إطلاقاً</span>
                 </div>
@@ -701,7 +701,7 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                 <button
                   type="button"
                   onClick={handleCancelAndExit}
-                  className="w-full min-h-[44px] py-2.5 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs font-bold text-[#52574E] hover:text-[#1B1F1C] cursor-pointer transition-colors"
+                  className="w-full min-h-[44px] py-2.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] cursor-pointer transition-colors"
                 >
                   إلغاء الجولة والعودة للوحة
                 </button>
@@ -796,7 +796,7 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                     type="button"
                     disabled={hostBusy}
                     onClick={() => void handleHostAction('finish')}
-                    className="min-h-[48px] px-4 py-3 rounded-xl bg-rose-50 hover:bg-rose-100 border border-rose-200 text-rose-700 font-bold text-sm cursor-pointer transition-colors disabled:opacity-60"
+                    className="min-h-[48px] px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 font-bold text-sm cursor-pointer transition-colors disabled:opacity-60"
                   >
                     إنهاء الجولة (0 نقطة)
                   </button>
@@ -808,8 +808,8 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
           {/* PHASE 3: ROUND FINISHED -> UNIFIED "مين جاوب صح؟" WINNER SELECTION */}
           {(activeStatusValue === 'finished' || activeStatusValue === 'expired') && (
             <div className="space-y-4 sm:space-y-5">
-              <div className="rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] p-5 sm:p-6 text-center space-y-4">
-                <div className="w-14 h-14 rounded-2xl bg-[#1B1F1C] text-white flex items-center justify-center mx-auto shadow-sm">
+              <div className="rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] p-5 sm:p-6 text-center space-y-4">
+                <div className="w-14 h-14 rounded-2xl bg-[#1B1F1C] dark:bg-[#26322B] text-white flex items-center justify-center mx-auto shadow-sm">
                   {activeEarnedPoints > 0 ? (
                     <Trophy className="w-7 h-7 text-[#FDE68A]" />
                   ) : activeEndReason === 'time_up' ? (
@@ -820,39 +820,39 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                 </div>
 
                 <div className="space-y-1">
-                  <h4 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C]">
+                  <h4 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {activeEarnedPoints > 0
                       ? 'تم تخمين الكلمة! انتهت الجولة'
                       : activeEndReason === 'time_up'
                       ? 'انتهى الوقت!'
                       : 'انتهت جولة التمثيل'}
                   </h4>
-                  <p className="text-xs sm:text-sm font-semibold text-[#52574E]">
+                  <p className="text-xs sm:text-sm font-semibold text-[#52574E] dark:text-[#B5BFB7]">
                     فريق {activeTeam.name} · الممثل {activePlayerName}
                   </p>
                 </div>
 
                 <div className="grid grid-cols-3 gap-2.5">
-                  <div className="bg-white rounded-xl border border-[#E5E8DD] p-3">
-                    <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[#14543D]">
+                  <div className="bg-white dark:bg-[#171E1A] rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] p-3">
+                    <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4]">
                       <CheckCircle2 className="w-3.5 h-3.5" />
                       <span>الحالة</span>
                     </div>
-                    <div className="font-sans text-sm sm:text-base font-bold text-[#1B1F1C] mt-1.5">
+                    <div className="font-sans text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] mt-1.5">
                       {activeCorrectCount > 0 ? 'تخمين صحيح' : 'لم يُخمن'}
                     </div>
                   </div>
-                  <div className="bg-white rounded-xl border border-[#E5E8DD] p-3">
-                    <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[#52574E]">
+                  <div className="bg-white dark:bg-[#171E1A] rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] p-3">
+                    <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
                       <SkipForward className="w-3.5 h-3.5" />
                       <span>تخطي</span>
                     </div>
-                    <div className="font-mono text-2xl font-extrabold text-[#1B1F1C] tabular-nums mt-1">
+                    <div className="font-mono text-2xl font-extrabold text-[#1B1F1C] dark:text-[#F1F4EE] tabular-nums mt-1">
                       {activeSkippedCount}
                     </div>
                   </div>
-                  <div className="bg-[#FEF2EC] rounded-xl border border-[#F07842]/30 p-3">
-                    <div className="text-[11px] font-bold text-[#D9602B]">نقاط المستوى</div>
+                  <div className="bg-[#FEF2EC] dark:bg-[#2F1D16] rounded-xl border border-[#F07842]/30 p-3">
+                    <div className="text-[11px] font-bold text-[#D9602B] dark:text-[#FF9E70]">نقاط المستوى</div>
                     <div className="font-mono text-2xl font-extrabold text-[#F07842] tabular-nums mt-1">
                       {activePointsPerWord}
                     </div>
@@ -878,7 +878,7 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                   onSelectNoTeam={() => void handleCommitDecision(null)}
                 />
               ) : (
-                <div className="text-center text-xs font-bold text-[#52574E] py-2">
+                <div className="text-center text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] py-2">
                   بانتظار المضيف لتحديد «مين جاوب صح؟» واعتماد النتيجة...
                 </div>
               )}

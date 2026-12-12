@@ -19,10 +19,33 @@
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@500;600;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600;700&family=Readex+Pro:wght@500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          if (localStorage.getItem('nizal_theme_mode_v1') === 'dark') {
+            document.documentElement.classList.add('dark');
+            document.documentElement.style.colorScheme = 'dark';
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#0F1411');
+          }
+        } catch (e) {}
+      })();
+    </script>
+    <style>
+      html.dark #initial-boot-splash {
+        background: #0F1411 !important;
+        color: #5CE0A4 !important;
+      }
+      html.dark #initial-boot-splash .boot-title,
+      html.dark #initial-boot-splash .boot-sub {
+        color: #5CE0A4 !important;
+      }
+    </style>
   </head>
-  <body class="bg-[#F3F5E9] text-[#252824] antialiased selection:bg-[#F07842]/20 selection:text-[#14543D]">
+  <body class="bg-[#F3F5E9] dark:bg-[#0F1411] text-[#252824] dark:text-[#F1F4EE] antialiased selection:bg-[#F07842]/20 selection:text-[#14543D] dark:selection:text-[#FF9E70] transition-colors duration-150">
     <div id="root">
       <div
+        id="initial-boot-splash"
         dir="rtl"
         role="status"
         aria-label="جاري تحميل نِزال"
@@ -35,10 +58,10 @@
             style="width:100%;height:100%;object-fit:contain;padding:8px;"
           />
         </div>
-        <div style="font-family:'Readex Pro','IBM Plex Sans Arabic',sans-serif;font-size:1.875rem;font-weight:700;color:#14543D;margin-bottom:0.5rem;">
+        <div class="boot-title" style="font-family:'Readex Pro','IBM Plex Sans Arabic',sans-serif;font-size:1.875rem;font-weight:700;color:#14543D;margin-bottom:0.5rem;">
           نِزال
         </div>
-        <div style="font-size:0.875rem;font-weight:700;color:#14543D;opacity:0.85;">
+        <div class="boot-sub" style="font-size:0.875rem;font-weight:700;color:#14543D;opacity:0.85;">
           جاري تجهيز بنك الأسئلة...
         </div>
       </div>

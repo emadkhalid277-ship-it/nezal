@@ -35,8 +35,15 @@ import {
   SkipForward,
   Edit3,
   Globe,
+  UserPlus,
+  UserCheck,
 } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
+import {
+  getAdaptiveCategorySurface,
+  getAdaptiveTextColor,
+  useThemeMode,
+} from '../services/themeService';
 import {
   ActiveQuestionState,
   OnlineGameRoom,
@@ -140,6 +147,15 @@ import {
   subscribeFirestoreQuotaState,
   trackFirestoreOp,
 } from '../utils/firestoreDiagnostics';
+import { FriendRequest, Friendship, UserBlock } from '../types/social';
+import {
+  acceptFriendRequest,
+  formatSocialErrorMessage,
+  sendFriendRequest,
+  subscribeToBlockedUsers,
+  subscribeToFriendRequests,
+  subscribeToFriendships,
+} from '../services/socialService';
 
 interface OnlineMultiplayerPageProps {
   user: User | null;
@@ -251,6 +267,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   walaKalimaSettings = DEFAULT_WALA_KALIMA_SETTINGS,
 }) => {
   const { isOnline } = useOnlineStatus();
+  const { isDark } = useThemeMode();
   const effects = useEffectiveVisualEffects(visualEffectsSettings);
   const [activeOnlineWkTile, setActiveOnlineWkTile] = useState<{
     subId: string;
@@ -335,6 +352,15 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     getFirestoreQuotaState('online')
   );
   const [isRetryingQuota, setIsRetryingQuota] = useState<boolean>(false);
+
+  // Opponent friend request / relationship state
+  const [friendships, setFriendships] = useState<Friendship[]>([]);
+  const [incomingFriendRequests, setIncomingFriendRequests] = useState<FriendRequest[]>([]);
+  const [outgoingFriendRequests, setOutgoingFriendRequests] = useState<FriendRequest[]>([]);
+  const [blockedUsers, setBlockedUsers] = useState<UserBlock[]>([]);
+  const [isFriendActionBusy, setIsFriendActionBusy] = useState<boolean>(false);
+  const [optimisticSentFriendUids, setOptimisticSentFriendUids] = useState<string[]>([]);
+  const [optimisticAcceptedFriendUids, setOptimisticAcceptedFriendUids] = useState<string[]>([]);
 
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const subscribedRoomCodeRef = useRef<string | null>(null);
@@ -1439,9 +1465,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         currentlyOpenTileKey: currentRoom?.activeQuestion?.tileKey || null,
         roundUsedQuestionIds: currentRoom?.roundUsedQuestionIds || [],
         userSeenQuestionIds: seenQuestionIds || new Set<string>(),
-        allowRepeatAfterExhaustion: Boolean(
-          questionDedupSettings?.allowRepeatAfterExhaustion
-        ),
+        allowRepeatAfterExhaustion: true,
       });
     },
     [
@@ -1450,7 +1474,6 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       currentRoom?.roundUsedQuestionIds,
       currentRoom?.activeQuestion?.tileKey,
       seenQuestionIds,
-      questionDedupSettings?.allowRepeatAfterExhaustion,
     ]
   );
 
@@ -1551,6 +1574,233 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   const guestConfirmed = Boolean(currentRoom?.categoryConfirmations?.guest);
   const isBothCategoriesConfirmed =
     hasGuest && hostPicks.length === 3 && guestPicks.length === 3 && hostConfirmed && guestConfirmed;
+
+  const resolvedHostUid =
+    hostUid && !hostUid.startsWith('player_')
+      ? hostUid
+      : hostPlayerObj?.userId && !hostPlayerObj.userId.startsWith('player_')
+      ? hostPlayerObj.userId
+      : null;
+  const resolvedGuestUid = hasGuest
+    ? guestUid && !guestUid.startsWith('player_')
+      ? guestUid
+      : guestPlayerObj?.userId && !guestPlayerObj.userId.startsWith('player_')
+      ? guestPlayerObj.userId
+      : null
+    : null;
+  const rawOpponentUid =
+    !isSpectator && (isHost || isGuest)
+      ? isHost
+        ? resolvedGuestUid
+        : resolvedHostUid
+      : null;
+  const validOpponentUid =
+    rawOpponentUid && rawOpponentUid !== user?.uid && rawOpponentUid !== myUid
+      ? rawOpponentUid
+      : null;
+  const opponentDisplayName = isHost ? guestDisplayName : hostDisplayName;
+
+  useEffect(() => {
+    if (!user?.uid || !validOpponentUid || quotaState.paused) {
+      return;
+    }
+    const unsubFriends = subscribeToFriendships(user.uid, setFriendships);
+    const unsubReqs = subscribeToFriendRequests(user.uid, ({ incoming, outgoing }) => {
+      setIncomingFriendRequests(incoming);
+      setOutgoingFriendRequests(outgoing);
+    });
+    const unsubBlocks = subscribeToBlockedUsers(user.uid, setBlockedUsers);
+    return () => {
+      unsubFriends();
+      unsubReqs();
+      unsubBlocks();
+    };
+  }, [user?.uid, validOpponentUid, quotaState.paused]);
+
+  useEffect(() => {
+    setOptimisticSentFriendUids([]);
+    setOptimisticAcceptedFriendUids([]);
+    setIsFriendActionBusy(false);
+    if (!user?.uid) {
+      setFriendships([]);
+      setIncomingFriendRequests([]);
+      setOutgoingFriendRequests([]);
+      setBlockedUsers([]);
+    }
+  }, [user?.uid, currentRoom?.code]);
+
+  const opponentIncomingRequest = useMemo(
+    () =>
+      validOpponentUid
+        ? incomingFriendRequests.find(
+            (r) => r.fromUid === validOpponentUid && r.status === 'pending'
+          ) || null
+        : null,
+    [incomingFriendRequests, validOpponentUid]
+  );
+
+  const opponentRelation = useMemo<
+    'none' | 'friends' | 'outgoing_pending' | 'incoming_pending' | 'blocked'
+  >(() => {
+    if (!user?.uid || !validOpponentUid) return 'none';
+    if (blockedUsers.some((b) => b.blockedUid === validOpponentUid)) {
+      return 'blocked';
+    }
+    const isAlreadyFriend =
+      optimisticAcceptedFriendUids.includes(validOpponentUid) ||
+      friendships.some(
+        (f) =>
+          (f.user1 === user.uid && f.user2 === validOpponentUid) ||
+          (f.user2 === user.uid && f.user1 === validOpponentUid)
+      );
+    if (isAlreadyFriend) return 'friends';
+    if (opponentIncomingRequest) return 'incoming_pending';
+    const hasOutgoingPending =
+      optimisticSentFriendUids.includes(validOpponentUid) ||
+      outgoingFriendRequests.some(
+        (r) => r.toUid === validOpponentUid && r.status === 'pending'
+      );
+    if (hasOutgoingPending) return 'outgoing_pending';
+    return 'none';
+  }, [
+    user?.uid,
+    validOpponentUid,
+    blockedUsers,
+    optimisticAcceptedFriendUids,
+    friendships,
+    opponentIncomingRequest,
+    optimisticSentFriendUids,
+    outgoingFriendRequests,
+  ]);
+
+  const handleSendOpponentFriendRequest = useCallback(async () => {
+    if (!validOpponentUid || isFriendActionBusy) return;
+    if (!user) {
+      onOpenAuthModal?.();
+      return;
+    }
+    const targetUid = validOpponentUid;
+    setIsFriendActionBusy(true);
+    try {
+      await sendFriendRequest(user, {
+        uid: targetUid,
+        displayName: opponentDisplayName,
+      });
+      setOptimisticSentFriendUids((prev) =>
+        prev.includes(targetUid) ? prev : [...prev, targetUid]
+      );
+      window.setTimeout(() => {
+        setOptimisticSentFriendUids((prev) => prev.filter((id) => id !== targetUid));
+      }, 4000);
+      showTransientToast(`تم إرسال طلب صداقة إلى ${opponentDisplayName}`);
+    } catch (err) {
+      showTransientToast(formatSocialErrorMessage(err, 'تعذر إرسال طلب الصداقة.'));
+    } finally {
+      setIsFriendActionBusy(false);
+    }
+  }, [
+    validOpponentUid,
+    isFriendActionBusy,
+    user,
+    opponentDisplayName,
+    onOpenAuthModal,
+    showTransientToast,
+  ]);
+
+  const handleAcceptOpponentFriendRequest = useCallback(async () => {
+    if (!validOpponentUid || !opponentIncomingRequest || isFriendActionBusy) return;
+    if (!user) {
+      onOpenAuthModal?.();
+      return;
+    }
+    const targetUid = validOpponentUid;
+    setIsFriendActionBusy(true);
+    try {
+      await acceptFriendRequest(user, opponentIncomingRequest);
+      setOptimisticAcceptedFriendUids((prev) =>
+        prev.includes(targetUid) ? prev : [...prev, targetUid]
+      );
+      window.setTimeout(() => {
+        setOptimisticAcceptedFriendUids((prev) => prev.filter((id) => id !== targetUid));
+      }, 4000);
+      showTransientToast(`أصبحتما أصدقاء مع ${opponentDisplayName}!`);
+    } catch (err) {
+      showTransientToast(formatSocialErrorMessage(err, 'تعذر قبول طلب الصداقة.'));
+    } finally {
+      setIsFriendActionBusy(false);
+    }
+  }, [
+    validOpponentUid,
+    opponentIncomingRequest,
+    isFriendActionBusy,
+    user,
+    opponentDisplayName,
+    onOpenAuthModal,
+    showTransientToast,
+  ]);
+
+  const renderOpponentFriendButton = (compact = false) => {
+    if (!validOpponentUid || isSpectator || opponentRelation === 'blocked') {
+      return null;
+    }
+    const sizeClasses = compact
+      ? 'min-h-[32px] px-2.5 py-1 text-[11px] rounded-lg'
+      : 'min-h-[36px] px-3 py-1.5 text-xs rounded-xl';
+
+    if (opponentRelation === 'friends') {
+      return (
+        <span
+          className={`${sizeClasses} font-bold inline-flex items-center gap-1.5 bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] border border-[#14543D]/25 dark:border-[#5CE0A4]/30 shrink-0`}
+        >
+          <UserCheck className="w-3.5 h-3.5 shrink-0" />
+          <span>أصدقاء</span>
+        </span>
+      );
+    }
+
+    if (opponentRelation === 'outgoing_pending') {
+      return (
+        <span
+          className={`${sizeClasses} font-bold inline-flex items-center gap-1.5 bg-[#F7F8F1] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border border-[#E5E8DD] dark:border-[#2B3830] shrink-0`}
+        >
+          <Clock className="w-3.5 h-3.5 shrink-0" />
+          <span>تم إرسال الطلب</span>
+        </span>
+      );
+    }
+
+    if (opponentRelation === 'incoming_pending') {
+      return (
+        <button
+          type="button"
+          disabled={isFriendActionBusy}
+          onClick={(e) => {
+            e.stopPropagation();
+            void handleAcceptOpponentFriendRequest();
+          }}
+          className={`${sizeClasses} font-bold inline-flex items-center gap-1.5 bg-[#F07842] hover:bg-[#D9632E] text-white transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shrink-0 shadow-2xs`}
+        >
+          <UserCheck className="w-3.5 h-3.5 shrink-0" />
+          <span>{isFriendActionBusy ? 'جاري القبول...' : 'قبول الصداقة'}</span>
+        </button>
+      );
+    }
+
+    return (
+      <button
+        type="button"
+        disabled={isFriendActionBusy}
+        onClick={(e) => {
+          e.stopPropagation();
+          void handleSendOpponentFriendRequest();
+        }}
+        className={`${sizeClasses} font-bold inline-flex items-center gap-1.5 bg-[#EAF2EE] hover:bg-[#14543D] text-[#14543D] hover:text-white dark:bg-[#143326] dark:hover:bg-[#1D4A37] dark:text-[#5CE0A4] dark:hover:text-white border border-[#14543D]/30 dark:border-[#5CE0A4]/35 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shrink-0`}
+      >
+        <UserPlus className="w-3.5 h-3.5 shrink-0" />
+        <span>{isFriendActionBusy ? 'جاري الإرسال...' : 'إضافة صديق'}</span>
+      </button>
+    );
+  };
 
   const filteredSubcategories = useMemo(() => {
     return activeSubcategories.filter((sub) => {
@@ -2263,15 +2513,15 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   if (!user) {
     return (
       <div className="max-w-[700px] mx-auto px-3 sm:px-4 py-10 md:py-16 text-center space-y-5 sm:space-y-6">
-        <div className="w-16 h-16 rounded-2xl bg-[#FEF2EC] border border-[#F07842]/25 text-[#F07842] flex items-center justify-center mx-auto shadow-2xs">
+        <div className="w-16 h-16 rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/25 text-[#F07842] flex items-center justify-center mx-auto shadow-2xs">
           <Radio className="w-8 h-8 text-[#F07842]" />
         </div>
         <div className="space-y-2.5">
           <StatusBadge tone="green">تسجيل الدخول إلزامي</StatusBadge>
-          <h1 className="font-display text-xl sm:text-2xl md:text-3xl font-bold text-[#1B1F1C]">
+          <h1 className="font-display text-xl sm:text-2xl md:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             اللعب عن بُعد يتطلب تسجيل الدخول واتصالاً بالإنترنت
           </h1>
-          <p className="text-xs sm:text-sm text-[#52574E] max-w-md mx-auto leading-relaxed">
+          <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] max-w-md mx-auto leading-relaxed">
             لإنشاء غرفة أو الانضمام لمنافسة مباشرة مع خصمك من جهازين مختلفين، يرجى تسجيل الدخول إلى حسابك.
           </p>
         </div>
@@ -2288,7 +2538,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           <button
             type="button"
             onClick={onNavigateHome}
-            className="min-h-[48px] px-6 py-3.5 rounded-xl bg-[#FFFFFF] border border-[#E5E8DD] text-[#52574E] hover:text-[#1B1F1C] text-sm font-bold hover:bg-[#F7F8F1] cursor-pointer transition-colors flex items-center justify-center"
+            className="min-h-[48px] px-6 py-3.5 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] text-sm font-bold hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] cursor-pointer transition-colors flex items-center justify-center"
           >
             العودة للرئيسية
           </button>
@@ -2303,20 +2553,20 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   if (!currentRoom) {
     return (
       <div className="max-w-[1000px] mx-auto px-3 sm:px-4 py-5 md:py-12 space-y-6 md:space-y-8">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4 sm:pb-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4 sm:pb-5">
           <div className="space-y-1.5">
             <StatusBadge tone="green">
               <Radio className="w-3.5 h-3.5 text-[#F07842]" />
               <span>منافسة ثنائية مباشرة • المضيف ضد الضيف</span>
             </StatusBadge>
-            <h1 className="font-display text-xl sm:text-2xl md:text-3xl font-bold text-[#1B1F1C]">
+            <h1 className="font-display text-xl sm:text-2xl md:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               تحدّوا بعض أونلاين بالدور من أجهزتكم!
             </h1>
           </div>
           <button
             type="button"
             onClick={onNavigateHome}
-            className="self-start sm:self-auto min-h-[44px] px-4 py-2 text-xs font-bold text-[#52574E] hover:text-[#1B1F1C] bg-[#FFFFFF] border border-[#E5E8DD] rounded-xl hover:bg-[#F7F8F1] transition-colors cursor-pointer"
+            className="self-start sm:self-auto min-h-[44px] px-4 py-2 text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] transition-colors cursor-pointer"
           >
             العودة للرئيسية
           </button>
@@ -2325,7 +2575,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         {isReconnecting && (
           <AlertBanner tone="info">
             <div className="flex items-center gap-2 text-xs font-bold">
-              <span className="w-4 h-4 border-2 border-[#14543D] border-t-transparent rounded-full animate-spin" />
+              <span className="w-4 h-4 border-2 border-[#14543D] dark:border-[#5CE0A4]/50 border-t-transparent rounded-full animate-spin" />
               <span>جاري استعادة جلستك النشطة في الغرفة...</span>
             </div>
           </AlertBanner>
@@ -2345,7 +2595,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           </AlertBanner>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-w-2xl mx-auto p-1.5 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl shadow-2xs">
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 max-w-2xl mx-auto p-1.5 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl shadow-2xs">
           <button
             type="button"
             onClick={() => {
@@ -2355,7 +2605,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             className={`min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
               entryMode === 'create'
                 ? 'bg-[#14543D] text-[#FFFFFF] shadow-xs'
-                : 'text-[#52574E] hover:text-[#1B1F1C] hover:bg-[#F7F8F1]'
+                : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27]'
             }`}
           >
             <Crown className="w-4 h-4" />
@@ -2370,7 +2620,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             className={`min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
               entryMode === 'join'
                 ? 'bg-[#14543D] text-[#FFFFFF] shadow-xs'
-                : 'text-[#52574E] hover:text-[#1B1F1C] hover:bg-[#F7F8F1]'
+                : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27]'
             }`}
           >
             <Users className="w-4 h-4" />
@@ -2385,7 +2635,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             className={`min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
               entryMode === 'browse'
                 ? 'bg-[#14543D] text-[#FFFFFF] shadow-xs'
-                : 'text-[#52574E] hover:text-[#1B1F1C] hover:bg-[#F7F8F1]'
+                : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27]'
             }`}
           >
             <Globe className="w-4 h-4" />
@@ -2396,22 +2646,22 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         {entryMode === 'create' && (
           <form
             onSubmit={handleCreateRoom}
-            className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-4 sm:p-6 md:p-10 max-w-xl mx-auto space-y-5 sm:space-y-6 shadow-xs"
+            className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-4 sm:p-6 md:p-10 max-w-xl mx-auto space-y-5 sm:space-y-6 shadow-xs"
           >
             <div className="text-center space-y-2">
-              <div className="w-14 h-14 rounded-2xl bg-[#EAF2EE] border border-[#14543D]/20 text-[#14543D] flex items-center justify-center mx-auto">
+              <div className="w-14 h-14 rounded-2xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center mx-auto">
                 <Crown className="w-7 h-7" />
               </div>
-              <h2 className="font-display text-xl font-bold text-[#1B1F1C]">
+              <h2 className="font-display text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 إنشاء غرفة نِزال (المضيف ضد الضيف)
               </h2>
-              <p className="text-xs text-[#52574E]">
+              <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                 يختار المضيف 3 فئات والضيف 3 فئات، وتتناوبان الأدوار مع التحقق التلقائي من الإجابات.
               </p>
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-[#1B1F1C]">
+              <label className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 اسمك (المضيف):
               </label>
               <input
@@ -2419,13 +2669,13 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 value={playerNameInput}
                 onChange={(e) => setPlayerNameInput(e.target.value)}
                 placeholder="مثال: سعود، نورة، أبو فهد..."
-                className="w-full min-h-[46px] px-4 py-3 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] focus:bg-[#FFFFFF] focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 outline-none text-sm font-bold text-[#1B1F1C]"
+                className="w-full min-h-[46px] px-4 py-3 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] focus:bg-[#FFFFFF] dark:focus:bg-[#171E1A] focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15 outline-none text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
                 required
               />
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-[#1B1F1C]">
+              <label className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 نوع الغرفة والخصوصية:
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -2434,8 +2684,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   onClick={() => setRoomVisibility('private')}
                   className={`min-h-[54px] p-3 rounded-xl border text-right transition-colors cursor-pointer flex items-start gap-2.5 ${
                     roomVisibility === 'private'
-                      ? 'border-[#14543D] bg-[#EAF2EE] text-[#14543D]'
-                      : 'border-[#E5E8DD] bg-[#FFFFFF] text-[#52574E] hover:bg-[#F7F8F1]'
+                      ? 'border-[#14543D] dark:border-[#5CE0A4]/50 bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]'
+                      : 'border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] text-[#52574E] dark:text-[#B5BFB7] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27]'
                   }`}
                 >
                   <Lock className="w-4 h-4 shrink-0 mt-0.5" />
@@ -2451,8 +2701,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   onClick={() => setRoomVisibility('public')}
                   className={`min-h-[54px] p-3 rounded-xl border text-right transition-colors cursor-pointer flex items-start gap-2.5 ${
                     roomVisibility === 'public'
-                      ? 'border-[#F07842] bg-[#FEF2EC] text-[#1B1F1C]'
-                      : 'border-[#E5E8DD] bg-[#FFFFFF] text-[#52574E] hover:bg-[#F7F8F1]'
+                      ? 'border-[#F07842] bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#1B1F1C] dark:text-[#F1F4EE]'
+                      : 'border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] text-[#52574E] dark:text-[#B5BFB7] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27]'
                   }`}
                 >
                   <Globe className="w-4 h-4 shrink-0 mt-0.5 text-[#F07842]" />
@@ -2467,7 +2717,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             </div>
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-[#1B1F1C]">
+              <label className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 وقت الإجابة على السؤال:
               </label>
               <div className="grid grid-cols-2 sm:grid-cols-5 gap-2">
@@ -2478,8 +2728,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     onClick={() => setTimerDuration(sec)}
                     className={`min-h-[44px] py-2 rounded-xl text-xs font-bold font-mono tabular-nums border transition-colors cursor-pointer ${
                       timerDuration === sec
-                        ? 'border-[#14543D] bg-[#EAF2EE] text-[#14543D]'
-                        : 'border-[#E5E8DD] bg-[#FFFFFF] text-[#52574E] hover:bg-[#F7F8F1]'
+                        ? 'border-[#14543D] dark:border-[#5CE0A4]/50 bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]'
+                        : 'border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] text-[#52574E] dark:text-[#B5BFB7] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27]'
                     }`}
                   >
                     {sec} ثانية
@@ -2515,22 +2765,22 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         {entryMode === 'join' && (
           <form
             onSubmit={handleJoinRoom}
-            className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-4 sm:p-6 md:p-10 max-w-xl mx-auto space-y-5 sm:space-y-6 shadow-xs"
+            className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-4 sm:p-6 md:p-10 max-w-xl mx-auto space-y-5 sm:space-y-6 shadow-xs"
           >
             <div className="text-center space-y-2">
-              <div className="w-14 h-14 rounded-2xl bg-[#FEF2EC] border border-[#F07842]/20 text-[#F07842] flex items-center justify-center mx-auto">
+              <div className="w-14 h-14 rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/20 text-[#F07842] flex items-center justify-center mx-auto">
                 <Users className="w-7 h-7" />
               </div>
-              <h2 className="font-display text-xl font-bold text-[#1B1F1C]">
+              <h2 className="font-display text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 الانضمام إلى غرفة موجودة
               </h2>
-              <p className="text-xs text-[#52574E]">
+              <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                 أدخل رمز الغرفة المكون من 6 خانات الذي أرسله لك المضيف.
               </p>
             </div>
 
             {invitePreviewCode && invitePreviewCode === roomCodeInput.trim().toUpperCase() && (
-              <div className="rounded-2xl bg-[#EAF2EE] border border-[#14543D]/25 px-4 py-3 text-xs font-bold text-[#14543D] flex items-center justify-between gap-2 flex-wrap">
+              <div className="rounded-2xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/25 dark:border-[#5CE0A4]/30 px-4 py-3 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-between gap-2 flex-wrap">
                 <span>
                   وصلتك دعوة للانضمام إلى الغرفة <span className="font-mono font-extrabold">{invitePreviewCode}</span> — يمكنك تعديل اسمك المعروض قبل الدخول.
                 </span>
@@ -2545,7 +2795,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             )}
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-[#1B1F1C]">
+              <label className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 رمز الغرفة (6 خانات):
               </label>
               <input
@@ -2557,7 +2807,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 maxLength={6}
                 placeholder="مثال: NZL849"
                 dir="ltr"
-                className="w-full px-4 py-3.5 rounded-xl bg-[#F7F8F1] border-2 border-[#E5E8DD] focus:bg-[#FFFFFF] focus:border-[#F07842] outline-none text-center font-mono text-2xl font-bold tracking-widest text-[#14543D] uppercase"
+                className="w-full px-4 py-3.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border-2 border-[#E5E8DD] dark:border-[#2B3830] focus:bg-[#FFFFFF] dark:focus:bg-[#171E1A] focus:border-[#F07842] outline-none text-center font-mono text-2xl font-bold tracking-widest text-[#14543D] dark:text-[#5CE0A4] uppercase"
                 required
               />
             </div>
@@ -2573,7 +2823,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             />
 
             <div className="space-y-2">
-              <label className="block text-xs font-bold text-[#1B1F1C]">
+              <label className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 طريقة الدخول للغرفة:
               </label>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
@@ -2582,8 +2832,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   onClick={() => setJoinRole('player')}
                   className={`min-h-[44px] py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     joinRole === 'player'
-                      ? 'border-[#14543D] bg-[#EAF2EE] text-[#14543D]'
-                      : 'border-[#E5E8DD] bg-[#FFFFFF] text-[#52574E] hover:bg-[#F7F8F1]'
+                      ? 'border-[#14543D] dark:border-[#5CE0A4]/50 bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]'
+                      : 'border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] text-[#52574E] dark:text-[#B5BFB7] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27]'
                   }`}
                 >
                   <Play className="w-3.5 h-3.5" />
@@ -2594,8 +2844,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   onClick={() => setJoinRole('spectator')}
                   className={`min-h-[44px] py-2.5 px-3 rounded-xl text-xs font-bold border flex items-center justify-center gap-1.5 cursor-pointer transition-colors ${
                     joinRole === 'spectator'
-                      ? 'border-[#14543D] bg-[#EAF2EE] text-[#14543D]'
-                      : 'border-[#E5E8DD] bg-[#FFFFFF] text-[#52574E] hover:bg-[#F7F8F1]'
+                      ? 'border-[#14543D] dark:border-[#5CE0A4]/50 bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]'
+                      : 'border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] text-[#52574E] dark:text-[#B5BFB7] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27]'
                   }`}
                 >
                   <Eye className="w-3.5 h-3.5" />
@@ -2635,17 +2885,17 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         )}
 
         {entryMode === 'browse' && (
-          <section className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-4 sm:p-6 md:p-8 max-w-3xl mx-auto space-y-5 shadow-xs">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+          <section className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-4 sm:p-6 md:p-8 max-w-3xl mx-auto space-y-5 shadow-xs">
+            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
               <div className="flex items-center gap-3">
-                <div className="w-11 h-11 rounded-2xl bg-[#FEF2EC] border border-[#F07842]/20 text-[#F07842] flex items-center justify-center shrink-0">
+                <div className="w-11 h-11 rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/20 text-[#F07842] flex items-center justify-center shrink-0">
                   <Globe className="w-6 h-6" />
                 </div>
                 <div>
-                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C]">
+                  <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     الغرف العامة المتاحة
                   </h2>
-                  <p className="text-xs text-[#52574E]">
+                  <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                     انضم مباشرةً لمنافسة مفتوحة أو ادخل للمشاهدة — الغرف الخاصة لا تظهر هنا.
                   </p>
                 </div>
@@ -2654,7 +2904,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 type="button"
                 disabled={publicRoomsLoading}
                 onClick={() => void loadPublicRoomsList({ force: true })}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F7F8F1] hover:bg-[#EAF2EE] border border-[#E5E8DD] text-xs font-bold text-[#14543D] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shrink-0"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shrink-0"
               >
                 <RefreshCw className={`w-4 h-4 ${publicRoomsLoading ? 'animate-spin' : ''}`} />
                 <span>تحديث القائمة</span>
@@ -2668,18 +2918,18 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             )}
 
             {pendingPublicJoin && (
-              <div className="rounded-2xl bg-[#FFFFFF] border-2 border-[#14543D] p-4 space-y-3.5 shadow-sm">
+              <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border-2 border-[#14543D] dark:border-[#5CE0A4]/50 p-4 space-y-3.5 shadow-sm">
                 <div className="flex items-center justify-between gap-2 flex-wrap">
-                  <div className="text-xs sm:text-sm font-bold text-[#1B1F1C]">
+                  <div className="text-xs sm:text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     تأكيد الدخول إلى الغرفة{' '}
-                    <span className="font-mono text-[#14543D]">{pendingPublicJoin.listing.code}</span>{' '}
+                    <span className="font-mono text-[#14543D] dark:text-[#5CE0A4]">{pendingPublicJoin.listing.code}</span>{' '}
                     ({pendingPublicJoin.role === 'spectator' ? 'كمشاهد' : 'كمنافس'}) • المضيف:{' '}
-                    <span className="text-[#14543D]">{pendingPublicJoin.listing.hostName}</span>
+                    <span className="text-[#14543D] dark:text-[#5CE0A4]">{pendingPublicJoin.listing.hostName}</span>
                   </div>
                   <button
                     type="button"
                     onClick={() => setPendingPublicJoin(null)}
-                    className="text-xs font-bold text-[#52574E] hover:text-[#1B1F1C] cursor-pointer"
+                    className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] cursor-pointer"
                   >
                     إلغاء
                   </button>
@@ -2699,7 +2949,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   <button
                     type="button"
                     onClick={() => setPendingPublicJoin(null)}
-                    className="min-h-[44px] px-4 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] text-xs font-bold text-[#52574E] cursor-pointer"
+                    className="min-h-[44px] px-4 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] cursor-pointer"
                   >
                     تراجع
                   </button>
@@ -2732,15 +2982,15 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             )}
 
             {publicRoomsLoading && publicRooms.length === 0 ? (
-              <div className="py-10 text-center text-sm font-bold text-[#52574E]">
+              <div className="py-10 text-center text-sm font-bold text-[#52574E] dark:text-[#B5BFB7]">
                 جاري تحميل الغرف العامة المتاحة...
               </div>
             ) : publicRooms.length === 0 ? (
-              <div className="py-10 px-4 text-center space-y-3 bg-[#F7F8F1] rounded-2xl border border-[#E5E8DD]">
-                <p className="text-sm font-bold text-[#1B1F1C]">
+              <div className="py-10 px-4 text-center space-y-3 bg-[#F7F8F1] dark:bg-[#1E2722] rounded-2xl border border-[#E5E8DD] dark:border-[#2B3830]">
+                <p className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   لا توجد غرف عامة متاحة حالياً.
                 </p>
-                <p className="text-xs text-[#52574E]">
+                <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                   يمكنك إنشاء غرفة عامة جديدة ودعوة أي لاعب للانضمام إليك فوراً.
                 </p>
                 <button
@@ -2767,32 +3017,32 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   return (
                     <div
                       key={listing.code}
-                      className="p-4 rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
+                      className="p-4 rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                     >
                       <div className="space-y-1.5 min-w-0">
                         <div className="flex items-center gap-2 flex-wrap">
-                          <span className="font-mono text-sm font-extrabold px-2.5 py-0.5 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] text-[#14543D]">
+                          <span className="font-mono text-sm font-extrabold px-2.5 py-0.5 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#14543D] dark:text-[#5CE0A4]">
                             {listing.code}
                           </span>
                           <StatusBadge tone={listing.hasOpenPlayerSlot ? 'green' : 'orange'}>
                             {statusLabel}
                           </StatusBadge>
-                          <span className="text-[11px] font-bold text-[#52574E] font-mono tabular-nums">
+                          <span className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
                             اللاعبون: {listing.playersCount}/{listing.maxPlayers}
                           </span>
-                          <span className="text-[11px] font-bold text-[#52574E] font-mono tabular-nums">
+                          <span className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
                             ⏱ {listing.timerDuration}ث
                           </span>
                           {listing.spectatorsCount > 0 && (
-                            <span className="text-[11px] font-bold text-[#52574E] font-mono tabular-nums">
+                            <span className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
                               👁 {listing.spectatorsCount}
                             </span>
                           )}
                         </div>
-                        <div className="text-xs sm:text-sm font-bold text-[#1B1F1C] truncate">
-                          المضيف: <span className="text-[#14543D]">{listing.hostName}</span>
+                        <div className="text-xs sm:text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
+                          المضيف: <span className="text-[#14543D] dark:text-[#5CE0A4]">{listing.hostName}</span>
                           {listing.guestName && (
-                            <span className="text-[#52574E] font-normal">
+                            <span className="text-[#52574E] dark:text-[#B5BFB7] font-normal">
                               {' '}• الضيف: {listing.guestName}
                             </span>
                           )}
@@ -2893,19 +3143,19 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         )}
 
         {isSpectator && (
-          <div className="p-4 rounded-2xl bg-[#EAF2EE] border border-[#14543D]/25 text-[#14543D] flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="p-4 rounded-2xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/25 dark:border-[#5CE0A4]/30 text-[#14543D] dark:text-[#5CE0A4] flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-bold">
               <Eye className="w-5 h-5 text-[#F07842] shrink-0" />
               <span>أنت تشاهد هذه الغرفة بوضع المشاهد (للعرض فقط — لا يمكنك تعديل الفئات).</span>
             </div>
-            <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FFFFFF] border border-[#14543D]/15 tabular-nums">
+            <span className="text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#14543D]/15 dark:border-[#5CE0A4]/25 tabular-nums">
               المشاهدون: {spectatorsList.length}
             </span>
           </div>
         )}
 
         {!isHostOnlineNow && isGuest && (
-          <div className="p-4 rounded-2xl bg-amber-50 border border-amber-300 text-amber-900 flex flex-col sm:flex-row items-center justify-between gap-3">
+          <div className="p-4 rounded-2xl bg-amber-50 dark:bg-amber-950/50 border border-amber-300 dark:border-amber-700/60 text-amber-900 dark:text-amber-200 flex flex-col sm:flex-row items-center justify-between gap-3">
             <div className="flex items-center gap-2 text-xs font-bold">
               <AlertCircle className="w-5 h-5 text-amber-600 shrink-0" />
               <span>المضيف ({hostDisplayName}) غير متصل حالياً. يمكنك استلام إدارة الغرفة لبدء التحدي.</span>
@@ -2937,11 +3187,11 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         )}
 
         {/* Room Header Card */}
-        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-4 sm:p-6 md:p-8 space-y-5 shadow-xs">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-4 sm:p-6 md:p-8 space-y-5 shadow-xs">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
             <div>
-              <div className="flex items-center gap-2 text-xs text-[#52574E] flex-wrap">
-                <Radio className="w-3.5 h-3.5 text-[#14543D]" />
+              <div className="flex items-center gap-2 text-xs text-[#52574E] dark:text-[#B5BFB7] flex-wrap">
+                <Radio className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4]" />
                 <span>منافسة ثنائية مباشرة</span>
                 <span>•</span>
                 {currentRoom.visibility === 'public' ? (
@@ -2949,22 +3199,22 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     <Globe className="w-3 h-3" /> غرفة عامة
                   </span>
                 ) : (
-                  <span className="font-bold text-[#52574E] inline-flex items-center gap-1">
+                  <span className="font-bold text-[#52574E] dark:text-[#B5BFB7] inline-flex items-center gap-1">
                     <Lock className="w-3 h-3" /> غرفة خاصة
                   </span>
                 )}
                 <span>•</span>
-                <span className="font-bold text-[#14543D]">المضيف: {hostDisplayName}</span>
+                <span className="font-bold text-[#14543D] dark:text-[#5CE0A4]">المضيف: {hostDisplayName}</span>
                 <span>•</span>
                 {isSpectator ? (
                   <span className="font-bold text-[#F07842]">مشاهد (للعرض فقط)</span>
                 ) : (
-                  <span className="font-bold text-[#1B1F1C]">
+                  <span className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     دورك: {isHost ? 'المضيف 👑' : 'الضيف ⚔️'}
                   </span>
                 )}
               </div>
-              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C] mt-1">
+              <h1 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE] mt-1">
                 صالة اختيار الفئات (6 فئات للمباراة)
               </h1>
             </div>
@@ -2983,7 +3233,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               <button
                 type="button"
                 onClick={handleLeaveRoom}
-                className="min-h-[44px] px-3.5 py-2 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl cursor-pointer flex items-center gap-1.5"
+                className="min-h-[44px] px-3.5 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 rounded-xl cursor-pointer flex items-center gap-1.5"
               >
                 <LogOut className="w-4 h-4" />
                 <span>{isSpectator ? 'مغادرة المشاهدة' : 'مغادرة الغرفة'}</span>
@@ -2991,12 +3241,12 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             </div>
           </div>
 
-          <div className="bg-[#F7F8F1] border border-[#14543D]/20 rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-right">
+          <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 rounded-2xl p-4 sm:p-6 flex flex-col md:flex-row items-center justify-between gap-4 text-center md:text-right">
             <div className="space-y-1">
-              <div className="text-xs font-bold text-[#52574E]">
+              <div className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
                 رمز الغرفة (شاركه مع الضيف للانضمام):
               </div>
-              <div className="font-mono text-3xl sm:text-4xl font-bold tracking-widest text-[#14543D]">
+              <div className="font-mono text-3xl sm:text-4xl font-bold tracking-widest text-[#14543D] dark:text-[#5CE0A4]">
                 {currentRoom.code}
               </div>
             </div>
@@ -3005,7 +3255,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               <button
                 type="button"
                 onClick={handleCopyCode}
-                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FFFFFF] hover:bg-[#EAF2EE] border border-[#E5E8DD] text-xs font-bold text-[#14543D] flex items-center justify-center gap-2 cursor-pointer"
+                className="min-h-[44px] px-4 py-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center gap-2 cursor-pointer"
               >
                 {copiedCode ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
                 <span>{copiedCode ? 'تم نسخ الرمز!' : 'نسخ الرمز'}</span>
@@ -3026,19 +3276,19 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         <div className="grid grid-cols-1 md:grid-cols-2 gap-5">
           {/* HOST CARD */}
           <div
-            className={`bg-[#FFFFFF] border-2 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs ${
+            className={`bg-[#FFFFFF] dark:bg-[#171E1A] border-2 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs ${
               isHost ? 'ring-2 ring-[#14543D]/20' : ''
             }`}
             style={{ borderColor: `${hostTeam.color}65` }}
           >
-            <div className="flex items-center justify-between gap-2 border-b border-[#E5E8DD] pb-3 flex-wrap">
+            <div className="flex items-center justify-between gap-2 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3 flex-wrap">
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   className={`w-2.5 h-2.5 rounded-full shrink-0 ${
                     isHostOnlineNow ? 'bg-emerald-500' : 'bg-amber-400'
                   }`}
                 />
-                <span className="font-display font-bold text-base text-[#1B1F1C] truncate">
+                <span className="font-display font-bold text-base text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                   {hostDisplayName}
                 </span>
                 <StatusBadge tone="green">المضيف 👑</StatusBadge>
@@ -3048,12 +3298,13 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[#F7F8F1] border border-[#E5E8DD] text-[#14543D]">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {isGuest && renderOpponentFriendButton(true)}
+                <span className="text-xs font-bold font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#14543D] dark:text-[#5CE0A4]">
                   {hostPicks.length} / 3
                 </span>
                 {hostConfirmed && (
-                  <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-[#EAF2EE] text-[#14543D] border border-[#14543D]/25 inline-flex items-center gap-1">
+                  <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] border border-[#14543D]/25 dark:border-[#5CE0A4]/30 inline-flex items-center gap-1">
                     <Lock className="w-3 h-3" />
                     مؤكد
                   </span>
@@ -3069,12 +3320,12 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   return (
                     <div
                       key={slotIdx}
-                      className="p-2.5 rounded-xl border border-[#14543D]/30 bg-[#EAF2EE] flex flex-col justify-between min-h-[80px] relative"
+                      className="p-2.5 rounded-xl border border-[#14543D]/30 dark:border-[#5CE0A4]/35 bg-[#EAF2EE] dark:bg-[#143326] flex flex-col justify-between min-h-[80px] relative"
                     >
-                      <div className="text-[10px] font-bold text-[#14543D]/80 line-clamp-1 pl-7">
+                      <div className="text-[10px] font-bold text-[#14543D]/80 dark:text-[#5CE0A4]/80 line-clamp-1 pl-7">
                         {subObj.mainCategory || 'فئة'}
                       </div>
-                      <div className="font-display text-xs sm:text-sm font-bold text-[#14543D] leading-snug line-clamp-2 text-center my-auto">
+                      <div className="font-display text-xs sm:text-sm font-bold text-[#14543D] dark:text-[#5CE0A4] leading-snug line-clamp-2 text-center my-auto">
                         {subObj.name}
                       </div>
                       {isHost && !hostConfirmed && (
@@ -3082,7 +3333,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                           type="button"
                           onClick={() => void handleToggleCategoryPick(subId)}
                           aria-label={`إلغاء اختيار ${subObj.name}`}
-                          className="absolute top-1 left-1 min-w-[28px] min-h-[28px] rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center cursor-pointer"
+                          className="absolute top-1 left-1 min-w-[28px] min-h-[28px] rounded-lg bg-white dark:bg-[#171E1A] hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 flex items-center justify-center cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -3093,7 +3344,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 return (
                   <div
                     key={slotIdx}
-                    className="p-2.5 rounded-xl border border-dashed border-[#E5E8DD] bg-[#F7F8F1] flex flex-col items-center justify-center text-center min-h-[80px] text-[#666B62]"
+                    className="p-2.5 rounded-xl border border-dashed border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] flex flex-col items-center justify-center text-center min-h-[80px] text-[#666B62] dark:text-[#8E9A92]"
                   >
                     <span className="text-xs font-bold">فئة {slotIdx + 1}</span>
                     <span className="text-[10px]">فارغة</span>
@@ -3109,7 +3360,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     type="button"
                     disabled={isConfirmingBusy}
                     onClick={() => void handleConfirmMyCategories(false)}
-                    className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] hover:bg-[#EAF2EE] text-xs font-bold text-[#1B1F1C] flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>تعديل اختياراتي</span>
@@ -3119,7 +3370,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     type="button"
                     disabled={hostPicks.length !== 3 || isConfirmingBusy}
                     onClick={() => void handleConfirmMyCategories(true)}
-                    className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] disabled:bg-[#F3F5E9] disabled:text-[#666B62] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                    className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] disabled:bg-[#F3F5E9] dark:disabled:bg-[#1E2722] disabled:text-[#666B62] dark:disabled:text-[#8E9A92] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>تأكيد اختياراتي ({hostPicks.length}/3)</span>
@@ -3131,12 +3382,12 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
           {/* GUEST CARD */}
           <div
-            className={`bg-[#FFFFFF] border-2 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs ${
+            className={`bg-[#FFFFFF] dark:bg-[#171E1A] border-2 rounded-2xl p-4 sm:p-5 space-y-4 shadow-2xs ${
               isGuest ? 'ring-2 ring-[#F07842]/20' : ''
             }`}
             style={{ borderColor: `${guestTeam.color}65` }}
           >
-            <div className="flex items-center justify-between gap-2 border-b border-[#E5E8DD] pb-3 flex-wrap">
+            <div className="flex items-center justify-between gap-2 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3 flex-wrap">
               <div className="flex items-center gap-2 min-w-0">
                 <span
                   className={`w-2.5 h-2.5 rounded-full shrink-0 ${
@@ -3147,7 +3398,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       : 'bg-gray-300'
                   }`}
                 />
-                <span className="font-display font-bold text-base text-[#1B1F1C] truncate">
+                <span className="font-display font-bold text-base text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                   {hasGuest ? guestDisplayName : 'بانتظار انضمام الضيف...'}
                 </span>
                 <StatusBadge tone="orange">الضيف ⚔️</StatusBadge>
@@ -3157,12 +3408,13 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   </span>
                 )}
               </div>
-              <div className="flex items-center gap-1.5">
-                <span className="text-xs font-bold font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[#F7F8F1] border border-[#E5E8DD] text-[#D9632E]">
+              <div className="flex items-center gap-1.5 flex-wrap">
+                {isHost && hasGuest && renderOpponentFriendButton(true)}
+                <span className="text-xs font-bold font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#D9632E] dark:text-[#FF9E70]">
                   {guestPicks.length} / 3
                 </span>
                 {guestConfirmed && (
-                  <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-[#FEF2EC] text-[#D9632E] border border-[#F07842]/25 inline-flex items-center gap-1">
+                  <span className="text-[11px] font-bold px-2 py-1 rounded-lg bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9632E] dark:text-[#FF9E70] border border-[#F07842]/25 inline-flex items-center gap-1">
                     <Lock className="w-3 h-3" />
                     مؤكد
                   </span>
@@ -3178,12 +3430,12 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   return (
                     <div
                       key={slotIdx}
-                      className="p-2.5 rounded-xl border border-[#F07842]/30 bg-[#FEF2EC] flex flex-col justify-between min-h-[80px] relative"
+                      className="p-2.5 rounded-xl border border-[#F07842]/30 bg-[#FEF2EC] dark:bg-[#2F1D16] flex flex-col justify-between min-h-[80px] relative"
                     >
-                      <div className="text-[10px] font-bold text-[#D9632E] line-clamp-1 pl-7">
+                      <div className="text-[10px] font-bold text-[#D9632E] dark:text-[#FF9E70] line-clamp-1 pl-7">
                         {subObj.mainCategory || 'فئة'}
                       </div>
-                      <div className="font-display text-xs sm:text-sm font-bold text-[#1B1F1C] leading-snug line-clamp-2 text-center my-auto">
+                      <div className="font-display text-xs sm:text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-snug line-clamp-2 text-center my-auto">
                         {subObj.name}
                       </div>
                       {isGuest && !guestConfirmed && (
@@ -3191,7 +3443,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                           type="button"
                           onClick={() => void handleToggleCategoryPick(subId)}
                           aria-label={`إلغاء اختيار ${subObj.name}`}
-                          className="absolute top-1 left-1 min-w-[28px] min-h-[28px] rounded-lg bg-white hover:bg-rose-50 border border-rose-200 text-rose-600 flex items-center justify-center cursor-pointer"
+                          className="absolute top-1 left-1 min-w-[28px] min-h-[28px] rounded-lg bg-white dark:bg-[#171E1A] hover:bg-rose-50 dark:hover:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-rose-600 dark:text-rose-400 flex items-center justify-center cursor-pointer"
                         >
                           <X className="w-3.5 h-3.5" />
                         </button>
@@ -3202,7 +3454,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 return (
                   <div
                     key={slotIdx}
-                    className="p-2.5 rounded-xl border border-dashed border-[#E5E8DD] bg-[#F7F8F1] flex flex-col items-center justify-center text-center min-h-[80px] text-[#666B62]"
+                    className="p-2.5 rounded-xl border border-dashed border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] flex flex-col items-center justify-center text-center min-h-[80px] text-[#666B62] dark:text-[#8E9A92]"
                   >
                     <span className="text-xs font-bold">فئة {slotIdx + 1}</span>
                     <span className="text-[10px]">فارغة</span>
@@ -3218,7 +3470,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     type="button"
                     disabled={isConfirmingBusy}
                     onClick={() => void handleConfirmMyCategories(false)}
-                    className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#E5E8DD] bg-[#F7F8F1] hover:bg-[#FEF2EC] text-xs font-bold text-[#1B1F1C] flex items-center justify-center gap-1.5 cursor-pointer"
+                    className="w-full min-h-[44px] px-4 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center justify-center gap-1.5 cursor-pointer"
                   >
                     <Edit3 className="w-3.5 h-3.5" />
                     <span>تعديل اختياراتي</span>
@@ -3228,7 +3480,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     type="button"
                     disabled={guestPicks.length !== 3 || isConfirmingBusy}
                     onClick={() => void handleConfirmMyCategories(true)}
-                    className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#F07842] hover:bg-[#D9632E] disabled:bg-[#F3F5E9] disabled:text-[#666B62] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
+                    className="w-full min-h-[44px] px-4 py-2 rounded-xl bg-[#F07842] hover:bg-[#D9632E] disabled:bg-[#F3F5E9] dark:disabled:bg-[#1E2722] disabled:text-[#666B62] dark:disabled:text-[#8E9A92] text-white text-xs font-bold flex items-center justify-center gap-1.5 cursor-pointer disabled:cursor-not-allowed"
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     <span>تأكيد اختياراتي ({guestPicks.length}/3)</span>
@@ -3241,8 +3493,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
         {/* Interactive Category Browser */}
         {!isSpectator && myRole && (
-          <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-4 sm:p-6 md:p-8 space-y-5 shadow-xs">
-            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+          <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-4 sm:p-6 md:p-8 space-y-5 shadow-xs">
+            <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
               <div className="space-y-1">
                 <StatusBadge tone={isHost ? 'green' : 'orange'}>
                   <Sparkles className="w-3.5 h-3.5" />
@@ -3252,10 +3504,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       : `اختر 3 فئات (${myPicks.length}/3)`}
                   </span>
                 </StatusBadge>
-                <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C]">
+                <h2 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   قائمة الفئات المتاحة
                 </h2>
-                <p className="text-xs text-[#52574E]">
+                <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                   تظهر اختياراتك واختيارات خصمك مباشرة للطرفين. لا يمكن تكرار نفس الفئة بين اللاعبين.
                 </p>
               </div>
@@ -3275,20 +3527,20 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
             <div className="space-y-3">
               <div className="relative">
-                <Search className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-[#666B62] pointer-events-none" />
+                <Search className="w-4 h-4 absolute right-3.5 top-1/2 -translate-y-1/2 text-[#666B62] dark:text-[#8E9A92] pointer-events-none" />
                 <input
                   type="text"
                   value={categorySearchQuery}
                   onChange={(e) => setCategorySearchQuery(e.target.value)}
                   placeholder="ابحث عن فئة معينة..."
-                  className="w-full min-h-[44px] pr-10 pl-10 py-2.5 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] focus:bg-[#FFFFFF] focus:border-[#F07842] text-xs font-bold text-[#1B1F1C] outline-none"
+                  className="w-full min-h-[44px] pr-10 pl-10 py-2.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] focus:bg-[#FFFFFF] dark:focus:bg-[#171E1A] focus:border-[#F07842] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] outline-none"
                 />
                 {categorySearchQuery && (
                   <button
                     type="button"
                     onClick={() => setCategorySearchQuery('')}
                     aria-label="مسح البحث"
-                    className="absolute left-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] rounded-lg hover:bg-[#E5E8DD]/60 text-xs text-[#52574E] flex items-center justify-center cursor-pointer"
+                    className="absolute left-1.5 top-1/2 -translate-y-1/2 min-w-[36px] min-h-[36px] rounded-lg hover:bg-[#E5E8DD]/60 text-xs text-[#52574E] dark:text-[#B5BFB7] flex items-center justify-center cursor-pointer"
                   >
                     <X className="w-3.5 h-3.5" />
                   </button>
@@ -3302,7 +3554,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 cursor-pointer ${
                     categoryFilterMainId === 'all'
                       ? 'bg-[#14543D] text-white'
-                      : 'bg-[#F7F8F1] border border-[#E5E8DD] text-[#1B1F1C]'
+                      : 'bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE]'
                   }`}
                 >
                   الكل ({activeSubcategories.length})
@@ -3320,12 +3572,12 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       className={`min-h-[44px] px-3.5 py-2 rounded-xl text-xs font-bold shrink-0 cursor-pointer flex items-center gap-1.5 ${
                         categoryFilterMainId === m.id
                           ? 'bg-[#14543D] text-white'
-                          : 'bg-[#F7F8F1] border border-[#E5E8DD] text-[#1B1F1C]'
+                          : 'bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE]'
                       }`}
                     >
                       <span>{m.name}</span>
                       {m.isComingSoon && (
-                        <span className="px-1.5 py-0.5 rounded bg-[#F07842]/20 text-[#D9632E] text-[10px]">
+                        <span className="px-1.5 py-0.5 rounded bg-[#F07842]/20 text-[#D9632E] dark:text-[#FF9E70] text-[10px]">
                           قريباً
                         </span>
                       )}
@@ -3355,14 +3607,14 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       key={sub.id}
                       type="button"
                       onClick={() => triggerComingSoonAlert()}
-                      className="p-3.5 rounded-2xl border-2 border-dashed border-[#D4D9CC] bg-[#F7F8F1] text-center cursor-not-allowed flex flex-col justify-between min-h-[112px] opacity-80"
+                      className="p-3.5 rounded-2xl border-2 border-dashed border-[#D4D9CC] bg-[#F7F8F1] dark:bg-[#1E2722] text-center cursor-not-allowed flex flex-col justify-between min-h-[112px] opacity-80"
                     >
                       <div className="flex items-center justify-between text-[11px] font-bold">
-                        <span className="text-[#52574E] truncate">{sub.mainCategory}</span>
+                        <span className="text-[#52574E] dark:text-[#B5BFB7] truncate">{sub.mainCategory}</span>
                         <span className="px-2 py-0.5 rounded bg-[#F07842] text-white text-[10px]">قريباً</span>
                       </div>
-                      <div className="font-display text-sm font-bold text-[#1B1F1C]">{sub.name}</div>
-                      <div className="text-[11px] font-bold text-[#D9632E]">غير متاحة</div>
+                      <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{sub.name}</div>
+                      <div className="text-[11px] font-bold text-[#D9632E] dark:text-[#FF9E70]">غير متاحة</div>
                     </button>
                   );
                 }
@@ -3375,34 +3627,34 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     onClick={() => void handleToggleCategoryPick(sub.id)}
                     className={`p-3.5 rounded-2xl border-2 text-center transition-colors flex flex-col justify-between min-h-[112px] ${
                       pickedByMe
-                        ? 'bg-[#EAF2EE] border-[#14543D] ring-2 ring-[#14543D]/15 cursor-pointer'
+                        ? 'bg-[#EAF2EE] dark:bg-[#143326] border-[#14543D] dark:border-[#5CE0A4]/50 ring-2 ring-[#14543D]/15 cursor-pointer'
                         : pickedByOpponent
-                        ? 'bg-[#FEF2EC]/70 border-[#F07842]/35 opacity-80 cursor-not-allowed'
+                        ? 'bg-[#FEF2EC]/70 dark:bg-[#2F1D16]/70 border-[#F07842]/35 opacity-80 cursor-not-allowed'
                         : amIConfirmed
-                        ? 'bg-[#F7F8F1] border-[#E5E8DD] opacity-65 cursor-not-allowed'
-                        : 'bg-[#FFFFFF] border-[#E5E8DD] hover:border-[#14543D]/50 hover:bg-[#F7F8F1] cursor-pointer'
+                        ? 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] opacity-65 cursor-not-allowed'
+                        : 'bg-[#FFFFFF] dark:bg-[#171E1A] border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#14543D]/50 hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] cursor-pointer'
                     }`}
                   >
                     <div className="flex items-center justify-between gap-1 text-[11px]">
-                      <span className="text-[#14543D] font-bold truncate">{sub.mainCategory}</span>
+                      <span className="text-[#14543D] dark:text-[#5CE0A4] font-bold truncate">{sub.mainCategory}</span>
                       {isToggling && (
-                        <span className="w-3.5 h-3.5 border-2 border-[#14543D] border-t-transparent rounded-full animate-spin" />
+                        <span className="w-3.5 h-3.5 border-2 border-[#14543D] dark:border-[#5CE0A4]/50 border-t-transparent rounded-full animate-spin" />
                       )}
                     </div>
-                    <div className="font-display text-sm font-bold text-[#1B1F1C] leading-snug line-clamp-2 my-auto py-1">
+                    <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-snug line-clamp-2 my-auto py-1">
                       {sub.name}
                     </div>
                     <div className="pt-1 flex items-center justify-center gap-1">
                       {pickedByMe ? (
-                        <span className="text-[11px] text-[#14543D] font-bold inline-flex items-center gap-0.5">
+                        <span className="text-[11px] text-[#14543D] dark:text-[#5CE0A4] font-bold inline-flex items-center gap-0.5">
                           <Check className="w-3.5 h-3.5" /> اختيارك
                         </span>
                       ) : pickedByOpponent ? (
-                        <span className="text-[11px] text-[#D9632E] font-bold inline-flex items-center gap-0.5">
+                        <span className="text-[11px] text-[#D9632E] dark:text-[#FF9E70] font-bold inline-flex items-center gap-0.5">
                           <Lock className="w-3 h-3" /> اختارها الخصم
                         </span>
                       ) : (
-                        <span className="text-[11px] font-bold text-[#52574E]">
+                        <span className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
                           {myPicks.length >= 3 ? 'اكتملت فئاتك' : '+ اختيار'}
                         </span>
                       )}
@@ -3416,17 +3668,17 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   key={mainCat.id}
                   type="button"
                   onClick={() => triggerComingSoonAlert()}
-                  className="p-3 rounded-2xl border-2 border-dashed border-[#D4D9CC] bg-[#F7F8F1] text-right cursor-not-allowed flex flex-col justify-between min-h-[112px] opacity-85"
+                  className="p-3 rounded-2xl border-2 border-dashed border-[#D4D9CC] bg-[#F7F8F1] dark:bg-[#1E2722] text-right cursor-not-allowed flex flex-col justify-between min-h-[112px] opacity-85"
                 >
                   <div className="flex items-center justify-between gap-1">
-                    <span className="font-display text-xs font-bold text-[#1B1F1C] truncate">
+                    <span className="font-display text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                       {mainCat.name}
                     </span>
                     <span className="px-2 py-0.5 rounded bg-[#F07842] text-white text-[10px] font-bold">
                       قريباً
                     </span>
                   </div>
-                  <div className="text-[10px] font-bold text-[#D9632E]">غير متاحة حالياً</div>
+                  <div className="text-[10px] font-bold text-[#D9632E] dark:text-[#FF9E70]">غير متاحة حالياً</div>
                 </button>
               ))}
             </div>
@@ -3434,20 +3686,20 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         )}
 
         {/* Match Start Checklist */}
-        <div className="bg-[#FFFFFF] border-2 border-[#14543D]/25 rounded-3xl p-4 sm:p-6 md:p-8 space-y-4 shadow-xs">
-          <h3 className="font-display text-base font-bold text-[#1B1F1C]">
+        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border-2 border-[#14543D]/25 dark:border-[#5CE0A4]/30 rounded-3xl p-4 sm:p-6 md:p-8 space-y-4 shadow-xs">
+          <h3 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             شروط انطلاق المنافسة:
           </h3>
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs font-bold">
-            <div className="p-2.5 rounded-xl bg-[#EAF2EE] text-[#14543D] border border-[#14543D]/25 flex items-center gap-1.5">
+            <div className="p-2.5 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] border border-[#14543D]/25 dark:border-[#5CE0A4]/30 flex items-center gap-1.5">
               <Check className="w-4 h-4 shrink-0" />
               <span>1. المضيف جاهز</span>
             </div>
             <div
               className={`p-2.5 rounded-xl border flex items-center gap-1.5 ${
                 hasGuest
-                  ? 'bg-[#EAF2EE] text-[#14543D] border-[#14543D]/25'
-                  : 'bg-amber-50 text-amber-800 border-amber-200'
+                  ? 'bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] border-[#14543D]/25 dark:border-[#5CE0A4]/30'
+                  : 'bg-amber-50 dark:bg-amber-950/50 text-amber-800 dark:text-amber-200 border-amber-200 dark:border-amber-800/60'
               }`}
             >
               {hasGuest ? <Check className="w-4 h-4 shrink-0" /> : <Clock className="w-4 h-4 shrink-0" />}
@@ -3456,8 +3708,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             <div
               className={`p-2.5 rounded-xl border flex items-center gap-1.5 ${
                 hostPicks.length === 3 && hostConfirmed
-                  ? 'bg-[#EAF2EE] text-[#14543D] border-[#14543D]/25'
-                  : 'bg-[#F7F8F1] text-[#52574E] border-[#E5E8DD]'
+                  ? 'bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] border-[#14543D]/25 dark:border-[#5CE0A4]/30'
+                  : 'bg-[#F7F8F1] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border-[#E5E8DD] dark:border-[#2B3830]'
               }`}
             >
               {hostPicks.length === 3 && hostConfirmed ? (
@@ -3470,8 +3722,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             <div
               className={`p-2.5 rounded-xl border flex items-center gap-1.5 ${
                 guestPicks.length === 3 && guestConfirmed
-                  ? 'bg-[#EAF2EE] text-[#14543D] border-[#14543D]/25'
-                  : 'bg-[#F7F8F1] text-[#52574E] border-[#E5E8DD]'
+                  ? 'bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] border-[#14543D]/25 dark:border-[#5CE0A4]/30'
+                  : 'bg-[#F7F8F1] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border-[#E5E8DD] dark:border-[#2B3830]'
               }`}
             >
               {guestPicks.length === 3 && guestConfirmed ? (
@@ -3483,8 +3735,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             </div>
           </div>
 
-          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-[#E5E8DD]">
-            <div className="text-xs text-[#52574E]">
+          <div className="pt-2 flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 border-t border-[#E5E8DD] dark:border-[#2B3830]">
+            <div className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               {!hasGuest
                 ? 'بانتظار دخول الضيف برمز الغرفة أعلاه.'
                 : !isBothCategoriesConfirmed
@@ -3500,7 +3752,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 className={`w-full sm:w-auto min-h-[48px] px-7 py-3 text-sm sm:text-base font-bold rounded-xl transition-colors flex items-center justify-center gap-2 shrink-0 ${
                   isBothCategoriesConfirmed && !loading
                     ? 'bg-[#14543D] text-white hover:bg-[#0E3F2D] cursor-pointer shadow-sm'
-                    : 'bg-[#F3F5E9] text-[#666B62] border border-[#E5E8DD] cursor-not-allowed'
+                    : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#666B62] dark:text-[#8E9A92] border border-[#E5E8DD] dark:border-[#2B3830] cursor-not-allowed'
                 }`}
               >
                 {loading ? (
@@ -3513,7 +3765,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 )}
               </button>
             ) : (
-              <div className="text-xs font-bold text-[#14543D] bg-[#EAF2EE] px-4 py-3 rounded-xl border border-[#14543D]/20 text-center">
+              <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] bg-[#EAF2EE] dark:bg-[#143326] px-4 py-3 rounded-xl border border-[#14543D]/20 dark:border-[#5CE0A4]/30 text-center">
                 {isBothCategoriesConfirmed
                   ? 'تم تأكيد الاختيارات — بانتظار المضيف لبدء المباراة 🚀'
                   : isSpectator
@@ -3614,33 +3866,33 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           </AnimatePresence>
 
           {toastNotification && !onlineAnswerFeedback && (
-            <div className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md bg-[#1B1F1C] text-[#FFFFFF] px-4 py-2.5 rounded-2xl shadow-lg border border-white/15 text-xs font-bold flex items-center justify-center gap-2 text-center">
+            <div className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md bg-[#1B1F1C] dark:bg-[#26322B] text-[#FFFFFF] px-4 py-2.5 rounded-2xl shadow-lg border border-white/15 text-xs font-bold flex items-center justify-center gap-2 text-center">
               <BellRing className="w-4 h-4 text-[#F07842] shrink-0" />
               <span>{toastNotification}</span>
             </div>
           )}
 
           {/* Top Bar & Scoreboard */}
-          <section className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-xs space-y-4">
-            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-3.5">
+          <section className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-xs space-y-4">
+            <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3.5">
               <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F7F8F1] border border-[#E5E8DD] text-xs font-bold text-[#1B1F1C]">
+                <span className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   <span className="w-2 h-2 rounded-full bg-[#F07842]" />
                   <span>غرفة:</span>
                   <span className="font-mono">{currentRoom.code}</span>
                 </span>
-                <span className="text-xs font-bold text-[#14543D] bg-[#EAF2EE] px-2.5 py-1 rounded-lg">
+                <span className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] bg-[#EAF2EE] dark:bg-[#143326] px-2.5 py-1 rounded-lg">
                   {isHost
                     ? 'أنت المضيف 👑'
                     : isGuest
                     ? 'أنت الضيف ⚔️'
                     : 'مشاهد (للعرض فقط)'}
                 </span>
-                <span className="text-xs text-[#52574E] font-mono tabular-nums bg-[#F7F8F1] border border-[#E5E8DD] px-2.5 py-1 rounded-lg">
+                <span className="text-xs text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] px-2.5 py-1 rounded-lg">
                   المتبقي: {remainingOnlineTiles} / {totalPlayableTiles}
                 </span>
                 {spectatorsList.length > 0 && (
-                  <span className="inline-flex items-center gap-1 text-xs font-bold text-[#14543D] tabular-nums bg-[#EAF2EE] px-2.5 py-1 rounded-lg">
+                  <span className="inline-flex items-center gap-1 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] tabular-nums bg-[#EAF2EE] dark:bg-[#143326] px-2.5 py-1 rounded-lg">
                     <Eye className="w-3.5 h-3.5 text-[#F07842]" />
                     <span>{spectatorsList.length}</span>
                   </span>
@@ -3662,7 +3914,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 <button
                   type="button"
                   onClick={() => soundFX.toggle()}
-                  className="min-h-[44px] sm:min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 border bg-[#F7F8F1] border-[#E5E8DD] text-[#1B1F1C]"
+                  className="min-h-[44px] sm:min-h-[40px] px-3 py-1.5 text-xs font-bold rounded-xl cursor-pointer flex items-center gap-1.5 border bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE]"
                 >
                   {soundEnabled ? <Volume2 className="w-3.5 h-3.5" /> : <VolumeX className="w-3.5 h-3.5" />}
                   <span>{soundEnabled ? 'الأصوات' : 'مكتوم'}</span>
@@ -3681,7 +3933,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         .catch((e) => handleRoomActionError(e, 'تعذر إنهاء المباراة.'))
                         .finally(() => setIsFinishingGame(false));
                     }}
-                    className="min-h-[44px] sm:min-h-[40px] px-3.5 py-1.5 text-xs font-bold text-white bg-[#1B1F1C] hover:bg-[#2F3530] disabled:opacity-60 rounded-xl cursor-pointer flex items-center gap-1.5"
+                    className="min-h-[44px] sm:min-h-[40px] px-3.5 py-1.5 text-xs font-bold text-white bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2F3530] disabled:opacity-60 rounded-xl cursor-pointer flex items-center gap-1.5"
                   >
                     <Trophy className="w-3.5 h-3.5 text-[#F07842]" />
                     <span>{isFinishingGame ? 'جاري الإنهاء...' : 'إنهاء المباراة'}</span>
@@ -3691,7 +3943,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 <button
                   type="button"
                   onClick={handleLeaveRoom}
-                  className="min-h-[44px] sm:min-h-[40px] px-3 py-1.5 text-xs font-bold text-rose-700 bg-rose-50 hover:bg-rose-100 rounded-xl cursor-pointer flex items-center gap-1"
+                  className="min-h-[44px] sm:min-h-[40px] px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 rounded-xl cursor-pointer flex items-center gap-1"
                 >
                   <LogOut className="w-3.5 h-3.5" />
                   <span>خروج</span>
@@ -3705,10 +3957,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               <div
                 className={`relative overflow-hidden p-4 rounded-2xl border-2 transition-all flex items-center justify-between gap-3 ${
                   activeTurnRole === 'host'
-                    ? 'bg-[#FFFDF9] shadow-md'
-                    : 'bg-[#F7F8F1]/80 border-[#E5E8DD] opacity-90'
+                    ? 'bg-[#FFFDF9] dark:bg-[#1E2722] shadow-md'
+                    : 'bg-[#F7F8F1]/80 dark:bg-[#1E2722]/80 border-[#E5E8DD] dark:border-[#2B3830] opacity-90'
                 }`}
-                style={{ borderColor: activeTurnRole === 'host' ? hostTeam.color : '#E5E8DD' }}
+                style={{ borderColor: activeTurnRole === 'host' ? hostTeam.color : isDark ? '#2B3830' : '#E5E8DD' }}
               >
                 <span
                   aria-hidden="true"
@@ -3722,10 +3974,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         isHostOnlineNow ? 'bg-emerald-500' : 'bg-amber-400'
                       }`}
                     />
-                    <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] truncate">
+                    <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                       {hostDisplayName}
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#EAF2EE] text-[#14543D]">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]">
                       المضيف
                     </span>
                     {isHost && (
@@ -3734,12 +3986,15 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       </span>
                     )}
                   </div>
-                  {activeTurnRole === 'host' && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#14543D] bg-[#EAF2EE] px-2.5 py-0.5 rounded-md">
-                      <Sparkles className="w-3 h-3 text-[#F07842]" />
-                      <span>الدور الحالي</span>
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {activeTurnRole === 'host' && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4] bg-[#EAF2EE] dark:bg-[#143326] px-2.5 py-0.5 rounded-md">
+                        <Sparkles className="w-3 h-3 text-[#F07842]" />
+                        <span>الدور الحالي</span>
+                      </span>
+                    )}
+                    {isGuest && renderOpponentFriendButton(true)}
+                  </div>
                 </div>
                 <div className="text-left shrink-0">
                   <AnimatedScoreCounter
@@ -3748,9 +4003,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     motionEnabled={effects.motion && effects.correct}
                     showDeltaBadge={effects.correct}
                     className="font-mono tabular-nums text-3xl font-extrabold leading-none"
-                    style={{ color: hostTeam.color }}
+                    style={{ color: getAdaptiveTextColor(hostTeam.color, isDark) }}
                   />
-                  <div className="text-[10px] font-medium text-[#52574E] mt-1">نقطة</div>
+                  <div className="text-[10px] font-medium text-[#52574E] dark:text-[#B5BFB7] mt-1">نقطة</div>
                 </div>
               </div>
 
@@ -3758,10 +4013,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               <div
                 className={`relative overflow-hidden p-4 rounded-2xl border-2 transition-all flex items-center justify-between gap-3 ${
                   activeTurnRole === 'guest'
-                    ? 'bg-[#FFFDF9] shadow-md'
-                    : 'bg-[#F7F8F1]/80 border-[#E5E8DD] opacity-90'
+                    ? 'bg-[#FFFDF9] dark:bg-[#1E2722] shadow-md'
+                    : 'bg-[#F7F8F1]/80 dark:bg-[#1E2722]/80 border-[#E5E8DD] dark:border-[#2B3830] opacity-90'
                 }`}
-                style={{ borderColor: activeTurnRole === 'guest' ? guestTeam.color : '#E5E8DD' }}
+                style={{ borderColor: activeTurnRole === 'guest' ? guestTeam.color : isDark ? '#2B3830' : '#E5E8DD' }}
               >
                 <span
                   aria-hidden="true"
@@ -3775,10 +4030,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         isGuestOnlineNow ? 'bg-emerald-500' : 'bg-amber-400'
                       }`}
                     />
-                    <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] truncate">
+                    <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                       {guestDisplayName}
                     </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#FEF2EC] text-[#D9632E]">
+                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9632E] dark:text-[#FF9E70]">
                       الضيف
                     </span>
                     {isGuest && (
@@ -3787,12 +4042,15 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       </span>
                     )}
                   </div>
-                  {activeTurnRole === 'guest' && (
-                    <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#D9632E] bg-[#FEF2EC] px-2.5 py-0.5 rounded-md">
-                      <Sparkles className="w-3 h-3 text-[#F07842]" />
-                      <span>الدور الحالي</span>
-                    </span>
-                  )}
+                  <div className="flex items-center gap-2 flex-wrap">
+                    {activeTurnRole === 'guest' && (
+                      <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#D9632E] dark:text-[#FF9E70] bg-[#FEF2EC] dark:bg-[#2F1D16] px-2.5 py-0.5 rounded-md">
+                        <Sparkles className="w-3 h-3 text-[#F07842]" />
+                        <span>الدور الحالي</span>
+                      </span>
+                    )}
+                    {isHost && hasGuest && renderOpponentFriendButton(true)}
+                  </div>
                 </div>
                 <div className="text-left shrink-0">
                   <AnimatedScoreCounter
@@ -3801,9 +4059,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     motionEnabled={effects.motion && effects.correct}
                     showDeltaBadge={effects.correct}
                     className="font-mono tabular-nums text-3xl font-extrabold leading-none"
-                    style={{ color: guestTeam.color }}
+                    style={{ color: getAdaptiveTextColor(guestTeam.color, isDark) }}
                   />
-                  <div className="text-[10px] font-medium text-[#52574E] mt-1">نقطة</div>
+                  <div className="text-[10px] font-medium text-[#52574E] dark:text-[#B5BFB7] mt-1">نقطة</div>
                 </div>
               </div>
             </div>
@@ -3818,8 +4076,12 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 transition={{ duration: 0.22 }}
                 className="rounded-2xl p-3 sm:p-4 border flex flex-col sm:flex-row items-center justify-between gap-2"
                 style={{
-                  backgroundColor: isMyTurn ? '#EAF2EE' : '#F7F8F1',
-                  borderColor: isMyTurn ? '#14543D' : '#E5E8DD',
+                  backgroundColor: isMyTurn
+                    ? isDark ? '#143326' : '#EAF2EE'
+                    : isDark ? '#1E2722' : '#F7F8F1',
+                  borderColor: isMyTurn
+                    ? isDark ? 'rgba(92, 224, 164, 0.45)' : '#14543D'
+                    : isDark ? '#2B3830' : '#E5E8DD',
                 }}
               >
                 <div className="flex items-center gap-2.5 text-center sm:text-right">
@@ -3830,19 +4092,19 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     <ArrowLeftRight className="w-4 h-4" />
                   </span>
                   <div>
-                    <div className="font-display text-sm sm:text-base font-bold text-[#1B1F1C]">
+                    <div className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {isMyTurn
                         ? 'دورك الآن! اختر سؤالاً من اللوحة'
                         : `الدور الآن: ${currentTurnPlayerName} (${activeTurnRole === 'host' ? 'المضيف' : 'الضيف'})`}
                     </div>
-                    <div className="text-[11px] text-[#52574E]">
+                    <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                       {isMyTurn
                         ? 'اضغط على قيمة النقاط المناسبة ليظهر السؤال لك ولخصمك ثم أرسل إجابتك.'
                         : 'لوحة الأسئلة للعرض فقط حتى يختار خصمك ويجيب على سؤاله.'}
                     </div>
                   </div>
                 </div>
-                <span className="font-mono tabular-nums text-xs font-bold px-3 py-1 rounded-lg bg-white border border-[#E5E8DD] text-[#1B1F1C] shrink-0">
+                <span className="font-mono tabular-nums text-xs font-bold px-3 py-1 rounded-lg bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] shrink-0">
                   الدور #{currentRoom.turnNumber || 1}
                 </span>
               </motion.div>
@@ -3853,12 +4115,12 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               <div
                 className={`rounded-2xl p-3 sm:p-4 border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-2 text-xs ${
                   currentRoom.lastResolvedTurn.isCorrect
-                    ? 'bg-[#EAF2EE]/65 border-[#14543D]/25'
-                    : 'bg-[#FEF2EC]/65 border-[#F07842]/25'
+                    ? 'bg-[#EAF2EE]/65 dark:bg-[#143326]/65 border-[#14543D]/25 dark:border-[#5CE0A4]/30'
+                    : 'bg-[#FEF2EC]/65 dark:bg-[#2F1D16]/65 border-[#F07842]/25'
                 }`}
               >
                 <div className="space-y-0.5">
-                  <div className="font-bold text-[#1B1F1C] flex items-center gap-1.5 flex-wrap">
+                  <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5 flex-wrap">
                     <span>آخر جولة:</span>
                     <span>{currentRoom.lastResolvedTurn.actorName}</span>
                     <span>•</span>
@@ -3878,9 +4140,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         : 'خاطئة (0)'}
                     </span>
                   </div>
-                  <div className="text-[#52574E]">
+                  <div className="text-[#52574E] dark:text-[#B5BFB7]">
                     الإجابة المرسلة: «{currentRoom.lastResolvedTurn.submittedAnswer}» — الإجابة المعتمدة:{' '}
-                    <strong className="text-[#1B1F1C]">
+                    <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {currentRoom.lastResolvedTurn.correctAnswer}
                     </strong>
                   </div>
@@ -3892,7 +4154,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           {/* 6-Category × 5-Tier Board */}
           <section
             aria-label="لوحة الأسئلة المباشرة"
-            className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-3 sm:p-5 lg:p-6 shadow-xs space-y-4"
+            className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-3 sm:p-5 lg:p-6 shadow-xs space-y-4"
           >
             {/* Mobile / Tablet 2-3 Columns */}
             <div className="grid grid-cols-2 md:grid-cols-3 gap-3 lg:hidden">
@@ -3902,25 +4164,31 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   subcategoryName: col.subName,
                   mainCategoryName: col.mainCategoryName,
                 });
+                const colSurface = getAdaptiveCategorySurface(
+                  col.accentColor,
+                  col.bgTint,
+                  col.borderTint,
+                  isDark
+                );
                 return (
                   <div key={`mob_${cIdx}`} className="flex flex-col gap-2 min-w-0">
                     <div
                       className="relative overflow-hidden rounded-2xl p-2.5 border text-center flex flex-col items-center justify-between gap-1.5 min-h-[100px]"
-                      style={{ backgroundColor: col.bgTint, borderColor: col.borderTint }}
+                      style={{ backgroundColor: colSurface.backgroundColor, borderColor: colSurface.borderColor }}
                     >
                       <span
                         aria-hidden="true"
                         className="absolute inset-x-0 top-0 h-1"
                         style={{ backgroundColor: isWkCol ? '#F07842' : col.accentColor }}
                       />
-                      <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[#14543D] max-w-full pt-0.5">
-                        <CategoryIcon iconName={col.iconName} color={col.accentColor} className="w-3.5 h-3.5 shrink-0" />
+                      <div className="flex items-center justify-center gap-1 text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4] max-w-full pt-0.5">
+                        <CategoryIcon iconName={col.iconName} color={colSurface.accentTextColor} className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">{col.mainCategoryName}</span>
                       </div>
-                      <div className="font-display font-bold text-sm text-[#1B1F1C] line-clamp-2 leading-snug">
+                      <div className="font-display font-bold text-sm text-[#1B1F1C] dark:text-[#F1F4EE] line-clamp-2 leading-snug">
                         {col.subName}
                       </div>
-                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFFFFF]/90 border border-[#E5E8DD] text-[10px] font-bold text-[#1B1F1C] max-w-full">
+                      <div className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-[#FFFFFF]/90 dark:bg-[#171E1A]/90 border border-[#E5E8DD] dark:border-[#2B3830] text-[10px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] max-w-full">
                         <span className="w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: col.ownerColor }} />
                         <span className="truncate">{col.ownerLabel}</span>
                       </div>
@@ -3949,12 +4217,12 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                             onClick={() => void handleTurnTileClick(col.subId, col.subName, points, tileKey)}
                             className={`min-h-[46px] h-12 rounded-xl border font-mono tabular-nums text-base font-extrabold transition-all flex items-center justify-center gap-1 select-none ${
                               isUsed
-                                ? 'bg-[#F3F5E9]/70 border-[#E5E8DD]/70 text-[#666B62]/60 cursor-not-allowed'
+                                ? 'bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border-[#E5E8DD]/70 dark:border-[#2B3830]/70 text-[#666B62]/60 dark:text-[#8E9A92]/60 cursor-not-allowed'
                                 : isActiveSelected
-                                ? 'bg-[#FEF2EC] border-[#F07842] text-[#D9602B] ring-2 ring-[#F07842]/30'
+                                ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-[#F07842] text-[#D9602B] dark:text-[#FF9E70] ring-2 ring-[#F07842]/30'
                                 : canClick
-                                ? 'bg-[#F7F8F1] hover:bg-[#F07842] border-[#E5E8DD] hover:border-[#F07842] text-[#1B1F1C] hover:text-white cursor-pointer active:scale-[0.98]'
-                                : 'bg-[#F7F8F1] border-[#E5E8DD] text-[#1B1F1C]/75 cursor-not-allowed'
+                                ? 'bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#F07842] border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842] text-[#1B1F1C] dark:text-[#F1F4EE] hover:text-white cursor-pointer active:scale-[0.98]'
+                                : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C]/75 dark:text-[#F1F4EE]/75 cursor-not-allowed'
                             }`}
                           >
                             {isUsed ? (
@@ -3990,25 +4258,31 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     subcategoryName: col.subName,
                     mainCategoryName: col.mainCategoryName,
                   });
+                  const colSurface = getAdaptiveCategorySurface(
+                    col.accentColor,
+                    col.bgTint,
+                    col.borderTint,
+                    isDark
+                  );
                   return (
                     <div
                       key={idx}
                       className="relative overflow-hidden rounded-2xl p-3.5 border text-center flex flex-col items-center justify-between gap-2 min-h-[118px]"
-                      style={{ backgroundColor: col.bgTint, borderColor: col.borderTint }}
+                      style={{ backgroundColor: colSurface.backgroundColor, borderColor: colSurface.borderColor }}
                     >
                       <span
                         aria-hidden="true"
                         className="absolute inset-x-0 top-0 h-1"
                         style={{ backgroundColor: isWkCol ? '#F07842' : col.accentColor }}
                       />
-                      <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#14543D] pt-0.5">
-                        <CategoryIcon iconName={col.iconName} color={col.accentColor} className="w-3.5 h-3.5 shrink-0" />
+                      <div className="flex items-center justify-center gap-1.5 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] pt-0.5">
+                        <CategoryIcon iconName={col.iconName} color={colSurface.accentTextColor} className="w-3.5 h-3.5 shrink-0" />
                         <span className="truncate">{col.mainCategoryName}</span>
                       </div>
-                      <div className="font-display font-bold text-sm sm:text-base text-[#1B1F1C] leading-snug line-clamp-2">
+                      <div className="font-display font-bold text-sm sm:text-base text-[#1B1F1C] dark:text-[#F1F4EE] leading-snug line-clamp-2">
                         {col.subName}
                       </div>
-                      <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#FFFFFF]/90 border border-[#E5E8DD] text-[10px] font-bold text-[#1B1F1C] max-w-full">
+                      <div className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-md bg-[#FFFFFF]/90 dark:bg-[#171E1A]/90 border border-[#E5E8DD] dark:border-[#2B3830] text-[10px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] max-w-full">
                         <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: col.ownerColor }} />
                         <span className="truncate max-w-[110px]">{col.ownerLabel}</span>
                       </div>
@@ -4045,12 +4319,12 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                           onClick={() => void handleTurnTileClick(col.subId, col.subName, points, tileKey)}
                           className={`h-18 md:h-20 rounded-2xl border font-mono tabular-nums text-xl md:text-2xl font-extrabold transition-all duration-150 flex flex-col items-center justify-center select-none ${
                             isUsed
-                              ? 'bg-[#F3F5E9]/70 border-[#E5E8DD]/70 text-[#666B62]/60 cursor-not-allowed'
+                              ? 'bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border-[#E5E8DD]/70 dark:border-[#2B3830]/70 text-[#666B62]/60 dark:text-[#8E9A92]/60 cursor-not-allowed'
                               : isActiveSelected
-                              ? 'bg-[#FEF2EC] border-[#F07842] text-[#D9602B] ring-2 ring-[#F07842]/30 shadow-sm'
+                              ? 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-[#F07842] text-[#D9602B] dark:text-[#FF9E70] ring-2 ring-[#F07842]/30 shadow-sm'
                               : canClick
-                              ? 'bg-[#F7F8F1] hover:bg-[#F07842] border-[#E5E8DD] hover:border-[#F07842] text-[#1B1F1C] hover:text-white hover:-translate-y-0.5 hover:shadow-md cursor-pointer'
-                              : 'bg-[#F7F8F1] border-[#E5E8DD] text-[#1B1F1C]/75 cursor-not-allowed'
+                              ? 'bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#F07842] border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842] text-[#1B1F1C] dark:text-[#F1F4EE] hover:text-white hover:-translate-y-0.5 hover:shadow-md cursor-pointer'
+                              : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C]/75 dark:text-[#F1F4EE]/75 cursor-not-allowed'
                           }`}
                         >
                           {isUsed ? (
@@ -4075,21 +4349,21 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           </section>
 
           {/* Live Chronological Events & Answers History */}
-          <section className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-4 sm:p-5 shadow-xs space-y-3">
+          <section className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-4 sm:p-5 shadow-xs space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <History className="w-4 h-4 text-[#14543D]" />
-                <h2 className="font-display text-sm sm:text-base font-bold text-[#1B1F1C]">
+                <History className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
+                <h2 className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   سجل الأحداث والإجابات المباشر
                 </h2>
               </div>
-              <span className="text-[11px] font-mono tabular-nums text-[#52574E]">
+              <span className="text-[11px] font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                 {recentEvents.length} حدث
               </span>
             </div>
 
             {recentEvents.length === 0 ? (
-              <p className="text-xs text-[#52574E]">ستظهر جميع الاختيارات والإجابات والنتائج هنا مباشرة.</p>
+              <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">ستظهر جميع الاختيارات والإجابات والنتائج هنا مباشرة.</p>
             ) : (
               <div className="space-y-2 max-h-60 overflow-y-auto pr-1">
                 {recentEvents.map((ev, idx) => (
@@ -4098,21 +4372,21 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     className={`p-3 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-2 ${
                       ev.type === 'answer_submitted'
                         ? ev.isCorrect
-                          ? 'bg-[#EAF2EE]/55 border-[#14543D]/25'
-                          : 'bg-[#FEF2EC]/55 border-[#F07842]/25'
-                        : 'bg-[#F7F8F1] border-[#E5E8DD]'
+                          ? 'bg-[#EAF2EE]/55 dark:bg-[#143326]/55 border-[#14543D]/25 dark:border-[#5CE0A4]/30'
+                          : 'bg-[#FEF2EC]/55 dark:bg-[#2F1D16]/55 border-[#F07842]/25'
+                        : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830]'
                     }`}
                   >
                     <div className="space-y-1">
-                      <div className="font-bold text-[#1B1F1C]">{ev.message}</div>
+                      <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{ev.message}</div>
                       {ev.questionText && (
-                        <div className="text-[11px] text-[#52574E]">
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                           السؤال ({ev.subcategoryName || 'سؤال'}
                           {typeof ev.points === 'number' ? ` • ${ev.points} نقطة` : ''}): {ev.questionText}
                         </div>
                       )}
                     </div>
-                    <span className="text-[10px] font-mono tabular-nums text-[#52574E] shrink-0">
+                    <span className="text-[10px] font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7] shrink-0">
                       {formatEventTime(ev.timestamp)}
                     </span>
                   </div>
@@ -4385,9 +4659,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 aria-modal="true"
                 aria-label={`سؤال ${modalSubcategoryName} بقيمة ${modalPoints} نقطة`}
               >
-                <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-t-3xl rounded-b-none sm:rounded-3xl overflow-hidden max-w-2xl w-full max-h-[94dvh] flex flex-col shadow-2xl">
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-t-3xl rounded-b-none sm:rounded-3xl overflow-hidden max-w-2xl w-full max-h-[94dvh] flex flex-col shadow-2xl">
                   {/* Modal Header */}
-                  <div className="bg-[#1B1F1C] text-white px-3.5 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2 shrink-0">
+                  <div className="bg-[#1B1F1C] dark:bg-[#26322B] text-white px-3.5 sm:px-6 py-3 sm:py-4 flex flex-wrap items-center justify-between gap-2 shrink-0">
                     <div className="flex flex-wrap items-center gap-1.5 sm:gap-2 min-w-0">
                       <span className="text-xs font-bold px-2.5 py-1 rounded-lg bg-white/10 text-white border border-white/15 truncate max-w-[160px] sm:max-w-none">
                         {modalSubcategoryName}
@@ -4419,7 +4693,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   </div>
 
                   {!isResolved && (
-                    <div aria-hidden="true" className="h-1.5 w-full bg-[#E5E8DD] overflow-hidden shrink-0">
+                    <div aria-hidden="true" className="h-1.5 w-full bg-[#E5E8DD] dark:bg-[#26322B] overflow-hidden shrink-0">
                       <div
                         className={`h-full transition-all duration-500 ease-linear ${
                           modalTimeLeft === 0
@@ -4435,15 +4709,15 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
                   <div className="p-4 sm:p-6 md:p-7 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
                     {/* Question Text & Media */}
-                    <div className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-2xl p-4 sm:p-6 space-y-4 text-center">
-                      <h3 className="font-display text-base sm:text-xl md:text-2xl font-bold text-[#1B1F1C] leading-relaxed">
+                    <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-6 space-y-4 text-center">
+                      <h3 className="font-display text-base sm:text-xl md:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed">
                         {modalQuestionText}
                       </h3>
 
                       {modalMediaType === 'image' && modalImageUrl && (
                         onlineImageLoadFailed ? (
-                          <div className="bg-[#FFFFFF] border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3">
-                            <span className="text-xs font-bold text-rose-800">تعذر تحميل صورة السؤال</span>
+                          <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-rose-200 dark:border-rose-800/60 rounded-2xl p-4 flex items-center justify-between gap-3">
+                            <span className="text-xs font-bold text-rose-800 dark:text-rose-200">تعذر تحميل صورة السؤال</span>
                             <button
                               type="button"
                               onClick={() => {
@@ -4457,7 +4731,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                             </button>
                           </div>
                         ) : (
-                          <div className="max-w-lg mx-auto rounded-2xl overflow-hidden border border-[#E5E8DD] bg-[#FFFFFF] p-2 space-y-2">
+                          <div className="max-w-lg mx-auto rounded-2xl overflow-hidden border border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] p-2 space-y-2">
                             <div className="relative flex items-center justify-center">
                               <img
                                 key={`${modalImageUrl}_${onlineImageRetryNonce}`}
@@ -4505,19 +4779,19 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         <div
                           className={`p-4 sm:p-5 rounded-2xl border-2 text-center space-y-2.5 ${
                             modalIsCorrect
-                              ? 'bg-[#EAF2EE] border-[#14543D]'
-                              : 'bg-[#FEF2EC] border-[#F07842]'
+                              ? 'bg-[#EAF2EE] dark:bg-[#143326] border-[#14543D] dark:border-[#5CE0A4]/50'
+                              : 'bg-[#FEF2EC] dark:bg-[#2F1D16] border-[#F07842]'
                           }`}
                         >
                           <div className="flex items-center justify-center gap-2">
                             {modalIsCorrect ? (
-                              <CheckCircle2 className="w-6 h-6 text-[#14543D]" />
+                              <CheckCircle2 className="w-6 h-6 text-[#14543D] dark:text-[#5CE0A4]" />
                             ) : (
-                              <ShieldAlert className="w-6 h-6 text-[#D9632E]" />
+                              <ShieldAlert className="w-6 h-6 text-[#D9632E] dark:text-[#FF9E70]" />
                             )}
                             <span
                               className={`font-display text-lg sm:text-xl font-bold ${
-                                modalIsCorrect ? 'text-[#14543D]' : 'text-[#D9632E]'
+                                modalIsCorrect ? 'text-[#14543D] dark:text-[#5CE0A4]' : 'text-[#D9632E] dark:text-[#FF9E70]'
                               }`}
                             >
                               {modalIsCorrect
@@ -4527,33 +4801,33 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                           </div>
 
                           <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1 text-right">
-                            <div className="p-3 rounded-xl bg-white border border-[#E5E8DD]">
-                              <div className="text-[11px] font-bold text-[#52574E]">
+                            <div className="p-3 rounded-xl bg-white dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830]">
+                              <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
                                 إجابة {modalSubmittedByName || questionOwnerName}:
                               </div>
-                              <div className="font-display text-sm font-bold text-[#1B1F1C] mt-0.5">
+                              <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] mt-0.5">
                                 {modalSubmittedAnswer || '—'}
                               </div>
                             </div>
-                            <div className="p-3 rounded-xl bg-white border border-[#14543D]/30">
-                              <div className="text-[11px] font-bold text-[#14543D]">
+                            <div className="p-3 rounded-xl bg-white dark:bg-[#171E1A] border border-[#14543D]/30 dark:border-[#5CE0A4]/35">
+                              <div className="text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4]">
                                 الإجابة الصحيحة المعتمدة:
                               </div>
-                              <div className="font-display text-sm font-bold text-[#1B1F1C] mt-0.5">
+                              <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] mt-0.5">
                                 {modalCorrectAnswer}
                               </div>
                             </div>
                           </div>
 
                           {modalExplanation && (
-                            <p className="text-xs text-[#52574E] pt-1 leading-relaxed">
+                            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] pt-1 leading-relaxed">
                               {modalExplanation}
                             </p>
                           )}
                         </div>
 
                         <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
-                          <div className="text-xs font-bold text-[#14543D] bg-[#EAF2EE] px-4 py-2.5 rounded-xl border border-[#14543D]/20 w-full sm:w-auto text-center">
+                          <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] bg-[#EAF2EE] dark:bg-[#143326] px-4 py-2.5 rounded-xl border border-[#14543D]/20 dark:border-[#5CE0A4]/30 w-full sm:w-auto text-center">
                             الدور التالي عند: {currentTurnPlayerName} ({activeTurnRole === 'host' ? 'المضيف' : 'الضيف'})
                           </div>
 
@@ -4569,7 +4843,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       </div>
                     ) : amIOwnerWhoOpened ? (
                       <form onSubmit={handleSubmitPlayerAnswer} className="space-y-3">
-                        <label className="block text-xs font-bold text-[#1B1F1C]">
+                        <label className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           اكتب إجابتك (يتم التحقق تلقائياً ومباشرة لدى الطرفين):
                         </label>
                         <div className="flex flex-col sm:flex-row gap-2.5">
@@ -4580,7 +4854,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                             onChange={(e) => setAnswerDraft(e.target.value)}
                             disabled={isSubmittingAnswer}
                             placeholder="اكتب إجابتك هنا..."
-                            className="flex-1 min-h-[48px] px-4 py-3 rounded-xl bg-[#F7F8F1] border-2 border-[#E5E8DD] focus:bg-[#FFFFFF] focus:border-[#14543D] outline-none text-sm font-bold text-[#1B1F1C]"
+                            className="flex-1 min-h-[48px] px-4 py-3 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border-2 border-[#E5E8DD] dark:border-[#2B3830] focus:bg-[#FFFFFF] dark:focus:bg-[#171E1A] focus:border-[#14543D] outline-none text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
                           />
                           <button
                             type="submit"
@@ -4597,7 +4871,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                             type="button"
                             disabled={isSubmittingAnswer}
                             onClick={() => void handleSkipCurrentQuestion()}
-                            className="min-h-[42px] px-4 py-2 rounded-xl border border-[#E5E8DD] text-xs font-bold text-[#52574E] hover:text-rose-700 hover:bg-rose-50 cursor-pointer flex items-center gap-1.5"
+                            className="min-h-[42px] px-4 py-2 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-rose-700 hover:bg-rose-50 dark:hover:bg-rose-950/50 cursor-pointer flex items-center gap-1.5"
                           >
                             <SkipForward className="w-3.5 h-3.5" />
                             <span>تخطي السؤال (0 نقطة)</span>
@@ -4605,14 +4879,14 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         </div>
                       </form>
                     ) : (
-                      <div className="p-4 rounded-2xl bg-[#F7F8F1] border border-[#E5E8DD] text-center space-y-1.5">
-                        <div className="text-xs font-bold text-[#14543D] flex items-center justify-center gap-2">
+                      <div className="p-4 rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-center space-y-1.5">
+                        <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center gap-2">
                           <Clock className="w-4 h-4 text-[#F07842]" />
                           <span>
                             يكتب {questionOwnerName} إجابته الآن...
                           </span>
                         </div>
-                        <p className="text-[11px] text-[#52574E]">
+                        <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                           ستظهر الإجابة المرسلة والنتيجة والإجابة المعتمدة هنا فور إرسالها.
                         </p>
                       </div>
@@ -4646,7 +4920,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   src={onlineZoomedImageUrl}
                   referrerPolicy="no-referrer"
                   alt="صورة السؤال مكبرة"
-                  className="max-h-[82dvh] max-w-[94vw] w-auto object-contain rounded-2xl border border-white/20 bg-[#FFFFFF] p-2 shadow-2xl"
+                  className="max-h-[82dvh] max-w-[94vw] w-auto object-contain rounded-2xl border border-white/20 bg-[#FFFFFF] dark:bg-[#171E1A] p-2 shadow-2xl"
                 />
               </div>
             </div>
@@ -4682,12 +4956,18 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         className="max-w-[840px] mx-auto px-3 sm:px-6 py-6 md:py-12 text-center space-y-6"
       >
         {renderQuotaBanner()}
+        {toastNotification && (
+          <div className="fixed top-16 sm:top-20 left-1/2 -translate-x-1/2 z-50 w-[calc(100%-1.5rem)] max-w-md bg-[#14543D] text-[#FFFFFF] px-4 py-2.5 rounded-2xl shadow-lg border border-white/20 text-xs font-bold flex items-center justify-center gap-2 text-center">
+            <BellRing className="w-4 h-4 text-[#F07842] shrink-0" />
+            <span>{toastNotification}</span>
+          </div>
+        )}
         {errorMsg && !quotaState.paused && (
           <AlertBanner tone="error" onDismiss={() => setErrorMsg(null)}>
             {errorMsg}
           </AlertBanner>
         )}
-        <div className="relative overflow-hidden bg-[#FFFFFF] border border-[#E5E8DD] rounded-3xl p-4 sm:p-8 md:p-11 space-y-6 shadow-xl">
+        <div className="relative overflow-hidden bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-4 sm:p-8 md:p-11 space-y-6 shadow-xl">
           <div
             aria-hidden="true"
             className="absolute inset-x-0 top-0 h-1.5"
@@ -4695,7 +4975,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               backgroundColor: onlineOutcome.isTie
                 ? '#F59E0B'
                 : onlineOutcome.isZeroScore
-                ? '#E5E8DD'
+                ? isDark ? '#2B3830' : '#E5E8DD'
                 : onlineOutcome.singleWinner?.color || '#F07842',
             }}
           />
@@ -4712,11 +4992,13 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               const isTop = team.score === onlineOutcome.topScore && onlineOutcome.topScore > 0;
               const rankNum = onlineOutcome.teamRanks[idx] ?? idx + 1;
               const roleBadge = team.id === hostTeam.id ? 'المضيف' : 'الضيف';
+              const isOpponentTeamRow =
+                (team.id === hostTeam.id && isGuest) || (team.id === guestTeam.id && isHost && hasGuest);
               return (
                 <div
                   key={team.id}
-                  className={`p-4 rounded-2xl border flex items-center justify-between gap-3 ${
-                    isTop ? 'bg-[#F7F8F1] border-[#F07842]/50 shadow-sm' : 'bg-[#FFFFFF] border-[#E5E8DD]'
+                  className={`p-4 rounded-2xl border flex items-center justify-between gap-3 flex-wrap ${
+                    isTop ? 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#F07842]/50 shadow-sm' : 'bg-[#FFFFFF] dark:bg-[#171E1A] border-[#E5E8DD] dark:border-[#2B3830]'
                   }`}
                 >
                   <div className="flex items-center gap-3 min-w-0">
@@ -4727,20 +5009,23 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       #{rankNum}
                     </span>
                     <div className="min-w-0">
-                      <div className="font-display font-bold text-sm sm:text-base text-[#1B1F1C] truncate">
+                      <div className="font-display font-bold text-sm sm:text-base text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                         {team.id === hostTeam.id ? hostDisplayName : guestDisplayName}
                       </div>
-                      <div className="text-[11px] font-bold text-[#52574E]">{roleBadge}</div>
+                      <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">{roleBadge}</div>
                     </div>
                   </div>
-                  <div className="font-mono text-xl sm:text-2xl font-extrabold shrink-0 flex items-center gap-1" style={{ color: team.color }}>
-                    <AnimatedScoreCounter
-                      value={team.score}
-                      animateOnMount
-                      motionEnabled={effects.motion && effects.winner}
-                      durationMs={600}
-                    />
-                    <span className="text-[11px] font-sans font-medium text-[#52574E]">نقطة</span>
+                  <div className="flex items-center gap-3 shrink-0 mr-auto">
+                    {isOpponentTeamRow && renderOpponentFriendButton(false)}
+                    <div className="font-mono text-xl sm:text-2xl font-extrabold shrink-0 flex items-center gap-1" style={{ color: getAdaptiveTextColor(team.color, isDark) }}>
+                      <AnimatedScoreCounter
+                        value={team.score}
+                        animateOnMount
+                        motionEnabled={effects.motion && effects.winner}
+                        durationMs={600}
+                      />
+                      <span className="text-[11px] font-sans font-medium text-[#52574E] dark:text-[#B5BFB7]">نقطة</span>
+                    </div>
                   </div>
                 </div>
               );
@@ -4748,14 +5033,14 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           </div>
 
           {recentEvents.length > 0 && (
-            <div className="pt-4 border-t border-[#E5E8DD] text-right space-y-2 max-w-xl mx-auto">
-              <div className="text-xs font-bold text-[#14543D] flex items-center gap-1.5">
+            <div className="pt-4 border-t border-[#E5E8DD] dark:border-[#2B3830] text-right space-y-2 max-w-xl mx-auto">
+              <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center gap-1.5">
                 <History className="w-4 h-4" />
                 <span>ملخص أحداث المباراة ({recentEvents.length})</span>
               </div>
               <div className="max-h-44 overflow-y-auto space-y-1.5">
                 {recentEvents.slice(0, 12).map((ev, idx) => (
-                  <div key={ev.id || `${ev.type}_${ev.timestamp}_${idx}`} className="p-2.5 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-[11px] text-[#1B1F1C]">
+                  <div key={ev.id || `${ev.type}_${ev.timestamp}_${idx}`} className="p-2.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[11px] text-[#1B1F1C] dark:text-[#F1F4EE]">
                     {ev.message}
                   </div>
                 ))}
@@ -4763,7 +5048,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             </div>
           )}
 
-          <div className="pt-5 border-t border-[#E5E8DD] flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-3">
+          <div className="pt-5 border-t border-[#E5E8DD] dark:border-[#2B3830] flex flex-col sm:flex-row flex-wrap items-stretch sm:items-center justify-center gap-3">
             {isHost ? (
               <button
                 type="button"
@@ -4791,7 +5076,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 <span>{isRestartingGame ? 'جاري التجهيز...' : 'جولة جديدة بنفس الغرفة'}</span>
               </button>
             ) : (
-              <div className="text-xs font-bold text-[#52574E]">
+              <div className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
                 {isSpectator
                   ? 'انتهت المباراة — كنت تشاهد هذه المواجهة كمشاهد.'
                   : 'بانتظار المضيف لبدء جولة جديدة.'}
@@ -4801,7 +5086,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             <button
               type="button"
               onClick={handleLeaveRoom}
-              className="w-full sm:w-auto min-h-[48px] px-6 py-3.5 rounded-xl bg-rose-50 text-rose-700 hover:bg-rose-100 text-sm font-bold cursor-pointer flex items-center justify-center gap-2"
+              className="w-full sm:w-auto min-h-[48px] px-6 py-3.5 rounded-xl bg-rose-50 dark:bg-rose-950/50 text-rose-700 dark:text-rose-300 hover:bg-rose-100 text-sm font-bold cursor-pointer flex items-center justify-center gap-2"
             >
               <LogOut className="w-4 h-4" />
               <span>{isSpectator ? 'مغادرة المشاهدة' : 'مغادرة الغرفة'}</span>

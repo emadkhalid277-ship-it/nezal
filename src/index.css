@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@custom-variant dark (&:where(.dark, .dark *));
 
 @layer base {
   :root {
@@ -15,14 +16,29 @@
     --border-color: #E5E8DD;
   }
 
+  .dark {
+    --bg-main: #0F1411;
+    --bg-secondary: #171E1A;
+    --color-orange: #F07842;
+    --color-green: #5CE0A4;
+    --text-main: #F1F4EE;
+    --text-secondary: #B5BFB7;
+    --text-muted: #8E9A92;
+    --border-color: #2B3830;
+  }
+
   html {
     font-family: var(--font-sans);
     direction: rtl;
     scroll-behavior: smooth;
-    background-color: #F3F5E9;
-    color: #1B1F1C;
+    background-color: var(--bg-main);
+    color: var(--text-main);
     overflow-x: clip;
     -webkit-text-size-adjust: 100%;
+  }
+
+  .dark body {
+    letter-spacing: 0.005em;
   }
 
   body {

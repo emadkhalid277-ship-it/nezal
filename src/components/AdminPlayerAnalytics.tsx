@@ -52,6 +52,7 @@ import { formatPresenceLabel } from '../services/presenceService';
 import { SubcategoryItem } from '../types/game';
 import { AlertBanner } from './ui';
 import { AdminPlayerDetailModal } from './AdminPlayerDetailModal';
+import { useThemeMode } from '../services/themeService';
 
 interface AdminPlayerAnalyticsProps {
   isAdmin?: boolean;
@@ -96,6 +97,10 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
   isAdmin = false,
   subcategories = [],
 }) => {
+  const { isDark } = useThemeMode();
+  const chartGridStroke = isDark ? '#2B3830' : '#E5E8DD';
+  const chartMutedTick = isDark ? '#B5BFB7' : '#52574E';
+  const chartMainTick = isDark ? '#F1F4EE' : '#1B1F1C';
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -474,12 +479,12 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
   // Security guard: Admin only
   if (!isAdmin) {
     return (
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-12 text-center space-y-3">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-12 text-center space-y-3">
         <ShieldAlert className="w-8 h-8 text-[#DC2626] mx-auto" />
-        <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
+        <h3 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
           وصول مقيّد للمشرفين فقط
         </h3>
-        <p className="text-xs text-[#52574E]">
+        <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
           بيانات وإحصائيات اللاعبين محمية بصلاحيات المشرف المعتمدة في Firebase.
         </p>
       </div>
@@ -494,18 +499,18 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         aria-busy="true"
         aria-label="جاري تحميل تحليلات اللاعبين"
       >
-        <div className="h-24 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl" />
+        <div className="h-24 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl" />
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
           {Array.from({ length: 12 }).map((_, i) => (
             <div
               key={i}
-              className="h-24 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl"
+              className="h-24 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl"
             />
           ))}
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-          <div className="h-72 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl" />
-          <div className="h-72 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl" />
+          <div className="h-72 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl" />
+          <div className="h-72 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl" />
         </div>
       </div>
     );
@@ -522,11 +527,11 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
   return (
     <div className="space-y-8">
       {/* 1. Header & Unified Filter Bar */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 md:p-6 space-y-4">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 md:p-6 space-y-4">
         <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
           <div className="space-y-1">
-            <div className="flex flex-wrap items-center gap-2 text-xs text-[#52574E]">
-              <span className="font-bold text-[#14543D]">إحصائيات المنصة</span>
+            <div className="flex flex-wrap items-center gap-2 text-xs text-[#52574E] dark:text-[#B5BFB7]">
+              <span className="font-bold text-[#14543D] dark:text-[#5CE0A4]">إحصائيات المنصة</span>
               <span aria-hidden="true">·</span>
               <span>محلي وأونلاين موحّد</span>
               <span aria-hidden="true">·</span>
@@ -540,10 +545,10 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 </>
               )}
             </div>
-            <h2 className="font-display text-xl md:text-2xl font-bold text-[#1B1F1C]">
+            <h2 className="font-display text-xl md:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               إحصائيات اللاعبين والمباريات والفئات
             </h2>
-            <p className="text-xs text-[#52574E]">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               تحليل موحّد للحسابات المسجلة واللاعبين المشاركين في المباريات المحلية والأونلاين مع النقاط، الدقة، سلاسل الانتصار، والملف التفصيلي لكل لاعب.
             </p>
           </div>
@@ -557,7 +562,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   setTimeFilter('all');
                   setPlayerPage(1);
                 }}
-                className="min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border border-[#E5E8DD] bg-[#F3F5E9] hover:bg-[#E5E8DD]/60 text-xs font-bold text-[#1B1F1C] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
+                className="min-h-[44px] sm:min-h-[38px] px-3 py-2 rounded-lg border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD]/60 text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors"
               >
                 <RotateCcw className="w-3.5 h-3.5 text-[#F07842]" />
                 <span>إعادة الضبط</span>
@@ -568,7 +573,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
               type="button"
               disabled={filteredPlayers.length === 0}
               onClick={handleExportPlayersCSV}
-              className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-lg bg-[#FFFFFF] border border-[#E5E8DD] hover:bg-[#F3F5E9] text-xs font-bold text-[#1B1F1C] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors disabled:opacity-40"
+              className="min-h-[44px] sm:min-h-[38px] px-3.5 py-2 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5 cursor-pointer whitespace-nowrap shrink-0 transition-colors disabled:opacity-40"
             >
               <Download className="w-3.5 h-3.5 text-[#F07842]" />
               <span>تصدير CSV</span>
@@ -589,11 +594,11 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         {/* Mode & Time Controls Row */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 border-t border-[#E5E8DD]">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-3 pt-3 border-t border-[#E5E8DD] dark:border-[#2B3830]">
           {/* Mode Filter */}
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-[#52574E]">نوع اللعب:</span>
-            <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] p-1 rounded-lg border border-[#E5E8DD]">
+            <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">نوع اللعب:</span>
+            <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] dark:bg-[#1E2722] p-1 rounded-lg border border-[#E5E8DD] dark:border-[#2B3830]">
               {(
                 [
                   { id: 'all', label: 'جميع المباريات' },
@@ -611,7 +616,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     modeFilter === opt.id
                       ? 'bg-[#14543D] text-white'
-                      : 'text-[#52574E] hover:text-[#1B1F1C]'
+                      : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                   }`}
                 >
                   {opt.label}
@@ -622,10 +627,10 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
 
           {/* Time Window Filter */}
           <div className="flex items-center gap-2 flex-wrap">
-            <span className="text-xs font-bold text-[#52574E]">
+            <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
               الفترة الزمنية:
             </span>
-            <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] p-1 rounded-lg border border-[#E5E8DD]">
+            <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] dark:bg-[#1E2722] p-1 rounded-lg border border-[#E5E8DD] dark:border-[#2B3830]">
               {(
                 [
                   { id: '7d', label: 'آخر 7 أيام' },
@@ -643,8 +648,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   }}
                   className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     timeFilter === opt.id
-                      ? 'bg-[#1B1F1C] text-white'
-                      : 'text-[#52574E] hover:text-[#1B1F1C]'
+                      ? 'bg-[#1B1F1C] dark:bg-[#26322B] text-white'
+                      : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                   }`}
                 >
                   {opt.label}
@@ -663,35 +668,35 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
 
       {/* 2A. Player Lifecycle & Performance Insights Strip */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <div className="flex items-center justify-between text-xs text-[#52574E]">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <div className="flex items-center justify-between text-xs text-[#52574E] dark:text-[#B5BFB7]">
             <span>إجمالي الحسابات المسجلة</span>
-            <Users className="w-3.5 h-3.5 text-[#14543D]" />
+            <Users className="w-3.5 h-3.5 text-[#14543D] dark:text-[#5CE0A4]" />
           </div>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             {analytics.kpis.totalRegisteredAccounts}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-[#52574E]">
+          <div className="text-[11px] font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
             نشط 7ي: {analytics.kpis.activePlayersLast7d} · 30ي:{' '}
             {analytics.kpis.activePlayersLast30d}
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <div className="flex items-center justify-between text-xs text-[#52574E]">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <div className="flex items-center justify-between text-xs text-[#52574E] dark:text-[#B5BFB7]">
             <span>اللاعبون العائدون (2+ مباراة)</span>
             <UserCheck className="w-3.5 h-3.5 text-[#16A34A]" />
           </div>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D] dark:text-[#5CE0A4]">
             {analytics.kpis.returningPlayersCount}
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-[#52574E]">
+          <div className="text-[11px] font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
             معدل الاحتفاظ {analytics.kpis.returningPlayersRate}%
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <div className="flex items-center justify-between text-xs text-[#52574E]">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <div className="flex items-center justify-between text-xs text-[#52574E] dark:text-[#B5BFB7]">
             <span>متوسط النقاط ودقة الأونلاين</span>
             <Target className="w-3.5 h-3.5 text-[#F07842]" />
           </div>
@@ -699,9 +704,9 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
             <span className="text-2xl font-bold text-[#F07842]">
               {analytics.kpis.overallAvgPointsPerMatch}
             </span>
-            <span className="text-xs text-[#52574E]">نقطة</span>
+            <span className="text-xs text-[#52574E] dark:text-[#B5BFB7]">نقطة</span>
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-[#52574E]">
+          <div className="text-[11px] font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
             دقة الأونلاين:{' '}
             {analytics.kpis.overallOnlineAccuracyRate !== null
               ? `${analytics.kpis.overallOnlineAccuracyRate}% (${analytics.kpis.overallOnlineQuestionsAnswered} س)`
@@ -709,21 +714,21 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <div className="flex items-center justify-between text-xs text-[#52574E]">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <div className="flex items-center justify-between text-xs text-[#52574E] dark:text-[#B5BFB7]">
             <span>متصلون الآن / بلا مباريات</span>
-            <Eye className="w-3.5 h-3.5 text-[#52574E]" />
+            <Eye className="w-3.5 h-3.5 text-[#52574E] dark:text-[#B5BFB7]" />
           </div>
           <div className="flex items-baseline gap-2 font-mono tabular-nums">
             <span className="text-2xl font-bold text-[#16A34A]">
               {analytics.kpis.currentlyOnlineCount}
             </span>
-            <span className="text-xs text-[#52574E]">/</span>
-            <span className="text-lg font-bold text-[#52574E]">
+            <span className="text-xs text-[#52574E] dark:text-[#B5BFB7]">/</span>
+            <span className="text-lg font-bold text-[#52574E] dark:text-[#B5BFB7]">
               {analytics.kpis.zeroMatchRegisteredCount}
             </span>
           </div>
-          <div className="text-[11px] font-mono tabular-nums text-[#52574E]">
+          <div className="text-[11px] font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
             مشاهدات الغرف: {analytics.kpis.totalSpectatorsJoins}
           </div>
         </div>
@@ -731,103 +736,103 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
 
       {/* 2B. Local + Online Unified & Separated KPI Grid */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <span className="text-xs text-[#52574E] dark:text-[#B5BFB7] block">
             إجمالي جميع المباريات
           </span>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             {analytics.kpis.totalMatches}
           </div>
-          <div className="text-[11px] text-[#52574E] font-mono tabular-nums">
+          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
             محلي {analytics.kpis.totalLocalMatches} · أونلاين{' '}
             {analytics.kpis.totalOnlineMatches}
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <span className="text-xs text-[#52574E] dark:text-[#B5BFB7] block">
             المباريات المحلية
           </span>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D] dark:text-[#5CE0A4]">
             {analytics.kpis.totalLocalMatches}
           </div>
-          <div className="text-[11px] text-[#52574E]">
+          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
             لعب جماعي على نفس الجهاز
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <span className="text-xs text-[#52574E] dark:text-[#B5BFB7] block">
             المباريات الأونلاين
           </span>
           <div className="font-mono tabular-nums text-2xl font-bold text-[#F07842]">
             {analytics.kpis.totalOnlineMatches}
           </div>
-          <div className="text-[11px] text-[#52574E]">غرف التحدي عن بُعد</div>
+          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">غرف التحدي عن بُعد</div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <span className="text-xs text-[#52574E] dark:text-[#B5BFB7] block">
             المكتملة / غير المكتملة
           </span>
           <div className="flex items-baseline gap-2 font-mono tabular-nums">
             <span className="text-2xl font-bold text-[#16A34A]">
               {analytics.kpis.completedMatches}
             </span>
-            <span className="text-xs text-[#52574E]">/</span>
+            <span className="text-xs text-[#52574E] dark:text-[#B5BFB7]">/</span>
             <span className="text-lg font-bold text-[#D97706]">
               {analytics.kpis.incompleteMatches}
             </span>
           </div>
-          <div className="text-[11px] text-[#52574E] font-mono tabular-nums">
+          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
             نسبة الإتمام {analytics.kpis.completionRate}%
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <span className="text-xs text-[#52574E] dark:text-[#B5BFB7] block">
             اللاعبون المشاركون (النشطون)
           </span>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#14543D] dark:text-[#5CE0A4]">
             {analytics.kpis.totalUniquePlayers}
           </div>
-          <div className="text-[11px] text-[#52574E] font-mono tabular-nums">
+          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums">
             متوسط {analytics.kpis.avgMatchesPerPlayer} مباراة للاعب
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <span className="text-xs text-[#52574E] dark:text-[#B5BFB7] block">
             مشاركو المباريات المحلية
           </span>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             {analytics.kpis.localPlayersCount}
           </div>
-          <div className="text-[11px] text-[#52574E]">
+          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
             حسابات فريدة في الوضع المحلي
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <span className="text-xs text-[#52574E] dark:text-[#B5BFB7] block">
             مشاركو المباريات الأونلاين
           </span>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             {analytics.kpis.onlinePlayersCount}
           </div>
-          <div className="text-[11px] text-[#52574E]">
+          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
             حسابات فريدة في غرف الأونلاين
           </div>
         </div>
 
-        <div className="p-4 rounded-2xl bg-[#FFFFFF] border border-[#E5E8DD] space-y-1">
-          <span className="text-xs text-[#52574E] block">
+        <div className="p-4 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1">
+          <span className="text-xs text-[#52574E] dark:text-[#B5BFB7] block">
             البيانات القديمة / غير المصنفة
           </span>
-          <div className="font-mono tabular-nums text-2xl font-bold text-[#52574E]">
+          <div className="font-mono tabular-nums text-2xl font-bold text-[#52574E] dark:text-[#B5BFB7]">
             {analytics.kpis.unclassifiedMatchesCount}
           </div>
-          <div className="text-[11px] text-[#52574E]">
+          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
             مباريات محفوظة بدون حساب أو تصنيف
           </div>
         </div>
@@ -836,15 +841,15 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
       {/* 3. Recharts Visual Analytics (8 Charts including Player Retention & Mode Split) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Chart 1: Match Growth Trend (Daily / Weekly / Monthly) */}
-        <div className="lg:col-span-8 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
+        <div className="lg:col-span-8 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
             <div className="flex items-center gap-2">
-              <TrendingUp className="w-4 h-4 text-[#14543D]" />
-              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+              <TrendingUp className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 تطور عدد المباريات (المحلية والأونلاين)
               </h3>
             </div>
-            <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] p-1 rounded-lg border border-[#E5E8DD] self-start sm:self-center">
+            <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] dark:bg-[#1E2722] p-1 rounded-lg border border-[#E5E8DD] dark:border-[#2B3830] self-start sm:self-center">
               {(
                 [
                   { id: 'daily', label: 'يومي' },
@@ -858,8 +863,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   onClick={() => setTimelineGranularity(g.id)}
                   className={`min-h-[44px] sm:min-h-[32px] px-3 sm:px-2.5 py-1 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     timelineGranularity === g.id
-                      ? 'bg-[#FFFFFF] text-[#14543D]'
-                      : 'text-[#52574E] hover:text-[#1B1F1C]'
+                      ? 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#14543D] dark:text-[#5CE0A4]'
+                      : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                   }`}
                 >
                   {g.label}
@@ -869,7 +874,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
           </div>
 
           {activeMatchTimeline.length === 0 ? (
-            <div className="py-16 text-center text-xs text-[#52574E]">
+            <div className="py-16 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
               لا توجد بيانات مباريات كافية لعرض التطور الزمني في هذه الفترة.
             </div>
           ) : (
@@ -889,26 +894,26 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                       <stop offset="95%" stopColor="#F07842" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E8DD" />
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
                   <XAxis
                     dataKey="dateLabel"
-                    tick={{ fontSize: 11, fill: '#52574E' }}
+                    tick={{ fontSize: 11, fill: chartMutedTick }}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fontSize: 11, fill: '#52574E' }}
+                    tick={{ fontSize: 11, fill: chartMutedTick }}
                   />
                   <Tooltip
                     content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null;
                       const row = payload[0].payload;
                       return (
-                        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-3 text-right text-xs space-y-1">
-                          <p className="font-bold text-[#1B1F1C]">{label}</p>
-                          <p className="font-mono tabular-nums text-[#1B1F1C]">
+                        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-lg p-3 text-right text-xs space-y-1">
+                          <p className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{label}</p>
+                          <p className="font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
                             الإجمالي: {row.totalCount}
                           </p>
-                          <p className="font-mono tabular-nums text-[#14543D]">
+                          <p className="font-mono tabular-nums text-[#14543D] dark:text-[#5CE0A4]">
                             محلية: {row.localCount}
                           </p>
                           <p className="font-mono tabular-nums text-[#F07842]">
@@ -942,21 +947,21 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         {/* Chart 2: Completed vs Incomplete Ratio */}
-        <div className="lg:col-span-4 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4 flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-4 flex flex-col justify-between">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <PieIcon className="w-4 h-4 text-[#F07842]" />
-              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 نسبة المكتملة وغير المكتملة
               </h3>
             </div>
-            <span className="font-mono tabular-nums text-xs text-[#52574E]">
+            <span className="font-mono tabular-nums text-xs text-[#52574E] dark:text-[#B5BFB7]">
               {analytics.kpis.totalMatches} مباراة
             </span>
           </div>
 
           {analytics.completionPieData.length === 0 ? (
-            <div className="py-16 text-center text-xs text-[#52574E]">
+            <div className="py-16 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
               لا توجد مباريات بعد.
             </div>
           ) : (
@@ -968,8 +973,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                       if (!active || !payload?.length) return null;
                       const d = payload[0];
                       return (
-                        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-2.5 text-right text-xs">
-                          <p className="font-bold text-[#1B1F1C]">{d.name}</p>
+                        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-lg p-2.5 text-right text-xs">
+                          <p className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{d.name}</p>
                           <p
                             className="font-mono tabular-nums font-bold"
                             style={{ color: d.payload.fill }}
@@ -998,7 +1003,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
             </div>
           )}
 
-          <div className="flex items-center justify-between pt-2 border-t border-[#E5E8DD] text-xs font-mono tabular-nums">
+          <div className="flex items-center justify-between pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] text-xs font-mono tabular-nums">
             <span className="text-[#16A34A] font-bold">
               مكتملة: {analytics.kpis.completedMatches} (
               {analytics.kpis.completionRate}%)
@@ -1010,21 +1015,21 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         {/* Chart 3: Player Growth Over Time */}
-        <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
+        <div className="lg:col-span-6 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Users className="w-4 h-4 text-[#14543D]" />
-              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+              <Users className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 نمو عدد الحسابات واللاعبين (التراكمي)
               </h3>
             </div>
-            <span className="font-mono tabular-nums text-xs text-[#52574E]">
+            <span className="font-mono tabular-nums text-xs text-[#52574E] dark:text-[#B5BFB7]">
               الإجمالي: {analytics.kpis.totalRegisteredAccounts}
             </span>
           </div>
 
           {analytics.playerGrowthTimeline.length === 0 ? (
-            <div className="py-14 text-center text-xs text-[#52574E]">
+            <div className="py-14 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
               لا توجد بيانات تسجيل زمنية كافية للرسم البياني.
             </div>
           ) : (
@@ -1046,26 +1051,26 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                       <stop offset="95%" stopColor="#14543D" stopOpacity={0.0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid strokeDasharray="3 3" stroke="#E5E8DD" />
+                  <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
                   <XAxis
                     dataKey="dateLabel"
-                    tick={{ fontSize: 11, fill: '#52574E' }}
+                    tick={{ fontSize: 11, fill: chartMutedTick }}
                   />
                   <YAxis
                     allowDecimals={false}
-                    tick={{ fontSize: 11, fill: '#52574E' }}
+                    tick={{ fontSize: 11, fill: chartMutedTick }}
                   />
                   <Tooltip
                     content={({ active, payload, label }) => {
                       if (!active || !payload?.length) return null;
                       const row = payload[0].payload;
                       return (
-                        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-3 text-right text-xs space-y-1">
-                          <p className="font-bold text-[#1B1F1C]">{label}</p>
-                          <p className="font-mono tabular-nums text-[#14543D] font-bold">
+                        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-lg p-3 text-right text-xs space-y-1">
+                          <p className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{label}</p>
+                          <p className="font-mono tabular-nums text-[#14543D] dark:text-[#5CE0A4] font-bold">
                             إجمالي الحسابات: {row.cumulativePlayers}
                           </p>
-                          <p className="font-mono tabular-nums text-[#52574E]">
+                          <p className="font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                             حسابات جديدة في هذا اليوم: +{row.newPlayers}
                           </p>
                         </div>
@@ -1087,15 +1092,15 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         {/* Chart 4: Local vs Online Matches Comparison */}
-        <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
+        <div className="lg:col-span-6 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <BarChart3 className="w-4 h-4 text-[#F07842]" />
-              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 مقارنة المباريات المحلية مقابل الأونلاين
               </h3>
             </div>
-            <span className="text-xs text-[#52574E]">الوضعان معاً</span>
+            <span className="text-xs text-[#52574E] dark:text-[#B5BFB7]">الوضعان معاً</span>
           </div>
 
           <div className="h-60 w-full min-w-0" dir="ltr">
@@ -1104,21 +1109,21 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 data={analytics.localVsOnlineChartData}
                 margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E8DD" />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
                 <XAxis
                   dataKey="metric"
-                  tick={{ fontSize: 11, fill: '#1B1F1C' }}
+                  tick={{ fontSize: 11, fill: chartMainTick }}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fontSize: 11, fill: '#52574E' }}
+                  tick={{ fontSize: 11, fill: chartMutedTick }}
                 />
                 <Tooltip
                   content={({ active, payload, label }) => {
                     if (!active || !payload?.length) return null;
                     return (
-                      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-3 text-right text-xs space-y-1">
-                        <p className="font-bold text-[#1B1F1C]">{label}</p>
+                      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-lg p-3 text-right text-xs space-y-1">
+                        <p className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{label}</p>
                         {payload.map((p: any, i: number) => (
                           <p
                             key={i}
@@ -1153,15 +1158,15 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         {/* Chart 5: Player Engagement Depth (Frequency Distribution) */}
-        <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
+        <div className="lg:col-span-6 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Flame className="w-4 h-4 text-[#F07842]" />
-              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 توزيع نشاط اللاعبين (معدل التكرار والاحتفاظ)
               </h3>
             </div>
-            <span className="font-mono tabular-nums text-xs text-[#52574E]">
+            <span className="font-mono tabular-nums text-xs text-[#52574E] dark:text-[#B5BFB7]">
               احتفاظ {analytics.kpis.returningPlayersRate}%
             </span>
           </div>
@@ -1172,22 +1177,22 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 data={analytics.playerEngagementDistribution}
                 margin={{ top: 10, right: 16, left: 0, bottom: 0 }}
               >
-                <CartesianGrid strokeDasharray="3 3" stroke="#E5E8DD" />
+                <CartesianGrid strokeDasharray="3 3" stroke={chartGridStroke} />
                 <XAxis
                   dataKey="bucketLabel"
-                  tick={{ fontSize: 11, fill: '#1B1F1C' }}
+                  tick={{ fontSize: 11, fill: chartMainTick }}
                 />
                 <YAxis
                   allowDecimals={false}
-                  tick={{ fontSize: 11, fill: '#52574E' }}
+                  tick={{ fontSize: 11, fill: chartMutedTick }}
                 />
                 <Tooltip
                   content={({ active, payload }) => {
                     if (!active || !payload?.length) return null;
                     const row = payload[0].payload;
                     return (
-                      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-3 text-right text-xs space-y-1">
-                        <p className="font-bold text-[#1B1F1C]">
+                      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-lg p-3 text-right text-xs space-y-1">
+                        <p className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           {row.bucketLabel}
                         </p>
                         <p
@@ -1211,21 +1216,21 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         {/* Chart 6: Player Mode Preference Split */}
-        <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
+        <div className="lg:col-span-6 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <PieIcon className="w-4 h-4 text-[#14543D]" />
-              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+              <PieIcon className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 توزيع أنماط اللعب بين الحسابات
               </h3>
             </div>
-            <span className="font-mono tabular-nums text-xs text-[#52574E]">
+            <span className="font-mono tabular-nums text-xs text-[#52574E] dark:text-[#B5BFB7]">
               {analytics.kpis.totalRegisteredAccounts} حساب
             </span>
           </div>
 
           {analytics.playerModeSplit.length === 0 ? (
-            <div className="py-16 text-center text-xs text-[#52574E]">
+            <div className="py-16 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
               لا توجد بيانات كافية لتوزيع الأنماط.
             </div>
           ) : (
@@ -1238,8 +1243,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                         if (!active || !payload?.length) return null;
                         const d = payload[0];
                         return (
-                          <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-2.5 text-right text-xs">
-                            <p className="font-bold text-[#1B1F1C]">{d.name}</p>
+                          <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-lg p-2.5 text-right text-xs">
+                            <p className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{d.name}</p>
                             <p
                               className="font-mono tabular-nums font-bold"
                               style={{ color: d.payload.fill }}
@@ -1271,16 +1276,16 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 {analytics.playerModeSplit.map((item) => (
                   <div
                     key={item.name}
-                    className="flex items-center justify-between border-b border-[#E5E8DD] pb-2 last:border-b-0 last:pb-0"
+                    className="flex items-center justify-between border-b border-[#E5E8DD] dark:border-[#2B3830] pb-2 last:border-b-0 last:pb-0"
                   >
-                    <span className="flex items-center gap-2 font-bold text-[#1B1F1C]">
+                    <span className="flex items-center gap-2 font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       <span
                         className="w-2.5 h-2.5 rounded-xs shrink-0"
                         style={{ backgroundColor: item.fill }}
                       />
                       <span>{item.name}</span>
                     </span>
-                    <span className="font-mono tabular-nums font-bold text-[#52574E]">
+                    <span className="font-mono tabular-nums font-bold text-[#52574E] dark:text-[#B5BFB7]">
                       {item.value}
                     </span>
                   </div>
@@ -1291,21 +1296,21 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         {/* Chart 7: Most Played Categories (Stacked Local + Online) */}
-        <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
+        <div className="lg:col-span-6 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
-              <Layers className="w-4 h-4 text-[#14543D]" />
-              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+              <Layers className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 أكثر 10 فئات لعباً (محلي + أونلاين)
               </h3>
             </div>
-            <span className="font-mono tabular-nums text-xs text-[#52574E]">
+            <span className="font-mono tabular-nums text-xs text-[#52574E] dark:text-[#B5BFB7]">
               {analytics.categoryStats.length} فئة
             </span>
           </div>
 
           {analytics.topCategoriesAll.length === 0 ? (
-            <div className="py-16 text-center text-xs text-[#52574E]">
+            <div className="py-16 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
               لا توجد اختيارات فئات مسجلة في هذه الفترة.
             </div>
           ) : (
@@ -1319,33 +1324,33 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   <CartesianGrid
                     strokeDasharray="3 3"
                     horizontal={false}
-                    stroke="#E5E8DD"
+                    stroke={chartGridStroke}
                   />
                   <XAxis
                     type="number"
                     allowDecimals={false}
-                    tick={{ fontSize: 11, fill: '#52574E' }}
+                    tick={{ fontSize: 11, fill: chartMutedTick }}
                   />
                   <YAxis
                     dataKey="categoryName"
                     type="category"
                     width={120}
-                    tick={{ fontSize: 11, fill: '#1B1F1C', fontWeight: 600 }}
+                    tick={{ fontSize: 11, fill: chartMainTick, fontWeight: 600 }}
                   />
                   <Tooltip
                     content={({ active, payload }) => {
                       if (!active || !payload?.length) return null;
                       const d = payload[0].payload as AdminCategoryStat;
                       return (
-                        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-3 text-right text-xs space-y-1">
-                          <p className="font-bold text-[#1B1F1C]">
+                        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-lg p-3 text-right text-xs space-y-1">
+                          <p className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                             {d.categoryName}
                           </p>
-                          <p className="font-mono tabular-nums text-[#1B1F1C] font-bold">
+                          <p className="font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE] font-bold">
                             الإجمالي: {d.selectionCount} ({d.selectionPercentage}
                             %)
                           </p>
-                          <p className="font-mono tabular-nums text-[#14543D]">
+                          <p className="font-mono tabular-nums text-[#14543D] dark:text-[#5CE0A4]">
                             في المحلية: {d.localSelectionCount}
                           </p>
                           <p className="font-mono tabular-nums text-[#F07842]">
@@ -1378,19 +1383,19 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         {/* Chart 8: Top Active Players Ranking */}
-        <div className="lg:col-span-6 bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 space-y-4">
+        <div className="lg:col-span-6 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 space-y-4">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2">
               <Trophy className="w-4 h-4 text-[#F07842]" />
-              <h3 className="font-display text-sm font-bold text-[#1B1F1C]">
+              <h3 className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                 ترتيب أكثر اللاعبين نشاطاً
               </h3>
             </div>
-            <span className="text-xs text-[#52574E]">أعلى 8 لاعبين</span>
+            <span className="text-xs text-[#52574E] dark:text-[#B5BFB7]">أعلى 8 لاعبين</span>
           </div>
 
           {analytics.topActivePlayersChartData.length === 0 ? (
-            <div className="py-16 text-center text-xs text-[#52574E]">
+            <div className="py-16 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
               لا توجد مشاركات لاعبين في هذه الفترة.
             </div>
           ) : (
@@ -1404,30 +1409,30 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   <CartesianGrid
                     strokeDasharray="3 3"
                     horizontal={false}
-                    stroke="#E5E8DD"
+                    stroke={chartGridStroke}
                   />
                   <XAxis
                     type="number"
                     allowDecimals={false}
-                    tick={{ fontSize: 11, fill: '#52574E' }}
+                    tick={{ fontSize: 11, fill: chartMutedTick }}
                   />
                   <YAxis
                     dataKey="name"
                     type="category"
                     width={110}
-                    tick={{ fontSize: 11, fill: '#1B1F1C', fontWeight: 600 }}
+                    tick={{ fontSize: 11, fill: chartMainTick, fontWeight: 600 }}
                   />
                   <Tooltip
                     content={({ active, payload }) => {
                       if (!active || !payload?.length) return null;
                       const d = payload[0].payload;
                       return (
-                        <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-3 text-right text-xs space-y-1">
-                          <p className="font-bold text-[#1B1F1C]">{d.name}</p>
-                          <p className="font-mono tabular-nums font-bold text-[#1B1F1C]">
+                        <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-lg p-3 text-right text-xs space-y-1">
+                          <p className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">{d.name}</p>
+                          <p className="font-mono tabular-nums font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                             إجمالي المباريات: {d.totalMatches}
                           </p>
-                          <p className="font-mono tabular-nums text-[#14543D]">
+                          <p className="font-mono tabular-nums text-[#14543D] dark:text-[#5CE0A4]">
                             محلية: {d.localMatches}
                           </p>
                           <p className="font-mono tabular-nums text-[#F07842]">
@@ -1467,18 +1472,18 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
       </div>
 
       {/* 4. Player Leaderboards Section (قوائم المتصدرين الموسعة) */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 md:p-6 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E5E8DD] pb-4">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 md:p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
           <div className="space-y-0.5">
-            <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
+            <h3 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               ترتيب اللاعبين (قوائم المتصدرين)
             </h3>
-            <p className="text-xs text-[#52574E]">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               اضغط على أي لاعب لعرض ملفه التفصيلي وسجل مبارياته ونقاطه وسلاسل فوزه.
             </p>
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 bg-[#F3F5E9] p-1 rounded-lg border border-[#E5E8DD]">
+          <div className="flex flex-wrap items-center gap-1.5 bg-[#F3F5E9] dark:bg-[#1E2722] p-1 rounded-lg border border-[#E5E8DD] dark:border-[#2B3830]">
             {(
               [
                 { id: 'mostPlayed', label: 'الأكثر لعباً' },
@@ -1499,7 +1504,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   leaderboardTab === tab.id
                     ? 'bg-[#14543D] text-white'
-                    : 'text-[#52574E] hover:text-[#1B1F1C]'
+                    : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                 }`}
               >
                 {tab.label}
@@ -1509,14 +1514,14 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         </div>
 
         {activeLeaderboard.length === 0 ? (
-          <div className="py-10 text-center text-xs text-[#52574E]">
+          <div className="py-10 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
             لا توجد بيانات كافية لهذا التصنيف في الفترة المحددة.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs whitespace-nowrap">
               <thead>
-                <tr className="bg-[#F3F5E9] text-[#52574E] border-b border-[#E5E8DD]">
+                <tr className="bg-[#F3F5E9] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border-b border-[#E5E8DD] dark:border-[#2B3830]">
                   <th className="py-2.5 px-4 font-bold w-14">الترتيب</th>
                   <th className="py-2.5 px-4 font-bold">اللاعب</th>
                   <th className="py-2.5 px-4 font-bold">إجمالي المباريات</th>
@@ -1528,18 +1533,18 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   <th className="py-2.5 px-4 font-bold">نشاط 30ي</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E8DD]">
+              <tbody className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                 {activeLeaderboard.map((p, idx) => (
                   <tr
                     key={p.userId}
                     onClick={() => setSelectedPlayer(p)}
                     className="hover:bg-[#F3F5E9]/60 transition-colors h-11 cursor-pointer"
                   >
-                    <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#14543D]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4]">
                       #{idx + 1}
                     </td>
                     <td className="py-2.5 px-4">
-                      <div className="font-bold text-[#1B1F1C] flex items-center gap-1.5">
+                      <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5">
                         <span>{p.userName}</span>
                         {p.presenceStatus !== 'offline' && (
                           <span className="text-[10px] font-bold text-[#16A34A]">
@@ -1547,17 +1552,17 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                           </span>
                         )}
                       </div>
-                      <div className="text-[11px] text-[#52574E]">
+                      <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                         {p.mostPlayedCategory !== '—'
                           ? `الأكثر لعباً: ${p.mostPlayedCategory}`
                           : p.userEmail}
                       </div>
                     </td>
                     <td className="py-2.5 px-4 font-mono tabular-nums">
-                      <span className="font-bold text-[#1B1F1C]">
+                      <span className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         {p.totalMatches}
                       </span>{' '}
-                      <span className="text-[#52574E]">
+                      <span className="text-[#52574E] dark:text-[#B5BFB7]">
                         ({p.localMatches}م / {p.onlineMatches}أ)
                       </span>
                     </td>
@@ -1565,7 +1570,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                       <span className="font-bold text-[#F07842]">
                         {p.totalPointsScored.toLocaleString('en-US')}
                       </span>{' '}
-                      <span className="text-[#52574E]">
+                      <span className="text-[#52574E] dark:text-[#B5BFB7]">
                         ({p.avgPointsPerMatch})
                       </span>
                     </td>
@@ -1576,20 +1581,20 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                       {' / '}
                       <span className="text-[#DC2626]">{p.lossesCount}</span>
                       {' / '}
-                      <span className="text-[#52574E]">{p.drawsCount}</span>
+                      <span className="text-[#52574E] dark:text-[#B5BFB7]">{p.drawsCount}</span>
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#14543D]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4]">
                       {p.winRate}%
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#1B1F1C]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {p.bestWinStreak}
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#14543D]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#14543D] dark:text-[#5CE0A4]">
                       {p.onlineAccuracyRate !== null
                         ? `${p.onlineAccuracyRate}%`
                         : '—'}
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#1B1F1C]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {p.matchesLast30d} مباراة
                     </td>
                   </tr>
@@ -1601,16 +1606,16 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
       </div>
 
       {/* 5. Category Popularity Analytics (إحصائيات الفئات) */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 md:p-6 space-y-5">
-        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E5E8DD] pb-4">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 md:p-6 space-y-5">
+        <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
           <div className="space-y-1">
-            <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
+            <h3 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               إحصائيات الفئات (شعبية التصنيفات)
             </h3>
-            <div className="text-xs text-[#52574E] flex flex-wrap items-center gap-2">
+            <div className="text-xs text-[#52574E] dark:text-[#B5BFB7] flex flex-wrap items-center gap-2">
               <span>
                 الأكثر محلياً:{' '}
-                <strong className="text-[#14543D]">
+                <strong className="text-[#14543D] dark:text-[#5CE0A4]">
                   {topLocalCategory
                     ? `${topLocalCategory.categoryName} (${topLocalCategory.localSelectionCount})`
                     : '—'}
@@ -1629,7 +1634,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
           </div>
 
           <div className="flex flex-wrap items-center gap-2">
-            <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] p-1 rounded-lg border border-[#E5E8DD]">
+            <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] dark:bg-[#1E2722] p-1 rounded-lg border border-[#E5E8DD] dark:border-[#2B3830]">
               {(
                 [
                   { id: 'all', label: 'الكل' },
@@ -1643,8 +1648,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   onClick={() => setCategoryModeView(m.id)}
                   className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     categoryModeView === m.id
-                      ? 'bg-[#FFFFFF] text-[#14543D]'
-                      : 'text-[#52574E] hover:text-[#1B1F1C]'
+                      ? 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#14543D] dark:text-[#5CE0A4]'
+                      : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                   }`}
                 >
                   {m.label}
@@ -1652,7 +1657,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
               ))}
             </div>
 
-            <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] p-1 rounded-lg border border-[#E5E8DD]">
+            <div className="flex flex-wrap items-center gap-1 bg-[#F3F5E9] dark:bg-[#1E2722] p-1 rounded-lg border border-[#E5E8DD] dark:border-[#2B3830]">
               {(
                 [
                   { id: 'all', label: `الكل (${analytics.categoryStats.length})` },
@@ -1666,8 +1671,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   onClick={() => setCategoryListScope(s.id)}
                   className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                     categoryListScope === s.id
-                      ? 'bg-[#1B1F1C] text-white'
-                      : 'text-[#52574E] hover:text-[#1B1F1C]'
+                      ? 'bg-[#1B1F1C] dark:bg-[#26322B] text-white'
+                      : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
                   }`}
                 >
                   {s.label}
@@ -1679,25 +1684,25 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
 
         {/* Category Search */}
         <div className="relative max-w-sm">
-          <Search className="w-4 h-4 text-[#52574E] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={categorySearchQuery}
             onChange={(e) => setCategorySearchQuery(e.target.value)}
             placeholder="ابحث عن فئة..."
-            className="w-full min-h-[40px] pl-3 pr-10 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-hidden focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+            className="w-full min-h-[40px] pl-3 pr-10 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-hidden focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
           />
         </div>
 
         {displayedCategories.length === 0 ? (
-          <div className="py-12 text-center text-xs text-[#52574E]">
+          <div className="py-12 text-center text-xs text-[#52574E] dark:text-[#B5BFB7]">
             لا توجد فئات مطابقة لمعايير التصفية الحالية.
           </div>
         ) : (
           <div className="overflow-x-auto">
             <table className="w-full text-right text-xs">
               <thead>
-                <tr className="bg-[#F3F5E9] text-[#52574E] border-b border-[#E5E8DD]">
+                <tr className="bg-[#F3F5E9] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border-b border-[#E5E8DD] dark:border-[#2B3830]">
                   <th className="py-2.5 px-4 font-bold w-12">#</th>
                   <th className="py-2.5 px-4 font-bold">اسم الفئة</th>
                   <th className="py-2.5 px-4 font-bold">مرات الاختيار</th>
@@ -1710,31 +1715,31 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   <th className="py-2.5 px-4 font-bold">في الأونلاين</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-[#E5E8DD]">
+              <tbody className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                 {displayedCategories.map((cat, idx) => (
                   <tr
                     key={cat.categoryName}
                     className="hover:bg-[#F3F5E9]/40 transition-colors h-10"
                   >
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#52574E] font-bold">
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7] font-bold">
                       {idx + 1}
                     </td>
-                    <td className="py-2.5 px-4 font-bold text-[#1B1F1C]">
+                    <td className="py-2.5 px-4 font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {cat.categoryName}
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#14543D]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4]">
                       {cat.selectionCount}
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#1B1F1C]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#1B1F1C] dark:text-[#F1F4EE]">
                       {cat.matchesAppearedCount}
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#52574E]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                       {cat.uniquePlayersCount}
                     </td>
                     <td className="py-2.5 px-4 font-mono tabular-nums font-bold text-[#F07842]">
                       {cat.selectionPercentage}%
                     </td>
-                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#14543D]">
+                    <td className="py-2.5 px-4 font-mono tabular-nums text-[#14543D] dark:text-[#5CE0A4]">
                       {cat.localSelectionCount}
                     </td>
                     <td className="py-2.5 px-4 font-mono tabular-nums text-[#F07842]">
@@ -1749,13 +1754,13 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
       </div>
 
       {/* 6. Comprehensive Players Directory & Performance Table */}
-      <div className="bg-[#FFFFFF] border border-[#E5E8DD] rounded-2xl p-5 md:p-6 space-y-5">
-        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] pb-4">
+      <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 md:p-6 space-y-5">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
           <div className="space-y-0.5">
-            <h3 className="font-display text-lg font-bold text-[#1B1F1C]">
+            <h3 className="font-display text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
               دليل وإحصائيات اللاعبين الشامل
             </h3>
-            <p className="text-xs text-[#52574E]">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               جميع الحسابات المسجلة واللاعبين المشاركين مع تفصيل النقاط، الدقة، سلاسل الفوز، وحالة الاتصال. اضغط على أي لاعب لعرض ملفه الكامل.
             </p>
           </div>
@@ -1770,8 +1775,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 }}
                 className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-lg border text-xs font-bold cursor-pointer whitespace-nowrap shrink-0 transition-colors ${
                   includeUnclassifiedGuests
-                    ? 'bg-[#1B1F1C] text-white border-[#1B1F1C]'
-                    : 'bg-[#F3F5E9] text-[#1B1F1C] border-[#E5E8DD] hover:bg-[#E5E8DD]/60'
+                    ? 'bg-[#1B1F1C] dark:bg-[#26322B] text-white border-[#1B1F1C] dark:border-[#3A4A40]'
+                    : 'bg-[#F3F5E9] dark:bg-[#1E2722] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830] hover:bg-[#E5E8DD]/60'
                 }`}
               >
                 {includeUnclassifiedGuests
@@ -1779,14 +1784,14 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                   : `إظهار الضيوف (${guestPlayersCount})`}
               </button>
             )}
-            <span className="font-mono tabular-nums font-bold text-[#14543D]">
+            <span className="font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4]">
               {filteredPlayers.length} حساب
             </span>
           </div>
         </div>
 
         {/* Segment Filter Bar */}
-        <div className="flex flex-wrap items-center gap-1.5 bg-[#F3F5E9] p-1 rounded-lg border border-[#E5E8DD]">
+        <div className="flex flex-wrap items-center gap-1.5 bg-[#F3F5E9] dark:bg-[#1E2722] p-1 rounded-lg border border-[#E5E8DD] dark:border-[#2B3830]">
           {(
             [
               {
@@ -1816,7 +1821,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
               className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-md text-xs font-bold transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                 playerSegment === seg.id
                   ? 'bg-[#14543D] text-white'
-                  : 'text-[#52574E] hover:text-[#1B1F1C]'
+                  : 'text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
               }`}
             >
               {seg.label}
@@ -1827,7 +1832,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
         {/* Search & Quick Sort Controls */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-3">
           <div className="relative flex-1 max-w-md">
-            <Search className="w-4 h-4 text-[#52574E] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] absolute right-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={playerSearchQuery}
@@ -1836,11 +1841,11 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 setPlayerPage(1);
               }}
               placeholder="ابحث باسم اللاعب أو البريد الإلكتروني أو المعرف..."
-              className="w-full min-h-[40px] pl-3 pr-10 py-2 rounded-xl bg-[#F7F8F1] border border-[#E5E8DD] text-xs text-[#1B1F1C] placeholder:text-[#666B62] focus:outline-hidden focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
+              className="w-full min-h-[40px] pl-3 pr-10 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-hidden focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
             />
           </div>
 
-          <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#52574E]">
+          <div className="flex flex-wrap items-center gap-1.5 text-xs text-[#52574E] dark:text-[#B5BFB7]">
             <span>ترتيب سريع:</span>
             {(
               [
@@ -1859,8 +1864,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 onClick={() => handleToggleSort(s.id)}
                 className={`min-h-[44px] sm:min-h-[34px] px-3 py-1.5 rounded-lg font-bold border transition-colors cursor-pointer whitespace-nowrap shrink-0 ${
                   playerSortField === s.id
-                    ? 'bg-[#14543D] text-white border-[#14543D]'
-                    : 'bg-[#FFFFFF] border-[#E5E8DD] text-[#1B1F1C] hover:bg-[#F3F5E9]'
+                    ? 'bg-[#14543D] text-white border-[#14543D] dark:border-[#5CE0A4]/50'
+                    : 'bg-[#FFFFFF] dark:bg-[#171E1A] border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722]'
                 }`}
               >
                 {s.label}{' '}
@@ -1873,7 +1878,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
 
         {paginatedPlayers.length === 0 ? (
           <div className="py-14 text-center space-y-3">
-            <p className="text-xs text-[#52574E]">
+            <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
               لا توجد حسابات مطابقة لمعايير البحث أو التصفية الحالية.
             </p>
             {(playerSearchQuery ||
@@ -1901,7 +1906,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
             <div className="hidden md:block overflow-x-auto">
               <table className="w-full text-right text-xs whitespace-nowrap">
                 <thead>
-                  <tr className="bg-[#F3F5E9] text-[#52574E] border-b border-[#E5E8DD]">
+                  <tr className="bg-[#F3F5E9] dark:bg-[#1E2722] text-[#52574E] dark:text-[#B5BFB7] border-b border-[#E5E8DD] dark:border-[#2B3830]">
                     <th className="py-2.5 px-3 font-bold">اللاعب</th>
                     <th
                       className="py-2.5 px-3 font-bold cursor-pointer"
@@ -1978,7 +1983,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                     <th className="py-2.5 px-3 font-bold">أكثر فئة</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-[#E5E8DD]">
+                <tbody className="divide-y divide-[#E5E8DD] dark:divide-[#2B3830]">
                   {paginatedPlayers.map((player) => {
                     const isOnline = player.presenceStatus !== 'offline';
                     return (
@@ -1988,7 +1993,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                         className="hover:bg-[#F3F5E9]/60 transition-colors h-12 cursor-pointer"
                       >
                         <td className="py-2.5 px-3">
-                          <div className="font-bold text-[#1B1F1C] flex items-center gap-1.5">
+                          <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5">
                             <span>{player.userName}</span>
                             {isOnline && (
                               <span className="text-[10px] font-bold text-[#16A34A]">
@@ -1996,20 +2001,20 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                               </span>
                             )}
                           </div>
-                          <div className="text-[11px] text-[#52574E] font-mono">
+                          <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono">
                             {player.userEmail}
                           </div>
                         </td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
+                        <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                           {formatDate(player.registeredAt)}
                         </td>
                         <td className="py-2.5 px-3 font-mono tabular-nums">
-                          <span className="font-bold text-[#1B1F1C]">
+                          <span className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                             {player.totalMatches}
                           </span>{' '}
-                          <span className="text-[#52574E]">
+                          <span className="text-[#52574E] dark:text-[#B5BFB7]">
                             (
-                            <span className="text-[#14543D]">
+                            <span className="text-[#14543D] dark:text-[#5CE0A4]">
                               {player.localMatches}
                             </span>
                             {' / '}
@@ -2028,41 +2033,41 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                             {player.lossesCount}
                           </span>
                           {' / '}
-                          <span className="text-[#52574E]">
+                          <span className="text-[#52574E] dark:text-[#B5BFB7]">
                             {player.drawsCount}
                           </span>
                         </td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D]">
+                        <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4]">
                           {player.winRate}%
                         </td>
                         <td className="py-2.5 px-3 font-mono tabular-nums">
                           <span className="font-bold text-[#F07842]">
                             {player.totalPointsScored.toLocaleString('en-US')}
                           </span>{' '}
-                          <span className="text-[#52574E]">
+                          <span className="text-[#52574E] dark:text-[#B5BFB7]">
                             ({player.avgPointsPerMatch})
                           </span>
                         </td>
                         <td className="py-2.5 px-3 font-mono tabular-nums">
                           {player.onlineAccuracyRate !== null ? (
-                            <span className="font-bold text-[#14543D]">
+                            <span className="font-bold text-[#14543D] dark:text-[#5CE0A4]">
                               {player.onlineAccuracyRate}%{' '}
-                              <span className="font-normal text-[#52574E]">
+                              <span className="font-normal text-[#52574E] dark:text-[#B5BFB7]">
                                 ({player.onlineCorrectAnswers}/
                                 {player.onlineQuestionsAnswered})
                               </span>
                             </span>
                           ) : (
-                            <span className="text-[#52574E]">—</span>
+                            <span className="text-[#52574E] dark:text-[#B5BFB7]">—</span>
                           )}
                         </td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#1B1F1C]">
+                        <td className="py-2.5 px-3 font-mono tabular-nums font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           {player.bestWinStreak}
                         </td>
-                        <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E]">
+                        <td className="py-2.5 px-3 font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
                           {formatDateTime(player.lastSeenAt || player.lastPlayedAt)}
                         </td>
-                        <td className="py-2.5 px-3 font-bold text-[#1B1F1C]">
+                        <td className="py-2.5 px-3 font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                           {player.mostPlayedCategory}
                         </td>
                       </tr>
@@ -2078,39 +2083,39 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 <div
                   key={player.userId}
                   onClick={() => setSelectedPlayer(player)}
-                  className="bg-[#F7F8F1] border border-[#E5E8DD] rounded-xl p-4 space-y-3 cursor-pointer"
+                  className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-4 space-y-3 cursor-pointer"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div className="min-w-0">
-                      <div className="font-bold text-sm text-[#1B1F1C] truncate">
+                      <div className="font-bold text-sm text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                         {player.userName}
                       </div>
-                      <div className="text-[11px] font-mono text-[#52574E] truncate">
+                      <div className="text-[11px] font-mono text-[#52574E] dark:text-[#B5BFB7] truncate">
                         {player.userEmail}
                       </div>
                     </div>
-                    <span className="text-[11px] font-bold text-[#14543D] shrink-0">
+                    <span className="text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4] shrink-0">
                       {player.presenceStatus !== 'offline'
                         ? formatPresenceLabel(player.presenceStatus)
                         : formatDate(player.lastSeenAt || player.lastPlayedAt)}
                     </span>
                   </div>
 
-                  <div className="grid grid-cols-3 gap-2 text-center bg-[#FFFFFF] border border-[#E5E8DD] rounded-lg p-2.5 text-xs">
+                  <div className="grid grid-cols-3 gap-2 text-center bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-lg p-2.5 text-xs">
                     <div>
-                      <div className="text-[10px] text-[#52574E]">المباريات</div>
-                      <div className="font-mono tabular-nums font-bold text-[#1B1F1C]">
+                      <div className="text-[10px] text-[#52574E] dark:text-[#B5BFB7]">المباريات</div>
+                      <div className="font-mono tabular-nums font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         {player.totalMatches}
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-[#52574E]">نسبة الفوز</div>
-                      <div className="font-mono tabular-nums font-bold text-[#14543D]">
+                      <div className="text-[10px] text-[#52574E] dark:text-[#B5BFB7]">نسبة الفوز</div>
+                      <div className="font-mono tabular-nums font-bold text-[#14543D] dark:text-[#5CE0A4]">
                         {player.winRate}%
                       </div>
                     </div>
                     <div>
-                      <div className="text-[10px] text-[#52574E]">النقاط</div>
+                      <div className="text-[10px] text-[#52574E] dark:text-[#B5BFB7]">النقاط</div>
                       <div className="font-mono tabular-nums font-bold text-[#F07842]">
                         {player.totalPointsScored}
                       </div>
@@ -2123,7 +2128,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                       e.stopPropagation();
                       setSelectedPlayer(player);
                     }}
-                    className="w-full min-h-[44px] rounded-lg border border-[#E5E8DD] bg-[#FFFFFF] text-xs font-bold text-[#14543D] cursor-pointer"
+                    className="w-full min-h-[44px] rounded-lg border border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] cursor-pointer"
                   >
                     عرض الملف التفصيلي
                   </button>
@@ -2135,8 +2140,8 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
 
         {/* Pagination */}
         {totalPlayerPages > 1 && (
-          <div className="flex items-center justify-between border-t border-[#E5E8DD] pt-4 text-xs">
-            <span className="font-mono tabular-nums text-[#52574E]">
+          <div className="flex items-center justify-between border-t border-[#E5E8DD] dark:border-[#2B3830] pt-4 text-xs">
+            <span className="font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]">
               الصفحة {playerPage} من {totalPlayerPages} · إجمالي{' '}
               {filteredPlayers.length} حساب
             </span>
@@ -2145,7 +2150,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 type="button"
                 disabled={playerPage <= 1}
                 onClick={() => setPlayerPage((p) => Math.max(1, p - 1))}
-                className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#E5E8DD] bg-[#FFFFFF] hover:bg-[#F7F8F1] font-bold text-[#1B1F1C] cursor-pointer disabled:opacity-40 transition-colors"
+                className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] cursor-pointer disabled:opacity-40 transition-colors"
               >
                 السابق
               </button>
@@ -2155,7 +2160,7 @@ export const AdminPlayerAnalytics: React.FC<AdminPlayerAnalyticsProps> = ({
                 onClick={() =>
                   setPlayerPage((p) => Math.min(totalPlayerPages, p + 1))
                 }
-                className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#E5E8DD] bg-[#FFFFFF] hover:bg-[#F7F8F1] font-bold text-[#1B1F1C] cursor-pointer disabled:opacity-40 transition-colors"
+                className="min-h-[44px] sm:min-h-[38px] px-3.5 py-1.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] cursor-pointer disabled:opacity-40 transition-colors"
               >
                 التالي
               </button>

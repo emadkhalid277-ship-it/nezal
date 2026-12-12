@@ -38,7 +38,7 @@ export const WhoAnsweredCorrectlyPanel: React.FC<WhoAnsweredCorrectlyPanelProps>
 
   return (
     <div
-      className="rounded-2xl border border-[#E5E8DD] bg-[#F7F8F1] p-3.5 sm:p-5 space-y-3 sm:space-y-3.5"
+      className="rounded-2xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] p-3.5 sm:p-5 space-y-3 sm:space-y-3.5"
       role="region"
       aria-label="مين جاوب صح؟"
       dir="rtl"
@@ -46,11 +46,11 @@ export const WhoAnsweredCorrectlyPanel: React.FC<WhoAnsweredCorrectlyPanelProps>
       <div className="text-center space-y-1">
         <div className="inline-flex items-center justify-center gap-2">
           <HelpCircle className="w-5 h-5 text-[#F07842] shrink-0" />
-          <h4 className="font-display text-base sm:text-xl font-bold text-[#1B1F1C]">
+          <h4 className="font-display text-base sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
             مين جاوب صح؟
           </h4>
         </div>
-        <p className="text-xs font-medium text-[#52574E] leading-relaxed">
+        <p className="text-xs font-medium text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
           {subtitle ||
             `اختر الفريق الفائز لإضافة +${points} نقطة لرصيده فقط، أو اختر «ولا فريق» للانتقال بدون نقاط.`}
         </p>
@@ -93,8 +93,8 @@ export const WhoAnsweredCorrectlyPanel: React.FC<WhoAnsweredCorrectlyPanelProps>
         onClick={onSelectNoTeam}
         className={`w-full min-h-[46px] px-4 py-2.5 rounded-xl font-bold text-xs sm:text-sm flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed ${
           highlightNoTeam
-            ? 'bg-rose-50 hover:bg-rose-100 border border-rose-300 text-rose-800'
-            : 'bg-[#FFFFFF] hover:bg-[#F3F5E9] border border-[#E5E8DD] hover:border-[#1B1F1C]/25 text-[#52574E] hover:text-[#1B1F1C]'
+            ? 'bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 border border-rose-300 dark:border-rose-700/60 text-rose-800 dark:text-rose-200'
+            : 'bg-[#FFFFFF] dark:bg-[#171E1A] hover:bg-[#F3F5E9] dark:hover:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#1B1F1C]/25 text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
         }`}
       >
         <XCircle className="w-4 h-4 shrink-0 text-rose-500" />
