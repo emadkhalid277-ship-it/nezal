@@ -16,6 +16,7 @@ import {
   Radio,
   Unlock,
   ArrowLeft,
+  UserCircle,
 } from 'lucide-react';
 import {
   FriendRequest,
@@ -55,6 +56,8 @@ import {
 import { OnlineGameRoom } from '../types/multiplayer';
 import { createOnlineRoom } from '../services/multiplayerService';
 import { AlertBanner, EmptyState, StatusBadge, UI_CLASSES } from '../components/ui';
+import { PlayerAvatar } from '../components/PlayerAvatar';
+import { ModalFriendRelation, PlayerProfileModal } from '../components/PlayerProfileModal';
 
 interface FriendsPageProps {
   user: User | null;
@@ -62,6 +65,7 @@ interface FriendsPageProps {
   onOpenAuthModal: () => void;
   onNavigateHome: () => void;
   onEnterRoom: (roomCode: string, role: 'player' | 'spectator') => void;
+  onOpenFullProfile?: (uid: string) => void;
 }
 
 type FriendsTab = 'friends' | 'requests' | 'invites' | 'blocked';
@@ -73,6 +77,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
   onOpenAuthModal,
   onNavigateHome,
   onEnterRoom,
+  onOpenFullProfile,
 }) => {
   const [activeTab, setActiveTab] = useState<FriendsTab>('friends');
   const [presenceFilter, setPresenceFilter] = useState<PresenceFilter>('all');
@@ -105,6 +110,12 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
   const [feedbackBanner, setFeedbackBanner] = useState<{
     type: 'success' | 'error';
     text: string;
+  } | null>(null);
+  const [inspectingProfile, setInspectingProfile] = useState<{
+    uid: string;
+    initialProfile?: Partial<PlayerProfile>;
+    relation: ModalFriendRelation;
+    incomingReq?: FriendRequest;
   } | null>(null);
 
   // Force re-evaluate staleness every 20 seconds without touching Firestore
@@ -182,6 +193,12 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
           uid,
           displayName: profile?.displayName || fallbackName || 'لاعب نِزال',
           photoURL: profile?.photoURL || fallbackPhoto || '',
+          avatarPreset: profile?.avatarPreset || '',
+          profile: profile || {
+            uid,
+            displayName: fallbackName || 'لاعب نِزال',
+            photoURL: fallbackPhoto || '',
+          },
           status,
           currentRoomCode:
             status === 'in_lobby' || status === 'in_match'
@@ -787,23 +804,32 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                       className="py-4 first:pt-1 last:pb-1 flex flex-col sm:flex-row sm:items-center justify-between gap-4"
                     >
                       <div className="flex items-center gap-3.5 min-w-0">
-                        {friend.photoURL ? (
-                          <img
-                            src={friend.photoURL}
-                            alt={friend.displayName}
-                            className="w-11 h-11 rounded-2xl object-cover border border-[#E5E8DD] dark:border-[#2B3830] shrink-0"
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setInspectingProfile({
+                              uid: friend.uid,
+                              initialProfile: friend.profile,
+                              relation: 'friends',
+                            })
+                          }
+                          title={`عرض ملف ${friend.displayName}`}
+                          className="flex items-center gap-3.5 min-w-0 text-right group cursor-pointer"
+                        >
+                          <PlayerAvatar
+                            displayName={friend.displayName}
+                            photoURL={friend.photoURL}
+                            avatarPreset={friend.avatarPreset}
+                            frameId={friend.profile?.rewards?.equippedFrameId}
+                            size="md"
                           />
-                        ) : (
-                          <div className="w-11 h-11 rounded-2xl bg-[#14543D] text-white flex items-center justify-center font-display text-base font-bold shrink-0">
-                            {friend.displayName[0]?.toUpperCase() || 'ن'}
+                          <div className="min-w-0 space-y-1">
+                            <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] group-hover:text-[#14543D] dark:group-hover:text-[#5CE0A4] transition-colors truncate">
+                              {friend.displayName}
+                            </div>
+                            {renderPresenceBadge(friend.status, friend.currentRoomCode)}
                           </div>
-                        )}
-                        <div className="min-w-0 space-y-1">
-                          <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
-                            {friend.displayName}
-                          </div>
-                          {renderPresenceBadge(friend.status, friend.currentRoomCode)}
-                        </div>
+                        </button>
                       </div>
 
                       <div className="flex flex-wrap items-center gap-2 shrink-0">
@@ -899,6 +925,22 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
 
                             <button
                               type="button"
+                              onClick={() =>
+                                setInspectingProfile({
+                                  uid: friend.uid,
+                                  initialProfile: friend.profile,
+                                  relation: 'friends',
+                                })
+                              }
+                              title="عرض الملف والإحصائيات"
+                              aria-label={`عرض ملف ${friend.displayName}`}
+                              className="min-w-[44px] min-h-[44px] sm:min-w-[40px] sm:min-h-[40px] rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#EAF2EE] dark:hover:bg-[#143326] flex items-center justify-center cursor-pointer transition-colors"
+                            >
+                              <UserCircle className="w-4 h-4" />
+                            </button>
+
+                            <button
+                              type="button"
                               onClick={() => {
                                 setConfirmBlockUid(null);
                                 setConfirmRemoveUid(friend.uid);
@@ -954,19 +996,36 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                         key={req.id}
                         className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center font-bold text-sm shrink-0">
-                            {(req.fromName || 'ن')[0]?.toUpperCase()}
-                          </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setInspectingProfile({
+                              uid: req.fromUid,
+                              initialProfile: {
+                                uid: req.fromUid,
+                                displayName: req.fromName || 'لاعب نِزال',
+                                photoURL: req.fromPhotoURL || '',
+                              },
+                              relation: 'incoming_pending',
+                              incomingReq: req,
+                            })
+                          }
+                          className="flex items-center gap-3 min-w-0 text-right group cursor-pointer"
+                        >
+                          <PlayerAvatar
+                            displayName={req.fromName || 'لاعب نِزال'}
+                            photoURL={req.fromPhotoURL}
+                            size="sm"
+                          />
                           <div className="min-w-0">
-                            <div className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
+                            <div className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] group-hover:text-[#14543D] dark:group-hover:text-[#5CE0A4] truncate">
                               {req.fromName || 'لاعب نِزال'}
                             </div>
                             <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
                               يريد إضافتك إلى قائمة أصدقائه
                             </div>
                           </div>
-                        </div>
+                        </button>
 
                         <div className="flex flex-wrap items-center gap-2 shrink-0">
                           <button
@@ -1012,12 +1071,28 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                         key={req.id}
                         className="py-3.5 first:pt-0 last:pb-0 flex flex-col sm:flex-row sm:items-center justify-between gap-3"
                       >
-                        <div className="flex items-center gap-3 min-w-0">
-                          <div className="w-10 h-10 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center justify-center font-bold text-sm shrink-0">
-                            {(req.toName || 'ن')[0]?.toUpperCase()}
-                          </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setInspectingProfile({
+                              uid: req.toUid,
+                              initialProfile: {
+                                uid: req.toUid,
+                                displayName: req.toName || 'لاعب نِزال',
+                                photoURL: req.toPhotoURL || '',
+                              },
+                              relation: 'outgoing_pending',
+                            })
+                          }
+                          className="flex items-center gap-3 min-w-0 text-right group cursor-pointer"
+                        >
+                          <PlayerAvatar
+                            displayName={req.toName || 'لاعب نِزال'}
+                            photoURL={req.toPhotoURL}
+                            size="sm"
+                          />
                           <div className="min-w-0">
-                            <div className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
+                            <div className="text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] group-hover:text-[#14543D] dark:group-hover:text-[#5CE0A4] truncate">
                               {req.toName || 'لاعب نِزال'}
                             </div>
                             <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] inline-flex items-center gap-1">
@@ -1025,7 +1100,7 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                               <span>بانتظار الموافقة</span>
                             </div>
                           </div>
-                        </div>
+                        </button>
 
                         <button
                           type="button"
@@ -1273,19 +1348,42 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
                         key={player.uid}
                         className="p-3 rounded-2xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] flex items-center justify-between gap-2.5"
                       >
-                        <div className="flex items-center gap-2.5 min-w-0">
-                          <div className="w-9 h-9 rounded-xl bg-[#14543D] text-white flex items-center justify-center text-xs font-bold shrink-0">
-                            {player.displayName[0]?.toUpperCase() || 'ن'}
-                          </div>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setInspectingProfile({
+                              uid: player.uid,
+                              initialProfile: player,
+                              relation: isBlocked
+                                ? 'blocked'
+                                : isFriend
+                                ? 'friends'
+                                : incomingReq
+                                ? 'incoming_pending'
+                                : isOutgoingPending
+                                ? 'outgoing_pending'
+                                : 'none',
+                              incomingReq,
+                            })
+                          }
+                          className="flex items-center gap-2.5 min-w-0 text-right group cursor-pointer"
+                        >
+                          <PlayerAvatar
+                            displayName={player.displayName}
+                            photoURL={player.photoURL}
+                            avatarPreset={player.avatarPreset}
+                            frameId={player.rewards?.equippedFrameId}
+                            size="sm"
+                          />
                           <div className="min-w-0">
-                            <div className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
+                            <div className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] group-hover:text-[#14543D] dark:group-hover:text-[#5CE0A4] truncate">
                               {player.displayName}
                             </div>
                             <div className="text-[10px] text-[#52574E] dark:text-[#B5BFB7]">
                               {formatPresenceLabel(status)}
                             </div>
                           </div>
-                        </div>
+                        </button>
 
                         {isBlocked ? (
                           <StatusBadge tone="danger" className="shrink-0">
@@ -1328,6 +1426,21 @@ export const FriendsPage: React.FC<FriendsPageProps> = ({
           )}
         </aside>
       </div>
+
+      <PlayerProfileModal
+        isOpen={Boolean(inspectingProfile)}
+        onClose={() => setInspectingProfile(null)}
+        targetUid={inspectingProfile?.uid || null}
+        initialProfile={inspectingProfile?.initialProfile || null}
+        currentUser={user}
+        relationHint={inspectingProfile?.relation}
+        onOpenFullProfile={onOpenFullProfile}
+        onAcceptFriendRequestOverride={
+          inspectingProfile?.incomingReq
+            ? () => handleAcceptRequest(inspectingProfile.incomingReq!)
+            : undefined
+        }
+      />
     </div>
   );
 };

@@ -1,4 +1,4 @@
-import React, { useState, useMemo } from 'react';
+import React, { useEffect, useState, useMemo } from 'react';
 import {
   Users,
   Plus,
@@ -19,10 +19,25 @@ import {
   SubcategoryItem,
   TeamConfig,
 } from '../types/game';
-import { TEAM_COLOR_OPTIONS } from '../data/categoriesAndSeed';
+import {
+  ENHANCED_TEAM_COLOR_OPTIONS,
+  TEAM_AVATAR_OPTIONS,
+  TeamAvatarBadge,
+  TeamAvatarIcon,
+  resolveTeamAvatarId,
+} from '../utils/teamAvatars';
 import { DEFAULT_TEAM_TEMPLATES } from '../App';
 import { AlertBanner, UI_CLASSES } from '../components/ui';
 import { QUESTION_TIMER_PRESETS } from '../utils/timerDuration';
+import { MAX_LIFELINES_PER_TEAM, type LifelinesSettings } from '../types/lifelines';
+import {
+  LIFELINES_UPDATED_EVENT,
+  fetchLifelinesSettingsFromFirestore,
+  getActiveLifelinesForMode,
+  loadCachedLifelinesSettings,
+} from '../services/lifelinesService';
+import { TeamLifelinesPicker } from '../components/TeamLifelinesPicker';
+import { LifelineIcon } from '../components/LifelineIcon';
 
 interface TeamSetupPageProps {
   teams: TeamConfig[];
@@ -60,6 +75,67 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
   seeding,
 }) => {
   const [playerInputs, setPlayerInputs] = useState<Record<string, string>>({});
+  const [lifelinesSettings, setLifelinesSettings] = useState<LifelinesSettings>(() =>
+    loadCachedLifelinesSettings()
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    void fetchLifelinesSettingsFromFirestore({ force: false }).then((res) => {
+      if (mounted) setLifelinesSettings(res);
+    });
+    const onUpdated = () => setLifelinesSettings(loadCachedLifelinesSettings());
+    window.addEventListener(LIFELINES_UPDATED_EVENT, onUpdated);
+    return () => {
+      mounted = false;
+      window.removeEventListener(LIFELINES_UPDATED_EVENT, onUpdated);
+    };
+  }, []);
+
+  const localLifelines = useMemo(
+    () => getActiveLifelinesForMode(lifelinesSettings, 'local'),
+    [lifelinesSettings]
+  );
+
+  const requiredLifelinesPerTeam = Math.min(MAX_LIFELINES_PER_TEAM, localLifelines.length);
+  const validLifelineIds = useMemo(
+    () => new Set(localLifelines.map((l) => l.id)),
+    [localLifelines]
+  );
+
+  const lifelineByIdMap = useMemo(() => {
+    const map = new Map(localLifelines.map((l) => [l.id, l]));
+    return map;
+  }, [localLifelines]);
+
+  const incompleteLifelineTeamsCount = useMemo(() => {
+    if (requiredLifelinesPerTeam === 0) return 0;
+    return teams.filter((t) => {
+      const uniqueValid = new Set(
+        (t.selectedLifelineIds || []).filter((id) => validLifelineIds.has(id))
+      );
+      return uniqueValid.size < requiredLifelinesPerTeam;
+    }).length;
+  }, [requiredLifelinesPerTeam, teams, validLifelineIds]);
+
+  const areAllTeamLifelinesComplete = incompleteLifelineTeamsCount === 0;
+
+  const handleTeamLifelinesChange = (teamId: string, nextIds: string[]) => {
+    if (isGameLocked) return;
+    onUpdateTeams(
+      teams.map((t) =>
+        t.id === teamId
+          ? {
+              ...t,
+              selectedLifelineIds: Array.from(new Set(nextIds)).slice(
+                0,
+                MAX_LIFELINES_PER_TEAM
+              ),
+            }
+          : t
+      )
+    );
+  };
 
   const subByIdMap = useMemo(() => {
     const map = new Map<string, SubcategoryItem>();
@@ -104,7 +180,8 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
         const tpl = DEFAULT_TEAM_TEMPLATES[i] || {
           id: `team-${i + 1}`,
           name: `الفريق ${i + 1}`,
-          color: TEAM_COLOR_OPTIONS[i % TEAM_COLOR_OPTIONS.length].hex,
+          color: ENHANCED_TEAM_COLOR_OPTIONS[i % ENHANCED_TEAM_COLOR_OPTIONS.length].hex,
+          avatarId: resolveTeamAvatarId(undefined, i),
           players: [],
         };
         nextTeams.push({ ...tpl, score: 0 });
@@ -121,6 +198,11 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
   const handleColorChange = (teamId: string, color: string) => {
     if (isGameLocked) return;
     onUpdateTeams(teams.map((t) => (t.id === teamId ? { ...t, color } : t)));
+  };
+
+  const handleAvatarChange = (teamId: string, avatarId: string) => {
+    if (isGameLocked) return;
+    onUpdateTeams(teams.map((t) => (t.id === teamId ? { ...t, avatarId } : t)));
   };
 
   const handleAddPlayer = (teamId: string) => {
@@ -192,7 +274,10 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
               </span>
             </div>
             <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
-              لكل فريق {SUBCATEGORIES_PER_TEAM} فئات فرعية مستقلة بدون أي تكرار بين الفرق.
+              لكل فريق {SUBCATEGORIES_PER_TEAM} فئات فرعية مستقلة بدون تكرار
+              {localLifelines.length > 0
+                ? `، و${requiredLifelinesPerTeam} مساعدات تكتيكية من أصل ${localLifelines.length} (مسموح تشابهها بين الفرق · مرة واحدة لكل مساعدة).`
+                : '.'}
             </p>
           </div>
 
@@ -355,9 +440,11 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
             >
               <div className="flex items-center justify-between border-b border-[#E5E8DD] dark:border-[#2B3830] pb-4">
                 <div className="flex items-center gap-3">
-                  <span
-                    className="w-4 h-4 rounded-xs shrink-0"
-                    style={{ backgroundColor: team.color }}
+                  <TeamAvatarBadge
+                    color={team.color}
+                    avatarId={team.avatarId}
+                    fallbackIndex={index}
+                    size="md"
                   />
                   <span className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                     الفريق رقم {index + 1}
@@ -417,6 +504,20 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                 )}
               </div>
 
+              {/* Team's 3 Tactical Lifelines Picker (duplicates allowed across teams) */}
+              {localLifelines.length > 0 && (
+                <TeamLifelinesPicker
+                  lifelines={localLifelines}
+                  selectedIds={team.selectedLifelineIds || []}
+                  maxPicks={MAX_LIFELINES_PER_TEAM}
+                  disabled={isGameLocked}
+                  readOnlyMessage={isGameLocked ? 'مقفلة' : undefined}
+                  accentColor={team.color}
+                  teamLabel={team.name?.trim() || `الفريق ${index + 1}`}
+                  onChange={(nextIds) => handleTeamLifelinesChange(team.id, nextIds)}
+                />
+              )}
+
               {/* Team Name Input */}
               <div className="space-y-2">
                 <label
@@ -440,13 +541,49 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                 />
               </div>
 
+              {/* Team Avatar / Emblem Picker */}
+              <div className="space-y-2">
+                <span className="block text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                  شعار الفريق
+                </span>
+                <div className="grid grid-cols-6 sm:grid-cols-6 gap-2">
+                  {TEAM_AVATAR_OPTIONS.map((av) => {
+                    const activeAvatarId = resolveTeamAvatarId(team.avatarId, index);
+                    const isSelected = activeAvatarId === av.id;
+                    return (
+                      <button
+                        key={av.id}
+                        type="button"
+                        disabled={isGameLocked}
+                        onClick={() => handleAvatarChange(team.id, av.id)}
+                        title={isGameLocked ? `${av.label} (مقفل)` : av.label}
+                        aria-label={av.label}
+                        aria-pressed={isSelected}
+                        className={`min-h-[42px] rounded-xl border flex items-center justify-center transition-all ${
+                          isGameLocked
+                            ? 'cursor-not-allowed'
+                            : 'cursor-pointer active:scale-95'
+                        } ${
+                          isSelected
+                            ? 'text-white border-transparent shadow-sm scale-[1.03]'
+                            : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:border-[#14543D]/40 hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
+                        }`}
+                        style={isSelected ? { backgroundColor: team.color } : undefined}
+                      >
+                        <TeamAvatarIcon avatarId={av.id} className="w-4 h-4" />
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
               {/* Team Color Picker */}
               <div className="space-y-2">
                 <span className="block text-xs font-semibold text-[#1B1F1C] dark:text-[#F1F4EE]">
                   لون الفريق
                 </span>
-                <div className="flex flex-wrap items-center gap-2.5">
-                  {TEAM_COLOR_OPTIONS.map((c) => {
+                <div className="flex flex-wrap items-center gap-2">
+                  {ENHANCED_TEAM_COLOR_OPTIONS.map((c) => {
                     const selected = team.color === c.hex;
                     return (
                       <button
@@ -457,13 +594,13 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                         title={isGameLocked ? `${c.name} (مقفل)` : c.name}
                         aria-label={c.name}
                         aria-pressed={selected}
-                        className={`min-w-[44px] min-h-[44px] w-11 h-11 rounded-xl flex items-center justify-center transition-transform ${
+                        className={`min-w-[40px] min-h-[40px] w-10 h-10 rounded-xl flex items-center justify-center transition-transform ${
                           isGameLocked
                             ? 'cursor-not-allowed'
                             : 'cursor-pointer'
                         } ${
                           selected
-                            ? 'scale-105 ring-2 ring-offset-2 ring-[#1B1F1C]'
+                            ? 'scale-105 ring-2 ring-offset-2 ring-[#1B1F1C] dark:ring-[#F1F4EE] dark:ring-offset-[#171E1A]'
                             : isGameLocked
                             ? 'opacity-40'
                             : 'opacity-85 hover:opacity-100'
@@ -588,17 +725,27 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
               .slice(0, SUBCATEGORIES_PER_TEAM)
               .map((id) => subByIdMap.get(id)?.name)
               .filter(Boolean);
+            const teamLifelinePicks = Array.from(
+              new Set(
+                (t.selectedLifelineIds || []).filter((id) => validLifelineIds.has(id))
+              )
+            )
+              .slice(0, requiredLifelinesPerTeam)
+              .map((id) => lifelineByIdMap.get(id))
+              .filter(Boolean);
 
             return (
               <div
                 key={t.id}
-                className="p-4 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] space-y-2"
+                className="p-4 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] space-y-2.5"
               >
                 <div className="flex items-center justify-between gap-2">
                   <div className="flex items-center gap-2 min-w-0">
-                    <span
-                      className="w-3 h-3 rounded-xs shrink-0"
-                      style={{ backgroundColor: t.color }}
+                    <TeamAvatarBadge
+                      color={t.color}
+                      avatarId={t.avatarId}
+                      fallbackIndex={tIdx}
+                      size="sm"
                     />
                     <span className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
                       {t.name || `الفريق ${tIdx + 1}`}
@@ -613,6 +760,50 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
                     ? teamPicks.join(' · ')
                     : 'لم يتم اختيار الفئات بعد'}
                 </div>
+                {localLifelines.length > 0 && (
+                  <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] space-y-1.5">
+                    <div className="flex items-center justify-between text-[11px] font-bold">
+                      <span className="text-[#52574E] dark:text-[#B5BFB7] inline-flex items-center gap-1">
+                        <Sparkles className="w-3 h-3 text-[#F07842]" />
+                        <span>المساعدات:</span>
+                      </span>
+                      <span
+                        className={`font-mono tabular-nums ${
+                          teamLifelinePicks.length >= requiredLifelinesPerTeam
+                            ? 'text-[#14543D] dark:text-[#5CE0A4]'
+                            : 'text-[#C74E1C] dark:text-[#FF9E70]'
+                        }`}
+                      >
+                        {teamLifelinePicks.length}/{requiredLifelinesPerTeam}
+                      </span>
+                    </div>
+                    {teamLifelinePicks.length > 0 ? (
+                      <div className="flex flex-wrap gap-1">
+                        {teamLifelinePicks.map((life) => (
+                          <span
+                            key={life!.id}
+                            className="px-2 py-0.5 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#D8DDD0] dark:border-[#2B3830] text-[10px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] inline-flex items-center gap-1"
+                          >
+                            <span
+                              className="w-3.5 h-3.5 rounded-sm flex items-center justify-center text-white shrink-0"
+                              style={{ backgroundColor: life!.colorHex || '#14543D' }}
+                            >
+                              <LifelineIcon
+                                iconKey={life!.iconKey}
+                                className="w-2.5 h-2.5"
+                              />
+                            </span>
+                            <span>{life!.name}</span>
+                          </span>
+                        ))}
+                      </div>
+                    ) : (
+                      <p className="text-[10px] font-semibold text-[#C74E1C] dark:text-[#FF9E70]">
+                        لم يختر الفريق مساعداته بعد
+                      </p>
+                    )}
+                  </div>
+                )}
                 <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
                   {t.players.length > 0
                     ? t.players.join(' · ')
@@ -640,6 +831,18 @@ export const TeamSetupPage: React.FC<TeamSetupPageProps> = ({
             >
               <Lock className="w-4 h-4 text-[#F07842]" />
               <span>العودة إلى لوحة اللعب (الجولة مقفلة)</span>
+            </button>
+          ) : isAllTeamsSelectionComplete && !areAllTeamLifelinesComplete ? (
+            <button
+              type="button"
+              disabled
+              className="w-full sm:w-auto min-h-[48px] px-8 py-4 text-sm font-bold text-[#FFFFFF] bg-[#8E9A92] rounded-xl flex items-center justify-center gap-2.5 cursor-not-allowed opacity-85"
+            >
+              <Sparkles className="w-4 h-4" />
+              <span>
+                اختر {requiredLifelinesPerTeam} مساعدات لكل فريق ({incompleteLifelineTeamsCount}{' '}
+                {incompleteLifelineTeamsCount === 1 ? 'فريق متبقٍ' : 'فرق متبقية'})
+              </span>
             </button>
           ) : isAllTeamsSelectionComplete ? (
             <button

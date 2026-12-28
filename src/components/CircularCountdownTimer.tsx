@@ -95,14 +95,15 @@ export const CircularCountdownTimer: React.FC<CircularCountdownTimerProps> = ({
   const strokeDashoffset = circumference * (1 - progress);
 
   const hasTimedOut = isTimedOut || (isActive && Boolean(expiresAt) && displayedSeconds === 0);
+  const isCritical = !hasTimedOut && isActive && displayedSeconds > 0 && displayedSeconds <= 3;
   const isUrgent = !hasTimedOut && isActive && displayedSeconds > 0 && displayedSeconds <= 10;
   const isWarning = !hasTimedOut && isActive && displayedSeconds > 10 && displayedSeconds <= 15;
 
   const trackStroke =
-    variant === 'dark' ? 'rgba(255, 255, 255, 0.14)' : '#E5E8DD';
+    variant === 'dark' ? 'rgba(255, 255, 255, 0.16)' : '#E5E8DD';
 
   const progressStroke = hasTimedOut || isUrgent
-    ? '#EF4444'
+    ? '#DC2626'
     : isWarning
     ? '#F07842'
     : variant === 'dark'
@@ -121,7 +122,7 @@ export const CircularCountdownTimer: React.FC<CircularCountdownTimerProps> = ({
     ? 'text-white'
     : 'text-[#1B1F1C] dark:text-[#F1F4EE]';
 
-  const subTextColor = hasTimedOut
+  const subTextColor = hasTimedOut || isCritical
     ? variant === 'dark'
       ? 'text-[#FCA5A5]'
       : 'text-rose-600 dark:text-rose-400'
@@ -131,6 +132,8 @@ export const CircularCountdownTimer: React.FC<CircularCountdownTimerProps> = ({
 
   const centerSubLabel = hasTimedOut
     ? 'انتهى الوقت!'
+    : isCritical
+    ? 'أسرع!'
     : isUrgent
     ? 'الوقت ينفد!'
     : isWarning
@@ -149,11 +152,13 @@ export const CircularCountdownTimer: React.FC<CircularCountdownTimerProps> = ({
       }
     >
       <div
-        className={`relative flex items-center justify-center rounded-full transition-shadow duration-300 ${
-          isUrgent
-            ? 'ring-4 ring-rose-500/25'
+        className={`relative flex items-center justify-center rounded-full transition-all duration-200 ${
+          isCritical
+            ? 'ring-[6px] ring-rose-500/45 shadow-[0_0_24px_rgba(220,38,38,0.4)] scale-105 animate-pulse'
+            : isUrgent
+            ? 'ring-4 ring-rose-500/30 shadow-[0_0_16px_rgba(220,38,38,0.22)]'
             : isWarning
-            ? 'ring-4 ring-[#F07842]/20'
+            ? 'ring-4 ring-[#F07842]/25'
             : ''
         }`}
         style={{ width: size, height: size }}
@@ -171,7 +176,7 @@ export const CircularCountdownTimer: React.FC<CircularCountdownTimerProps> = ({
             r={radius}
             fill="none"
             stroke={trackStroke}
-            strokeWidth={strokeWidth}
+            strokeWidth={isUrgent ? strokeWidth + 2 : strokeWidth}
           />
           <circle
             cx={size / 2}
@@ -179,24 +184,26 @@ export const CircularCountdownTimer: React.FC<CircularCountdownTimerProps> = ({
             r={radius}
             fill="none"
             stroke={progressStroke}
-            strokeWidth={strokeWidth}
+            strokeWidth={isUrgent ? strokeWidth + 2 : strokeWidth}
             strokeLinecap="round"
             strokeDasharray={circumference}
             strokeDashoffset={strokeDashoffset}
-            style={{ transition: 'stroke-dashoffset 100ms linear, stroke 200ms ease' }}
+            style={{ transition: 'stroke-dashoffset 100ms linear, stroke 180ms ease' }}
           />
         </svg>
 
         <div className="absolute inset-0 flex flex-col items-center justify-center leading-none text-center px-2">
           <span
-            className={`font-mono font-extrabold tabular-nums tracking-tight ${numberColor}`}
-            style={{ fontSize: Math.round(size * 0.32) }}
+            className={`font-mono font-extrabold tabular-nums tracking-tight transition-transform duration-150 ${numberColor} ${
+              isCritical ? 'scale-110' : ''
+            }`}
+            style={{ fontSize: Math.round(size * 0.34) }}
           >
             {displayedSeconds}
           </span>
           <span
-            className={`font-sans font-bold mt-1 ${subTextColor}`}
-            style={{ fontSize: Math.max(10, Math.round(size * 0.1)) }}
+            className={`font-sans font-extrabold mt-1 ${subTextColor}`}
+            style={{ fontSize: Math.max(10, Math.round(size * 0.105)) }}
           >
             {centerSubLabel}
           </span>

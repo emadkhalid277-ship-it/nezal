@@ -29,7 +29,9 @@ service cloud.firestore {
 
     function isAdmin() {
       return isVerifiedUser() && (
-        request.auth.token.email == 'emadkhalid277@gmail.com' ||
+        ('email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() == 'emadkhalid277@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -259,6 +261,159 @@ service cloud.firestore {
         data.updatedAt is timestamp;
     }
 
+    function isValidRewardsSettings(data) {
+      return data.keys().hasAll([
+          'id',
+          'enabled',
+          'shopEnabled',
+          'xpMultiplier',
+          'pointsMultiplier',
+          'announcementText',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'enabled',
+          'shopEnabled',
+          'xpMultiplier',
+          'pointsMultiplier',
+          'announcementText',
+          'customItems',
+          'customChallenges',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.id == 'rewards' &&
+        data.enabled is bool &&
+        data.shopEnabled is bool &&
+        isNumberVal(data.xpMultiplier) && data.xpMultiplier >= 0.5 && data.xpMultiplier <= 5 &&
+        isNumberVal(data.pointsMultiplier) && data.pointsMultiplier >= 0.5 && data.pointsMultiplier <= 5 &&
+        data.announcementText is string && data.announcementText.size() <= 240 &&
+        (!('customItems' in data) || (data.customItems is list && data.customItems.size() <= 40)) &&
+        (!('customChallenges' in data) || (data.customChallenges is list && data.customChallenges.size() <= 40)) &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLeaderboardSettings(data) {
+      return data.keys().hasAll([
+          'id',
+          'hiddenUids',
+          'shownUids',
+          'hiddenNames',
+          'customEntries',
+          'dedupeByName',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'hiddenUids',
+          'shownUids',
+          'hiddenNames',
+          'customEntries',
+          'dedupeByName',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.id == 'leaderboard' &&
+        data.hiddenUids is list && data.hiddenUids.size() <= 200 &&
+        data.shownUids is list && data.shownUids.size() <= 200 &&
+        data.hiddenNames is list && data.hiddenNames.size() <= 100 &&
+        data.customEntries is list && data.customEntries.size() <= 100 &&
+        data.dedupeByName is bool &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidLifelinesSettings(data) {
+      return data.keys().hasAll([
+          'id',
+          'enabled',
+          'maxPerQuestion',
+          'items',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'enabled',
+          'maxPerQuestion',
+          'items',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.id == 'lifelines' &&
+        data.enabled is bool &&
+        isNumberVal(data.maxPerQuestion) && data.maxPerQuestion >= 1 && data.maxPerQuestion <= 5 &&
+        data.items is list && data.items.size() <= 20 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidHintsSettings(data) {
+      return data.keys().hasAll([
+          'id',
+          'items',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'defaultStatus',
+          'items',
+          'updatedBy',
+          'updatedAt'
+        ]) &&
+        data.id == 'hints' &&
+        (!('defaultStatus' in data) || data.defaultStatus in ['pending', 'approved']) &&
+        data.items is list && data.items.size() <= 1000 &&
+        data.updatedBy is string && data.updatedBy.size() >= 1 && data.updatedBy.size() <= 128 &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserReport(data, reportId) {
+      return data is map &&
+        data.keys().hasAll([
+          'id',
+          'userId',
+          'type',
+          'details',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'userId',
+          'userName',
+          'userEmail',
+          'type',
+          'details',
+          'pageContext',
+          'status',
+          'adminNote',
+          'createdAt',
+          'updatedAt',
+          'resolvedAt',
+          'resolvedBy'
+        ]) &&
+        data.id == reportId &&
+        data.userId is string && data.userId.size() >= 1 && data.userId.size() <= 128 &&
+        (!('userName' in data) || (data.userName is string && data.userName.size() <= 100)) &&
+        (!('userEmail' in data) || (data.userEmail is string && data.userEmail.size() <= 200)) &&
+        data.type in ['question', 'bug', 'suggestion'] &&
+        data.details is string && data.details.size() >= 5 && data.details.size() <= 2000 &&
+        (!('pageContext' in data) || (data.pageContext is string && data.pageContext.size() <= 80)) &&
+        data.status in ['open', 'in_review', 'resolved', 'dismissed'] &&
+        (!('adminNote' in data) || (data.adminNote is string && data.adminNote.size() <= 1000)) &&
+        isNumberVal(data.createdAt) &&
+        isNumberVal(data.updatedAt) &&
+        (!('resolvedAt' in data) || data.resolvedAt == null || isNumberVal(data.resolvedAt)) &&
+        (!('resolvedBy' in data) || data.resolvedBy == null || (data.resolvedBy is string && data.resolvedBy.size() <= 128));
+    }
+
     function isValidDifficulty(diff) {
       return diff is string &&
         diff.size() >= 2 &&
@@ -478,6 +633,8 @@ service cloud.firestore {
           'lastActionAt',
           'hostLastSeen',
           'playerRequests',
+          'lifelineUsage',
+          'teamLifelineIds',
           'createdAt',
           'updatedAt',
           'expireAt'
@@ -531,6 +688,8 @@ service cloud.firestore {
         (!('lastActionAt' in data) || data.lastActionAt == null || isNumberVal(data.lastActionAt)) &&
         (!('hostLastSeen' in data) || data.hostLastSeen == null || isNumberVal(data.hostLastSeen)) &&
         (!('playerRequests' in data) || data.playerRequests == null || (data.playerRequests is map && data.playerRequests.size() <= 30)) &&
+        (!('lifelineUsage' in data) || data.lifelineUsage == null || (data.lifelineUsage is map && data.lifelineUsage.size() <= 4)) &&
+        (!('teamLifelineIds' in data) || data.teamLifelineIds == null || (data.teamLifelineIds is map && data.teamLifelineIds.size() <= 4)) &&
         (!('expireAt' in data) || data.expireAt == null || data.expireAt is timestamp || (data.expireAt is string && data.expireAt.size() <= 64) || isNumberVal(data.expireAt)) &&
         isNumberVal(data.createdAt) &&
         isNumberVal(data.updatedAt) &&
@@ -677,21 +836,24 @@ service cloud.firestore {
                 incoming().hostUid == existing().hostUid &&
                 incoming().guestUid == existing().guestUid &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
-                  'teamSubcategoryIds', 'categoryConfirmations', 'status',
+                  'teamSubcategoryIds', 'teamLifelineIds', 'categoryConfirmations', 'status',
                   'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
                 ]) &&
                 incoming().categoryConfirmations.keys().hasOnly(['host', 'guest']) &&
-                incoming().teamSubcategoryIds.keys().hasOnly(['team_1', 'team_2']) && (
+                incoming().teamSubcategoryIds.keys().hasOnly(['team_1', 'team_2']) &&
+                (!('teamLifelineIds' in incoming()) || incoming().teamLifelineIds == null || (incoming().teamLifelineIds is map && incoming().teamLifelineIds.keys().hasOnly(['team_1', 'team_2']))) && (
                   (
                     request.auth.uid == existing().hostUid &&
                     incoming().categoryConfirmations.guest == existing().categoryConfirmations.get('guest', false) &&
-                    incoming().teamSubcategoryIds.get('team_2', []) == existing().teamSubcategoryIds.get('team_2', [])
+                    incoming().teamSubcategoryIds.get('team_2', []) == existing().teamSubcategoryIds.get('team_2', []) &&
+                    (!('teamLifelineIds' in incoming()) || !('teamLifelineIds' in existing()) || !(existing().teamLifelineIds is map) || incoming().teamLifelineIds.get('team_2', []) == existing().teamLifelineIds.get('team_2', []))
                   ) ||
                   (
                     existing().guestUid != null &&
                     request.auth.uid == existing().guestUid &&
                     incoming().categoryConfirmations.host == existing().categoryConfirmations.get('host', false) &&
-                    incoming().teamSubcategoryIds.get('team_1', []) == existing().teamSubcategoryIds.get('team_1', [])
+                    incoming().teamSubcategoryIds.get('team_1', []) == existing().teamSubcategoryIds.get('team_1', []) &&
+                    (!('teamLifelineIds' in incoming()) || !('teamLifelineIds' in existing()) || !(existing().teamLifelineIds is map) || incoming().teamLifelineIds.get('team_1', []) == existing().teamLifelineIds.get('team_1', []))
                   )
                 )
               ) ||
@@ -714,7 +876,7 @@ service cloud.firestore {
                   'activeTurnRole', 'turnNumber', 'activeTeamIndex',
                   'usedTileKeys', 'roundUsedQuestionIds', 'activeQuestion',
                   'lastResolvedTurn', 'winnerTeamId', 'winnerTeamName',
-                  'winnerScore', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
+                  'winnerScore', 'lifelineUsage', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
                 ])
               ) ||
               // 6. Active Duel Gameplay (categories & confirmations are strictly immutable here)
@@ -722,11 +884,11 @@ service cloud.firestore {
                 existing().status in ['playing', 'in_game'] &&
                 incoming().hostUid == existing().hostUid &&
                 incoming().guestUid == existing().guestUid && (
-                  // 6a. Select Question or Wala Kalima Sync (Active Turn Owner ONLY)
+                  // 6a. Select Question, Activate Lifeline, or Wala Kalima Sync (Active Turn Owner ONLY)
                   (
                     isActiveTurnOwner(existing()) &&
                     incoming().diff(existing()).affectedKeys().hasOnly([
-                      'activeQuestion', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
+                      'activeQuestion', 'lifelineUsage', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
                     ])
                   ) ||
                   // 6b. Submit Answer, Top 10 Resolution, or Wala Kalima Commit (atomic score + turn flip)
@@ -826,9 +988,9 @@ service cloud.firestore {
                 incoming().turnNumber == 1 &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'status', 'teams', 'usedTileKeys', 'roundUsedQuestionIds',
-                  'selectedSubcategoryIds', 'categoryConfirmations', 'activeQuestion',
+                  'selectedSubcategoryIds', 'teamSubcategoryIds', 'categoryConfirmations', 'activeQuestion',
                   'lastResolvedTurn', 'reactions', 'activeTurnRole', 'activeTeamIndex', 'turnNumber',
-                  'winnerTeamId', 'winnerTeamName', 'winnerScore', 'eventLog',
+                  'winnerTeamId', 'winnerTeamName', 'winnerScore', 'lifelineUsage', 'eventLog',
                   'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
                 ])
               ) ||
@@ -1008,31 +1170,37 @@ service cloud.firestore {
       allow get: if isValidId(settingId);
       allow list: if true;
 
-      allow create: if isVerifiedUser() &&
+      allow create: if isAdmin() &&
         isValidId(settingId) &&
         (
           (settingId == 'point_steal' && isValidPointStealSettings(incoming())) ||
           (settingId == 'question_dedup' && isValidQuestionDedupSettings(incoming())) ||
           (settingId == 'visual_effects' && isValidVisualEffectsSettings(incoming())) ||
-          (settingId != 'point_steal' && settingId != 'question_dedup' && settingId != 'visual_effects' && isValidContactSettings(incoming()))
+          (settingId == 'rewards' && isValidRewardsSettings(incoming())) ||
+          (settingId == 'leaderboard' && isValidLeaderboardSettings(incoming())) ||
+          (settingId == 'lifelines' && isValidLifelinesSettings(incoming())) ||
+          (settingId == 'hints' && isValidHintsSettings(incoming())) ||
+          (settingId != 'point_steal' && settingId != 'question_dedup' && settingId != 'visual_effects' && settingId != 'rewards' && settingId != 'leaderboard' && settingId != 'lifelines' && settingId != 'hints' && isValidContactSettings(incoming()))
         ) &&
         incoming().id == settingId &&
         incoming().updatedBy == request.auth.uid &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
+        incoming().updatedAt == request.time;
 
-      allow update: if isVerifiedUser() &&
+      allow update: if isAdmin() &&
         isValidId(settingId) &&
         (
           (settingId == 'point_steal' && isValidPointStealSettings(incoming())) ||
           (settingId == 'question_dedup' && isValidQuestionDedupSettings(incoming())) ||
           (settingId == 'visual_effects' && isValidVisualEffectsSettings(incoming())) ||
-          (settingId != 'point_steal' && settingId != 'question_dedup' && settingId != 'visual_effects' && isValidContactSettings(incoming()))
+          (settingId == 'rewards' && isValidRewardsSettings(incoming())) ||
+          (settingId == 'leaderboard' && isValidLeaderboardSettings(incoming())) ||
+          (settingId == 'lifelines' && isValidLifelinesSettings(incoming())) ||
+          (settingId == 'hints' && isValidHintsSettings(incoming())) ||
+          (settingId != 'point_steal' && settingId != 'question_dedup' && settingId != 'visual_effects' && settingId != 'rewards' && settingId != 'leaderboard' && settingId != 'lifelines' && settingId != 'hints' && isValidContactSettings(incoming()))
         ) &&
-        incoming().id == existing().id &&
+        (!('id' in existing()) || incoming().id == existing().id) &&
         incoming().updatedBy == request.auth.uid &&
-        incoming().updatedAt == request.time &&
-        isAdmin();
+        incoming().updatedAt == request.time;
 
       allow delete: if false;
     }
@@ -1072,11 +1240,28 @@ service cloud.firestore {
 
     // Contributions collection (Questions submitted by users for admin review)
     match /contributions/{contributionId} {
-      allow get: if isSignedIn() && isValidId(contributionId) && (resource.data.userId == request.auth.uid || isAdmin());
-      allow list: if isSignedIn() && (resource.data.userId == request.auth.uid || isAdmin());
+      allow get: if isValidId(contributionId) && (isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
       allow create: if isSignedIn() && isValidId(contributionId) && incoming().userId == request.auth.uid && incoming().status == 'pending';
       allow update: if isAdmin();
       allow delete: if isAdmin();
+    }
+
+    // User Reports & Issues (submitted by players, triaged in Admin Dashboard)
+    match /userReports/{reportId} {
+      allow get: if isValidId(reportId) && (isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() &&
+        isValidId(reportId) &&
+        incoming().userId == request.auth.uid &&
+        incoming().status == 'open' &&
+        isValidUserReport(incoming(), reportId);
+      allow update: if isAdmin() &&
+        isValidId(reportId) &&
+        isValidUserReport(incoming(), reportId) &&
+        incoming().userId == existing().userId &&
+        incoming().id == existing().id;
+      allow delete: if isAdmin() && isValidId(reportId);
     }
 
     // Online Multiplayer Game Rooms (Hardened realtime synchronization & game state)
@@ -1164,7 +1349,7 @@ service cloud.firestore {
           (backing.get('guestUid', null) != null &&
             listing.playersCount == 2 &&
             listing.hasOpenPlayerSlot == false &&
-            (backing.get('guestName', null) == null || listing.guestName == backing.guestName))
+            (backing.get('guestName', null) == null || backing.get('guestName', '') == '' || listing.guestName == backing.guestName))
         );
     }
 
@@ -1207,6 +1392,85 @@ service cloud.firestore {
         !exists(/databases/$(database)/documents/userBlocks/$(uidB + '_' + uidA));
     }
 
+    function isValidPlayerPublicStats(stats) {
+      return stats is map &&
+        stats.keys().hasAll([
+          'totalMatches',
+          'completedMatches',
+          'wins',
+          'winRate',
+          'onlineMatches',
+          'localMatches',
+          'totalQuestionsPlayed',
+          'highestScore',
+          'averageScore',
+          'totalPointsScored',
+          'updatedAt'
+        ]) &&
+        stats.keys().hasOnly([
+          'totalMatches',
+          'completedMatches',
+          'wins',
+          'winRate',
+          'onlineMatches',
+          'localMatches',
+          'totalQuestionsPlayed',
+          'highestScore',
+          'averageScore',
+          'totalPointsScored',
+          'topCategory',
+          'updatedAt'
+        ]) &&
+        stats.totalMatches is int && stats.totalMatches >= 0 && stats.totalMatches <= 100000 &&
+        stats.completedMatches is int && stats.completedMatches >= 0 && stats.completedMatches <= 100000 &&
+        stats.wins is int && stats.wins >= 0 && stats.wins <= 100000 &&
+        stats.winRate is int && stats.winRate >= 0 && stats.winRate <= 100 &&
+        stats.onlineMatches is int && stats.onlineMatches >= 0 && stats.onlineMatches <= 100000 &&
+        stats.localMatches is int && stats.localMatches >= 0 && stats.localMatches <= 100000 &&
+        stats.totalQuestionsPlayed is int && stats.totalQuestionsPlayed >= 0 && stats.totalQuestionsPlayed <= 5000000 &&
+        isNumberVal(stats.highestScore) && stats.highestScore >= 0 && stats.highestScore <= 1000000 &&
+        isNumberVal(stats.averageScore) && stats.averageScore >= 0 && stats.averageScore <= 1000000 &&
+        isNumberVal(stats.totalPointsScored) && stats.totalPointsScored >= 0 && stats.totalPointsScored <= 100000000 &&
+        (!('topCategory' in stats) || (stats.topCategory is string && stats.topCategory.size() <= 80)) &&
+        isNumberVal(stats.updatedAt);
+    }
+
+    function isValidPlayerPublicRewards(rewards) {
+      return rewards is map &&
+        rewards.keys().hasAll([
+          'xp',
+          'level',
+          'rewardPoints',
+          'claimedAchievementIds',
+          'unlockedRewardIds',
+          'updatedAt'
+        ]) &&
+        rewards.keys().hasOnly([
+          'xp',
+          'level',
+          'rewardPoints',
+          'claimedAchievementIds',
+          'unlockedRewardIds',
+          'equippedTitleId',
+          'equippedFrameId',
+          'pinnedBadgeIds',
+          'dailyChallengeKey',
+          'claimedDailyIds',
+          'updatedAt'
+        ]) &&
+        rewards.xp is int && rewards.xp >= 0 && rewards.xp <= 10000000 &&
+        rewards.level is int && rewards.level >= 1 && rewards.level <= 100 &&
+        rewards.rewardPoints is int && rewards.rewardPoints >= 0 && rewards.rewardPoints <= 10000000 &&
+        rewards.claimedAchievementIds is list && rewards.claimedAchievementIds.size() <= 100 &&
+        rewards.unlockedRewardIds is list && rewards.unlockedRewardIds.size() <= 100 &&
+        (!('equippedTitleId' in rewards) || rewards.equippedTitleId == null || (rewards.equippedTitleId is string && rewards.equippedTitleId.size() <= 60)) &&
+        (!('equippedFrameId' in rewards) || rewards.equippedFrameId == null || (rewards.equippedFrameId is string && rewards.equippedFrameId.size() <= 60)) &&
+        (!('pinnedBadgeIds' in rewards) || (rewards.pinnedBadgeIds is list && rewards.pinnedBadgeIds.size() <= 3)) &&
+        (!('dailyChallengeKey' in rewards) || rewards.dailyChallengeKey == null || (rewards.dailyChallengeKey is string && rewards.dailyChallengeKey.size() <= 20)) &&
+        (!('claimedDailyIds' in rewards) || (rewards.claimedDailyIds is list && rewards.claimedDailyIds.size() <= 10)) &&
+        isNumberVal(rewards.updatedAt);
+    }
+
     function isValidPlayerProfile(data, targetUid) {
       return data.keys().hasAll([
           'uid',
@@ -1222,24 +1486,40 @@ service cloud.firestore {
           'displayName',
           'displayNameLower',
           'photoURL',
+          'avatarPreset',
+          'bio',
+          'favoriteCategory',
           'acceptsInvites',
           'presenceStatus',
           'isExplicitlyOnline',
           'currentRoomCode',
           'sessionId',
           'lastHeartbeat',
+          'stats',
+          'rewards',
+          'hideFromLeaderboard',
           'updatedAt'
         ]) &&
         data.uid == targetUid &&
         data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 100 &&
         data.displayNameLower is string && data.displayNameLower.size() >= 1 && data.displayNameLower.size() <= 100 &&
-        (!('photoURL' in data) || (data.photoURL is string && data.photoURL.size() <= 1000)) &&
+        (!('photoURL' in data) || (
+          data.photoURL is string &&
+          data.photoURL.size() <= 1000 &&
+          (data.photoURL.size() == 0 || data.photoURL.matches('^https?://.*'))
+        )) &&
+        (!('avatarPreset' in data) || (data.avatarPreset is string && data.avatarPreset.size() <= 40)) &&
+        (!('bio' in data) || (data.bio is string && data.bio.size() <= 160)) &&
+        (!('favoriteCategory' in data) || (data.favoriteCategory is string && data.favoriteCategory.size() <= 80)) &&
         data.acceptsInvites is bool &&
         data.presenceStatus in ['online', 'offline', 'in_lobby', 'in_match'] &&
         data.isExplicitlyOnline is bool &&
         (!('currentRoomCode' in data) || data.currentRoomCode == null || (data.currentRoomCode is string && data.currentRoomCode.size() <= 16)) &&
         (!('sessionId' in data) || data.sessionId == null || (data.sessionId is string && data.sessionId.size() <= 128)) &&
         isNumberVal(data.lastHeartbeat) &&
+        (!('stats' in data) || data.stats == null || isValidPlayerPublicStats(data.stats)) &&
+        (!('rewards' in data) || data.rewards == null || isValidPlayerPublicRewards(data.rewards)) &&
+        (!('hideFromLeaderboard' in data) || data.hideFromLeaderboard is bool) &&
         (!('updatedAt' in data) || isNumberVal(data.updatedAt) || data.updatedAt is timestamp);
     }
 
@@ -1247,10 +1527,20 @@ service cloud.firestore {
     match /playerProfiles/{userId} {
       allow get: if isSignedIn() && isValidId(userId);
       allow list: if isSignedIn();
-      allow create, update: if isSignedIn() &&
+      allow create: if isSignedIn() &&
         isValidId(userId) &&
         request.auth.uid == userId &&
         isValidPlayerProfile(incoming(), userId);
+      allow update: if isValidId(userId) && (
+        (isSignedIn() &&
+          request.auth.uid == userId &&
+          isValidPlayerProfile(incoming(), userId)) ||
+        (isAdmin() &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rewards', 'hideFromLeaderboard', 'updatedAt']) &&
+          (!('rewards' in request.resource.data.diff(resource.data).affectedKeys()) || isValidPlayerPublicRewards(incoming().rewards)) &&
+          (!('hideFromLeaderboard' in incoming()) || incoming().hideFromLeaderboard is bool) &&
+          (!('updatedAt' in incoming()) || isNumberVal(incoming().updatedAt) || incoming().updatedAt is timestamp))
+      );
       allow delete: if isAdmin();
     }
 

@@ -11,6 +11,7 @@ import {
   firestoreDeleteDoc,
   firestoreGetDoc,
   firestoreListCollectionDocs,
+  firestoreRunStructuredQuery,
   firestoreSetDoc,
   FirestoreHttpError,
   runRoomCasTransaction,
@@ -44,6 +45,12 @@ import {
   INITIAL_SEED_QUESTIONS,
   MAIN_CATEGORIES,
 } from '../src/data/categoriesAndSeed.ts';
+import { DEFAULT_SIX_LIFELINES } from '../src/types/lifelines.ts';
+import { ASSISTANT_SEED_HINTS } from '../src/data/seedHints.ts';
+import {
+  buildBasicStructureHint,
+  buildSmartSimpleHint,
+} from '../src/utils/hintGenerator.ts';
 import type {
   ActiveQuestionState,
   MatchReactionSenderRole,
@@ -112,7 +119,7 @@ interface AuthoritativeQuestionRecord {
   source?: string;
   mediaType?: 'text' | 'image' | 'audio';
   imageUrl?: string;
-  imageDescription?: string;
+  answerImageUrl?: string;
   audioUrl?: string;
   audioMaxPlays?: number | null;
   top10Entries?: Top10Entry[];
@@ -180,7 +187,6 @@ const reactionRateLimiter = new Map<
 const publicRoomCreateRateLimiter = new Map<string, number[]>();
 const publicJoinRateLimiter = new Map<string, number[]>();
 let publicRoomsCache: { items: PublicRoomListing[]; expiresAt: number } | null = null;
-let inFlightPublicRoomsFetch: Promise<PublicRoomListing[]> | null = null;
 
 export function clearOnlineDuelCachesForTest(): void {
   firestoreQuestionCache.clear();
@@ -192,7 +198,6 @@ export function clearOnlineDuelCachesForTest(): void {
   publicRoomCreateRateLimiter.clear();
   publicJoinRateLimiter.clear();
   publicRoomsCache = null;
-  inFlightPublicRoomsFetch = null;
   observedCatalogEpoch = getPublicCatalogEpoch();
 }
 
@@ -313,7 +318,7 @@ async function loadBuiltinCatalog(): Promise<{
         source: q.source || '',
         mediaType: q.mediaType,
         imageUrl: q.imageUrl,
-        imageDescription: q.imageDescription,
+        answerImageUrl: q.answerImageUrl,
         audioUrl: q.audioUrl,
         audioMaxPlays: q.audioMaxPlays ?? null,
         top10Entries: Array.isArray(q.top10Entries) ? q.top10Entries : undefined,
@@ -409,7 +414,7 @@ async function resolveAuthoritativeQuestion(
       source: warmPublicQ.source || '',
       mediaType: warmPublicQ.mediaType,
       imageUrl: warmPublicQ.imageUrl,
-      imageDescription: warmPublicQ.imageDescription,
+      answerImageUrl: warmPublicQ.answerImageUrl,
       audioUrl: warmPublicQ.audioUrl,
       audioMaxPlays: warmPublicQ.audioMaxPlays ?? null,
       top10Entries: Array.isArray(warmPublicQ.top10Entries) ? warmPublicQ.top10Entries : undefined,
@@ -457,7 +462,7 @@ async function resolveAuthoritativeQuestion(
           source: q.source || '',
           mediaType: q.mediaType,
           imageUrl: q.imageUrl,
-          imageDescription: q.imageDescription,
+          answerImageUrl: q.answerImageUrl,
           audioUrl: q.audioUrl,
           audioMaxPlays: q.audioMaxPlays ?? null,
           top10Entries: Array.isArray(q.top10Entries) ? q.top10Entries : undefined,
@@ -1244,34 +1249,45 @@ export async function handleListPublicOnlineRooms(req: Request, res: Response): 
       return;
     }
 
-    if (!inFlightPublicRoomsFetch) {
-      inFlightPublicRoomsFetch = (async () => {
-        const docs = await firestoreListCollectionDocs<Record<string, unknown>>(
-          PUBLIC_ROOMS_COLLECTION,
-          { idToken, pageSize: 50, maxPages: 1 }
-        );
-        const cleaned = docs
-          .map((d) => sanitizePublicRoomListingOutput(d.data, d.id))
-          .filter((item): item is PublicRoomListing => item !== null)
-          .sort((a, b) => {
-            if (a.hasOpenPlayerSlot !== b.hasOpenPlayerSlot) {
-              return a.hasOpenPlayerSlot ? -1 : 1;
-            }
-            return b.createdAt - a.createdAt;
-          })
-          .slice(0, 30);
-
-        publicRoomsCache = {
-          items: cleaned,
-          expiresAt: Date.now() + PUBLIC_ROOMS_CACHE_TTL_MS,
-        };
-        return cleaned;
-      })().finally(() => {
-        inFlightPublicRoomsFetch = null;
-      });
+    let docs: Array<{ id: string; data: Record<string, unknown> }>;
+    try {
+      docs = await firestoreListCollectionDocs<Record<string, unknown>>(
+        PUBLIC_ROOMS_COLLECTION,
+        { idToken, pageSize: 50, maxPages: 1 }
+      );
+    } catch (listErr) {
+      if (
+        listErr instanceof FirestoreHttpError &&
+        (listErr.status === 429 || listErr.code === 'firestore/quota-exceeded')
+      ) {
+        throw listErr;
+      }
+      docs = await firestoreRunStructuredQuery<Record<string, unknown>>(
+        PUBLIC_ROOMS_COLLECTION,
+        {
+          from: [{ collectionId: PUBLIC_ROOMS_COLLECTION }],
+          limit: 50,
+        },
+        { idToken }
+      );
     }
 
-    const items = await inFlightPublicRoomsFetch;
+    const items = docs
+      .map((d) => sanitizePublicRoomListingOutput(d.data, d.id))
+      .filter((item): item is PublicRoomListing => item !== null)
+      .sort((a, b) => {
+        if (a.hasOpenPlayerSlot !== b.hasOpenPlayerSlot) {
+          return a.hasOpenPlayerSlot ? -1 : 1;
+        }
+        return b.createdAt - a.createdAt;
+      })
+      .slice(0, 30);
+
+    publicRoomsCache = {
+      items,
+      expiresAt: Date.now() + PUBLIC_ROOMS_CACHE_TTL_MS,
+    };
+
     res.json({ rooms: items, cached: false, serverNow: Date.now() });
   } catch (err) {
     handleEngineError(res, err, 'تعذر تحميل قائمة الغرف العامة.', {
@@ -2371,7 +2387,7 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
               : {}),
             ...(authQ.mediaType ? { mediaType: authQ.mediaType } : {}),
             ...(authQ.imageUrl ? { imageUrl: authQ.imageUrl } : {}),
-            ...(authQ.imageDescription ? { imageDescription: authQ.imageDescription } : {}),
+            ...(authQ.answerImageUrl ? { answerImageUrl: authQ.answerImageUrl } : {}),
             ...(authQ.audioUrl ? { audioUrl: authQ.audioUrl } : {}),
             ...(authQ.audioMaxPlays != null ? { audioMaxPlays: authQ.audioMaxPlays } : {}),
             isAnswerRevealed: false,
@@ -2713,7 +2729,19 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
             questionText: aq.questionText,
           });
 
-          const earnedPoints = verification.isCorrect ? Number(aq.points || secret.points || 0) : 0;
+          const basePoints = Number(aq.points || secret.points || 0);
+          const doubleMultiplier = Array.isArray(aq.activeLifelines)
+            ? aq.activeLifelines.reduce((maxM, eff) => {
+                if (eff?.effectType === 'double_points') {
+                  const val = Math.max(1.5, Math.min(4, Number(eff.effectValue) || 2));
+                  return Math.max(maxM, val);
+                }
+                return maxM;
+              }, 1)
+            : 1;
+          const earnedPoints = verification.isCorrect
+            ? Math.min(2000, Math.round(basePoints * doubleMultiplier))
+            : 0;
           const actorName = getRoleDisplayName(room, actorRole);
           const teamIdx = actorRole === 'host' ? 0 : 1;
           const nextTeams = (room.teams || []).map((t, idx) =>
@@ -3814,6 +3842,10 @@ export async function handleRestartOnlineMatch(req: Request, res: Response): Pro
             usedTileKeys: [],
             roundUsedQuestionIds: [],
             selectedSubcategoryIds: [],
+            teamSubcategoryIds: {
+              team_1: [],
+              team_2: [],
+            },
             categoryConfirmations: {
               host: false,
               guest: false,
@@ -4155,6 +4187,337 @@ export async function handleSendRoomReaction(req: Request, res: Response): Promi
   } catch (err) {
     handleEngineError(res, err, 'تعذر إرسال التفاعل.', {
       endpoint: '/api/online-rooms/:code/react',
+      actorRole: traceActorRole,
+    });
+  }
+}
+
+const SERVER_SEED_HINTS_BY_QID = new Map(
+  ASSISTANT_SEED_HINTS.map((item) => [item.questionId, item.hintText])
+);
+
+function buildServerAnswerHint(correctAnswer: string): string {
+  return buildBasicStructureHint(correctAnswer);
+}
+
+export async function handleSelectTeamLifelines(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
+  try {
+    const { user, idToken } = await requireAuthenticatedUser(req);
+    const code = parseRoomCode(String(req.params.code || ''));
+    const body = getBodyObject(req);
+    const rawIds = Array.isArray(body.lifelineIds) ? body.lifelineIds : [];
+    const requestedIds = Array.from(
+      new Set(
+        rawIds
+          .map((x) => String(x || '').trim().slice(0, 64))
+          .filter(Boolean)
+      )
+    );
+    if (requestedIds.length > 3) {
+      throw new ApiError(400, 'lifeline/max-three', 'يمكن اختيار 3 مساعدات كحد أقصى لكل فريق.');
+    }
+
+    const settingsRes = await firestoreGetDoc<{
+      enabled?: boolean;
+      items?: Array<{ id: string; modeScope?: string; isActive?: boolean }>;
+    }>('settings', 'lifelines', idToken).catch(() => null);
+    const settingsDoc = settingsRes?.exists ? settingsRes.data : null;
+    if (settingsDoc?.enabled === false) {
+      throw new ApiError(400, 'lifeline/disabled', 'نظام المساعدات غير مفعّل حالياً.');
+    }
+    const sourceItems =
+      Array.isArray(settingsDoc?.items) && settingsDoc.items.length > 0
+        ? settingsDoc.items
+        : DEFAULT_SIX_LIFELINES;
+    const validIds = new Set(
+      sourceItems
+        .filter((i) => i && i.isActive !== false && i.modeScope !== 'local_only')
+        .map((i) => i.id)
+    );
+    const cleanIds = requestedIds.filter((id) => validIds.has(id));
+    if (cleanIds.length !== requestedIds.length) {
+      throw new ApiError(400, 'lifeline/invalid-selection', 'إحدى المساعدات المختارة غير متاحة للأونلاين.');
+    }
+
+    const updatedRoom = await withRoomLock(code, async () => {
+      const result = await runRoomCasTransaction<Record<string, unknown>>({
+        roomCode: code,
+        idToken,
+        mutator: (raw) => {
+          const room = raw as unknown as OnlineGameRoom;
+          if (
+            room.status === 'playing' ||
+            room.status === 'in_game' ||
+            room.status === 'finished' ||
+            room.status === 'completed'
+          ) {
+            throw new ApiError(
+              400,
+              'room/lifelines-locked',
+              'لا يمكن تعديل المساعدات بعد بدء المباراة.'
+            );
+          }
+          const role = resolveActorRole(room, user.uid);
+          if (!role) {
+            traceActorRole = room.spectators?.[user.uid] ? 'spectator' : 'unknown';
+            throw new ApiError(403, 'room/not-a-player', 'أنت لست لاعباً في هذه الغرفة.');
+          }
+          traceActorRole = role;
+          const myTeamId =
+            role === 'host'
+              ? room.teams?.[0]?.id || 'team_1'
+              : room.teams?.[1]?.id || 'team_2';
+          const prevMap =
+            room.teamLifelineIds && typeof room.teamLifelineIds === 'object'
+              ? room.teamLifelineIds
+              : {};
+          const now = nextMonotonicTimestamp(room);
+          return {
+            ...room,
+            teamLifelineIds: {
+              ...prevMap,
+              [myTeamId]: cleanIds,
+            },
+            updatedAt: now,
+          } as unknown as Record<string, unknown>;
+        },
+      });
+      return result.data as unknown as OnlineGameRoom;
+    });
+
+    res.json({ room: updatedRoom, serverNow: Date.now() });
+  } catch (err) {
+    handleEngineError(res, err, 'تعذر حفظ اختيارات المساعدات.', {
+      endpoint: '/api/online-rooms/:code/select-lifelines',
+      actorRole: traceActorRole,
+    });
+  }
+}
+
+export async function handleUseLifeline(req: Request, res: Response): Promise<void> {
+  let traceActorRole: 'host' | 'guest' | 'spectator' | 'unknown' = 'unknown';
+  try {
+    const { user, idToken } = await requireAuthenticatedUser(req);
+    const code = parseRoomCode(String(req.params.code || ''));
+    const body = getBodyObject(req);
+    const lifelineId = String(body.lifelineId || '').trim().slice(0, 64);
+    if (!lifelineId) {
+      throw new ApiError(400, 'lifeline/missing-id', 'معرّف المساعدة مطلوب.');
+    }
+
+    const settingsRes = await firestoreGetDoc<{
+      enabled?: boolean;
+      maxPerQuestion?: number;
+      items?: Array<{
+        id: string;
+        name: string;
+        effectType: string;
+        effectValue?: number;
+        usesPerTeam?: number;
+        iconKey?: string;
+        colorHex?: string;
+        modeScope?: string;
+        isActive?: boolean;
+      }>;
+    }>('settings', 'lifelines', idToken).catch(() => null);
+
+    const settingsDoc = settingsRes?.exists ? settingsRes.data : null;
+    if (settingsDoc?.enabled === false) {
+      throw new ApiError(400, 'lifeline/disabled', 'نظام المساعدات غير مفعّل حالياً.');
+    }
+    const sourceItems =
+      Array.isArray(settingsDoc?.items) && settingsDoc.items.length > 0
+        ? settingsDoc.items
+        : DEFAULT_SIX_LIFELINES;
+    const lifeline = sourceItems.find((i) => i && i.id === lifelineId && i.isActive !== false);
+    if (!lifeline) {
+      throw new ApiError(404, 'lifeline/not-found', 'المساعدة المطلوبة غير متاحة أو تم إيقافها.');
+    }
+    if (lifeline.modeScope === 'local_only') {
+      throw new ApiError(400, 'lifeline/local-only', 'هذه المساعدة مخصصة للعب المحلي فقط.');
+    }
+
+    const maxPerQuestion = Math.max(1, Math.min(5, Math.round(Number(settingsDoc?.maxPerQuestion) || 2)));
+
+    const updatedRoom = await withRoomLock(code, async () => {
+      const result = await runRoomCasTransaction<Record<string, unknown>>({
+        roomCode: code,
+        idToken,
+        mutator: async (raw) => {
+          const room = raw as unknown as OnlineGameRoom;
+          const actorRole = resolveActorRole(room, user.uid);
+          if (actorRole) traceActorRole = actorRole;
+          if (!actorRole) {
+            throw new ApiError(403, 'room/not-a-player', 'أنت لست لاعباً في هذه الغرفة.');
+          }
+          if (room.status !== 'playing' && room.status !== 'in_game') {
+            throw new ApiError(400, 'room/not-playing', 'المباراة ليست نشطة.');
+          }
+          const activeRole = resolveTurnRole(room);
+          if (actorRole !== activeRole) {
+            throw new ApiError(403, 'room/not-your-turn', 'يمكن استخدام المساعدة في دورك فقط.');
+          }
+          const aq = room.activeQuestion;
+          if (!aq || aq.isWalaKalima || aq.isTop10 || aq.submissionStatus === 'resolved' || aq.isAnswerRevealed) {
+            throw new ApiError(400, 'lifeline/no-active-question', 'لا يوجد سؤال نشط يمكن تطبيق المساعدة عليه.');
+          }
+
+          const teamIdx = actorRole === 'host' ? 0 : 1;
+          const teamId = room.teams?.[teamIdx]?.id || (actorRole === 'host' ? 'team_1' : 'team_2');
+          const pickedForTeam = room.teamLifelineIds?.[teamId];
+          if (Array.isArray(pickedForTeam) && pickedForTeam.length > 0 && !pickedForTeam.includes(lifeline.id)) {
+            throw new ApiError(400, 'lifeline/not-selected', 'هذه المساعدة ليست ضمن اختيارات فريقك الثلاث.');
+          }
+          const prevUsage = room.lifelineUsage || {};
+          const prevTeamUsage = prevUsage[teamId] || {};
+          const usedCount = Math.max(0, Math.round(Number(prevTeamUsage[lifeline.id]) || 0));
+          // Single-use per match per team
+          if (usedCount >= 1) {
+            throw new ApiError(400, 'lifeline/exhausted', 'تم استخدام هذه المساعدة بالفعل (مرة واحدة فقط في المباراة).');
+          }
+
+          const existingEffects = Array.isArray(aq.activeLifelines) ? aq.activeLifelines : [];
+          if (existingEffects.length >= maxPerQuestion) {
+            throw new ApiError(400, 'lifeline/question-limit', 'وصلت للحد الأقصى للمساعدات في هذا السؤال.');
+          }
+          if (existingEffects.some((e) => e.lifelineId === lifeline.id)) {
+            throw new ApiError(400, 'lifeline/already-active', 'تم تفعيل هذه المساعدة بالفعل في هذا السؤال.');
+          }
+
+          const now = nextMonotonicTimestamp(room);
+          const actorName = getRoleDisplayName(room, actorRole);
+          const nextUsage = {
+            ...prevUsage,
+            [teamId]: {
+              ...prevTeamUsage,
+              [lifeline.id]: usedCount + 1,
+            },
+          };
+
+          const rawVal = Number(lifeline.effectValue);
+          const effectValue =
+            lifeline.effectType === 'double_points'
+              ? Math.max(1.5, Math.min(4, Number.isFinite(rawVal) ? rawVal : 2))
+              : Math.max(0, Math.min(500, Number.isFinite(rawVal) ? Math.round(rawVal) : 1));
+
+          const newEffect: Record<string, unknown> = {
+            lifelineId: lifeline.id,
+            name: String(lifeline.name || '').slice(0, 48),
+            effectType: lifeline.effectType,
+            effectValue,
+            teamId,
+            appliedAt: now,
+            colorHex: lifeline.colorHex || '#14543D',
+            iconKey: lifeline.iconKey || 'sparkles',
+          };
+
+          let nextExpiresAt = aq.expiresAt;
+          let nextTimerDuration = aq.timerDuration;
+          let actionMsg = `فعّل ${actorName} مساعدة «${lifeline.name}»!`;
+
+          if (lifeline.effectType === 'extra_time') {
+            const addSec = Math.max(5, Math.min(120, effectValue || 20));
+            const baseExp = typeof aq.expiresAt === 'number' && aq.expiresAt > now ? aq.expiresAt : now;
+            nextExpiresAt = baseExp + addSec * 1000;
+            nextTimerDuration = (Number(aq.timerDuration) || Number(room.timerDuration) || 60) + addSec;
+            actionMsg = `فعّل ${actorName} «${lifeline.name}» وأضاف +${addSec} ثانية!`;
+          } else if (lifeline.effectType === 'freeze_timer') {
+            nextExpiresAt = now + 10 * 60 * 1000;
+            actionMsg = `جمّد ${actorName} المؤقت باستخدام «${lifeline.name}»!`;
+          } else if (lifeline.effectType === 'hint') {
+            let approvedHintText = '';
+            let defaultStatus: 'pending' | 'approved' = 'pending';
+            let explicitOverride: { questionId?: string; hintText?: string; status?: string } | undefined;
+            try {
+              const hintsRes = await firestoreGetDoc<{
+                defaultStatus?: string;
+                items?: Array<{ questionId?: string; hintText?: string; status?: string }>;
+              }>('settings', 'hints', idToken).catch(() => null);
+              if (hintsRes?.exists) {
+                defaultStatus = hintsRes.data?.defaultStatus === 'approved' ? 'approved' : 'pending';
+                const hintItems = Array.isArray(hintsRes.data?.items)
+                  ? hintsRes.data.items
+                  : [];
+                explicitOverride = hintItems.find((h) => h && h.questionId === aq.questionId);
+                if (explicitOverride?.status === 'approved' && explicitOverride.hintText) {
+                  approvedHintText = String(explicitOverride.hintText).trim().slice(0, 140);
+                }
+              }
+            } catch {
+              // fallback to simple generated hint
+            }
+
+            if (approvedHintText) {
+              newEffect.hintText = approvedHintText;
+            } else if (!explicitOverride && defaultStatus === 'approved') {
+              const seedHint = SERVER_SEED_HINTS_BY_QID.get(aq.questionId);
+              if (seedHint) {
+                newEffect.hintText = seedHint;
+              } else {
+                const authQ = await resolveAuthoritativeQuestion(aq.questionId, idToken).catch(() => null);
+                if (authQ) {
+                  newEffect.hintText = buildSmartSimpleHint(authQ);
+                } else {
+                  newEffect.hintText = buildServerAnswerHint(aq.correctAnswer || '');
+                }
+              }
+            } else {
+              const cacheKey = `${code}__${aq.tileKey}__${aq.openedAt}`;
+              let secret = secretAnswerCache.get(cacheKey);
+              if (!secret) {
+                const authQ = await resolveAuthoritativeQuestion(aq.questionId, idToken);
+                if (authQ) {
+                  secret = {
+                    questionId: authQ.id,
+                    tileKey: aq.tileKey,
+                    questionType: authQ.questionType,
+                    correctAnswer: authQ.correctAnswer,
+                    acceptedAnswers: authQ.acceptedAnswers,
+                    explanation: authQ.explanation,
+                    source: authQ.source,
+                    points: authQ.points,
+                  };
+                }
+              }
+              newEffect.hintText = buildServerAnswerHint(secret?.correctAnswer || aq.correctAnswer || '');
+            }
+            actionMsg = `استخدم ${actorName} «${lifeline.name}» لكشف تلميح!`;
+          } else if (lifeline.effectType === 'double_points') {
+            actionMsg = `فعّل ${actorName} «${lifeline.name}» (×${effectValue}) لهذا السؤال!`;
+          } else if (lifeline.effectType === 'call_friend') {
+            const consultSec = Math.max(10, Math.min(120, effectValue || 30));
+            const baseExp = typeof aq.expiresAt === 'number' && aq.expiresAt > now ? aq.expiresAt : now;
+            nextExpiresAt = baseExp + consultSec * 1000;
+            actionMsg = `بدأ ${actorName} استشارة «${lifeline.name}» لمدة ${consultSec} ثانية!`;
+          } else if (lifeline.effectType === 'shield') {
+            actionMsg = `استخدم ${actorName} «${lifeline.name}» لحماية الدور وتخطي السؤال!`;
+          }
+
+          const nextAq = {
+            ...aq,
+            ...(typeof nextExpiresAt === 'number' ? { expiresAt: nextExpiresAt } : {}),
+            ...(typeof nextTimerDuration === 'number' ? { timerDuration: nextTimerDuration } : {}),
+            activeLifelines: [...existingEffects, newEffect],
+          };
+
+          return {
+            ...room,
+            activeQuestion: nextAq,
+            lifelineUsage: nextUsage,
+            lastActionMessage: clampActionMessage(actionMsg),
+            lastActionAt: now,
+            updatedAt: now,
+          } as unknown as Record<string, unknown>;
+        },
+      });
+      return result.data as unknown as OnlineGameRoom;
+    });
+
+    res.json({ room: updatedRoom, serverNow: Date.now() });
+  } catch (err) {
+    handleEngineError(res, err, 'تعذر تفعيل المساعدة.', {
+      endpoint: '/api/online-rooms/:code/use-lifeline',
       actorRole: traceActorRole,
     });
   }

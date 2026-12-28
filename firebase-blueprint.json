@@ -780,19 +780,43 @@
     },
     "PlayerProfile": {
       "title": "PlayerProfile",
-      "description": "Public non-PII player directory and realtime presence state.",
+      "description": "Public non-PII player profile, customization, gameplay stats, and realtime presence state.",
       "type": "object",
       "properties": {
         "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
         "displayName": { "type": "string", "minLength": 1, "maxLength": 100 },
         "displayNameLower": { "type": "string", "minLength": 1, "maxLength": 100 },
         "photoURL": { "type": "string", "maxLength": 1000 },
+        "avatarPreset": { "type": "string", "maxLength": 40 },
+        "bio": { "type": "string", "maxLength": 160 },
+        "favoriteCategory": { "type": "string", "maxLength": 80 },
         "acceptsInvites": { "type": "boolean" },
         "presenceStatus": { "type": "string", "enum": ["online", "offline", "in_lobby", "in_match"] },
         "isExplicitlyOnline": { "type": "boolean" },
         "currentRoomCode": { "type": "string", "maxLength": 16 },
         "sessionId": { "type": "string", "maxLength": 128 },
         "lastHeartbeat": { "type": "number" },
+        "stats": {
+          "type": "object",
+          "description": "Aggregated public gameplay statistics synced from the player's matches"
+        },
+        "rewards": {
+          "type": "object",
+          "description": "Player XP, level, spendable reward points, claimed achievement IDs, unlocked reward IDs, and equipped title/frame IDs",
+          "properties": {
+            "xp": { "type": "number" },
+            "level": { "type": "number" },
+            "rewardPoints": { "type": "number" },
+            "claimedAchievementIds": { "type": "array" },
+            "unlockedRewardIds": { "type": "array" },
+            "equippedTitleId": { "type": ["string", "null"], "maxLength": 60 },
+            "equippedFrameId": { "type": ["string", "null"], "maxLength": 60 },
+            "pinnedBadgeIds": { "type": "array", "maxItems": 3 },
+            "dailyChallengeKey": { "type": ["string", "null"], "maxLength": 20 },
+            "claimedDailyIds": { "type": "array", "maxItems": 10 },
+            "updatedAt": { "type": "number" }
+          }
+        },
         "updatedAt": { "type": "number" }
       },
       "required": ["uid", "displayName", "displayNameLower", "acceptsInvites", "presenceStatus", "isExplicitlyOnline", "lastHeartbeat"]
@@ -865,6 +889,53 @@
         "updatedAt": { "type": "number" }
       },
       "required": ["id", "fromUid", "toUid", "roomCode", "inviteType", "status", "createdAt", "expiresAt", "updatedAt"]
+    },
+    "RewardsSettings": {
+      "title": "RewardsSettings",
+      "description": "Global admin-controlled settings for the Rewards & Achievements system.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "enum": ["rewards"] },
+        "enabled": { "type": "boolean" },
+        "shopEnabled": { "type": "boolean" },
+        "xpMultiplier": { "type": "number" },
+        "pointsMultiplier": { "type": "number" },
+        "announcementText": { "type": "string", "maxLength": 240 },
+        "customItems": {
+          "type": "array",
+          "maxItems": 40,
+          "description": "Admin-defined custom frames, titles, and badges/prizes."
+        },
+        "customChallenges": {
+          "type": "array",
+          "maxItems": 40,
+          "description": "Admin-defined custom challenges and achievements."
+        },
+        "updatedBy": { "type": "string", "maxLength": 128 },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "enabled", "shopEnabled", "xpMultiplier", "pointsMultiplier", "announcementText", "updatedBy", "updatedAt"]
+    },
+    "UserReport": {
+      "title": "UserReport",
+      "description": "User-submitted question reports, technical bugs, and suggestions reviewed in the Admin Dashboard.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userId": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "userName": { "type": "string", "maxLength": 100 },
+        "userEmail": { "type": "string", "maxLength": 200 },
+        "type": { "type": "string", "enum": ["question", "bug", "suggestion"] },
+        "details": { "type": "string", "minLength": 5, "maxLength": 2000 },
+        "pageContext": { "type": "string", "maxLength": 80 },
+        "status": { "type": "string", "enum": ["open", "in_review", "resolved", "dismissed"] },
+        "adminNote": { "type": "string", "maxLength": 1000 },
+        "createdAt": { "type": "number" },
+        "updatedAt": { "type": "number" },
+        "resolvedAt": { "type": ["number", "null"] },
+        "resolvedBy": { "type": ["string", "null"], "maxLength": 128 }
+      },
+      "required": ["id", "userId", "type", "details", "status", "createdAt", "updatedAt"]
     },
     "UserNotification": {
       "title": "UserNotification",
@@ -968,6 +1039,10 @@
     "/userSeenQuestions/{recordId}": {
       "schema": { "$ref": "#/entities/UserSeenQuestion" },
       "description": "Persistent per-UID record of questions actually displayed to each registered user."
+    },
+    "/userReports/{reportId}": {
+      "schema": { "$ref": "#/entities/UserReport" },
+      "description": "User-submitted reports and issues sent to the Admin Dashboard."
     }
   }
 }

@@ -36,11 +36,23 @@ import {
   X,
   ChevronLeft,
   Database,
+  Flag,
+  Award,
+  Trophy,
+  Lightbulb,
 } from 'lucide-react';
 import { AdminPlayerAnalytics } from '../components/AdminPlayerAnalytics';
 import { AdminSeenQuestionsSection } from '../components/AdminSeenQuestionsSection';
 import { AdminVisualEffectsSection } from '../components/AdminVisualEffectsSection';
 import { AdminWalaKalimaSection } from '../components/AdminWalaKalimaSection';
+import { AdminReportsSection } from '../components/AdminReportsSection';
+import { AdminRewardsSection } from '../components/AdminRewardsSection';
+import { AdminLeaderboardSection } from '../components/AdminLeaderboardSection';
+import { AdminLifelinesSection } from '../components/AdminLifelinesSection';
+import { AdminHintsSection } from '../components/AdminHintsSection';
+import { AdminQualityAuditSection } from '../components/AdminQualityAuditSection';
+import { fetchAllReportsForAdmin } from '../services/reportService';
+import type { UserReport } from '../types/reports';
 import { QuestionAudioPlayer } from '../components/QuestionAudioPlayer';
 import { getAdaptiveCategorySurface, useThemeMode } from '../services/themeService';
 import {
@@ -144,11 +156,17 @@ type AdminTab =
   | 'subcategories'
   | 'images'
   | 'questions'
+  | 'quality_audit'
   | 'wala_kalima'
   | 'contact'
   | 'question_dedup'
   | 'visual_effects'
   | 'contributions'
+  | 'reports'
+  | 'rewards'
+  | 'leaderboard'
+  | 'lifelines'
+  | 'hints'
   | 'player_analytics';
 
 const DIFFICULTIES_LIST: DifficultyLevel[] = [
@@ -502,6 +520,13 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     useState<File | null>(null);
   const [pendingQuestionImagePreviewUrl, setPendingQuestionImagePreviewUrl] =
     useState<string | null>(null);
+  const [formAnswerImageUrl, setFormAnswerImageUrl] = useState<string>('');
+  const [formAnswerImageStoragePath, setFormAnswerImageStoragePath] =
+    useState<string>('');
+  const [pendingAnswerImageFile, setPendingAnswerImageFile] =
+    useState<File | null>(null);
+  const [pendingAnswerImagePreviewUrl, setPendingAnswerImagePreviewUrl] =
+    useState<string | null>(null);
   const [formAudioUrl, setFormAudioUrl] = useState<string>('');
   const [formAudioStoragePath, setFormAudioStoragePath] = useState<string>('');
   const [formAudioMaxPlays, setFormAudioMaxPlays] = useState<number | null>(
@@ -583,14 +608,55 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   };
 
   useEffect(() => {
-    if (isAdmin) {
+    if (isAdmin && user?.uid) {
       loadContributions();
     }
-  }, [isAdmin]);
+  }, [isAdmin, user?.uid]);
 
   const pendingContributionsCount = useMemo(
     () => contributions.filter((c) => c.status === 'pending').length,
     [contributions]
+  );
+
+  // Reports & Issues state (البلاغات والمشاكل)
+  const [reports, setReports] = useState<UserReport[]>([]);
+  const [loadingReports, setLoadingReports] = useState(false);
+  const [reportsError, setReportsError] = useState<string | null>(null);
+
+  const loadReports = useCallback(async () => {
+    if (!user?.uid) return;
+    try {
+      setLoadingReports(true);
+      setReportsError(null);
+      const list = await fetchAllReportsForAdmin();
+      setReports(list);
+    } catch (err) {
+      const code = String((err as { code?: unknown })?.code || '').toLowerCase();
+      const msg = String((err as { message?: unknown })?.message || '').toLowerCase();
+      const isPerm =
+        code.includes('permission-denied') ||
+        code.includes('permission_denied') ||
+        msg.includes('missing or insufficient permissions');
+      console.warn('Could not load reports:', err);
+      setReportsError(
+        isPerm
+          ? 'تعذر الوصول إلى قائمة البلاغات بسبب قيود الصلاحيات. تأكد من تسجيل الدخول بحساب المشرف المؤكّد ثم أعد المحاولة.'
+          : 'تعذر تحميل البلاغات حالياً. يرجى المحاولة مرة أخرى.'
+      );
+    } finally {
+      setLoadingReports(false);
+    }
+  }, [user?.uid]);
+
+  useEffect(() => {
+    if (isAdmin && user?.uid) {
+      void loadReports();
+    }
+  }, [isAdmin, user?.uid, loadReports]);
+
+  const openReportsCount = useMemo(
+    () => reports.filter((r) => r.status === 'open').length,
+    [reports]
   );
 
   const filteredContributions = useMemo(() => {
@@ -657,6 +723,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const questionImageInputRef = useRef<HTMLInputElement | null>(null);
+  const answerImageInputRef = useRef<HTMLInputElement | null>(null);
   const questionAudioInputRef = useRef<HTMLInputElement | null>(null);
   const pendingImageTargetRef = useRef<{
     kind: 'main' | 'sub' | 'main_draft' | 'sub_draft';
@@ -1082,6 +1149,37 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       missingImgSub,
     };
   }, [mainCategories, subcategories, questionCountBySubIdMap]);
+
+  const questionQualityStats = useMemo(() => {
+    let missingExplanation = 0;
+    let shortText = 0;
+    let top10Count = 0;
+    let pendingCount = 0;
+    let imageCount = 0;
+    let audioCount = 0;
+    for (const q of questions) {
+      if (q.status === 'pending') pendingCount++;
+      if (!q.explanation || q.explanation.trim().length < 5) missingExplanation++;
+      if ((q.questionText || '').trim().length < 18) shortText++;
+      if (q.questionType === 'top10') top10Count++;
+      const mt = inferQuestionMediaType(q);
+      if (mt === 'image') imageCount++;
+      else if (mt === 'audio') audioCount++;
+    }
+    const total = questions.length;
+    const explanationCoveragePct =
+      total > 0 ? Math.round(((total - missingExplanation) / total) * 100) : 0;
+    return {
+      total,
+      missingExplanation,
+      shortText,
+      top10Count,
+      pendingCount,
+      imageCount,
+      audioCount,
+      explanationCoveragePct,
+    };
+  }, [questions]);
 
   // Trigger device file picker for a specific Main Category, Subcategory, or Form Draft
   const triggerSelectCategoryImage = useCallback(
@@ -1879,6 +1977,17 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
   };
 
+  const clearPendingAnswerImage = () => {
+    if (pendingAnswerImagePreviewUrl) {
+      URL.revokeObjectURL(pendingAnswerImagePreviewUrl);
+    }
+    setPendingAnswerImageFile(null);
+    setPendingAnswerImagePreviewUrl(null);
+    if (answerImageInputRef.current) {
+      answerImageInputRef.current.value = '';
+    }
+  };
+
   const clearPendingQuestionAudio = () => {
     if (pendingQuestionAudioPreviewUrl) {
       URL.revokeObjectURL(pendingQuestionAudioPreviewUrl);
@@ -1893,6 +2002,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
   const handleCloseQuestionModal = () => {
     if (isSavingQuestionRef.current || actionLoading) return;
     clearPendingQuestionImage();
+    clearPendingAnswerImage();
     clearPendingQuestionAudio();
     setQuestionModalError(null);
     setModalOpen(false);
@@ -1907,6 +2017,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const openAddModal = () => {
     clearPendingQuestionImage();
+    clearPendingAnswerImage();
     clearPendingQuestionAudio();
     setQuestionModalError(null);
     setEditingQuestionId(null);
@@ -1927,6 +2038,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setFormImageUrl('');
     setFormImageStoragePath('');
     setFormImageDescription('');
+    setFormAnswerImageUrl('');
+    setFormAnswerImageStoragePath('');
     setFormAudioUrl('');
     setFormAudioStoragePath('');
     setFormAudioMaxPlays(null);
@@ -1935,6 +2048,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
   const openEditModal = (q: TriviaQuestion) => {
     clearPendingQuestionImage();
+    clearPendingAnswerImage();
     clearPendingQuestionAudio();
     setQuestionModalError(null);
     setEditingQuestionId(q.id);
@@ -1965,7 +2079,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setFormStatus(q.status);
     setFormImageUrl(q.imageUrl || '');
     setFormImageStoragePath(q.imageStoragePath || '');
-    setFormImageDescription(q.imageDescription || '');
+    setFormImageDescription('');
+    setFormAnswerImageUrl(q.answerImageUrl || '');
+    setFormAnswerImageStoragePath(q.answerImageStoragePath || '');
     setFormAudioUrl(q.audioUrl || '');
     setFormAudioStoragePath(q.audioStoragePath || '');
     setFormAudioMaxPlays(normalizeAudioMaxPlays(q.audioMaxPlays));
@@ -2000,6 +2116,35 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setFormImageUrl('');
     setFormImageStoragePath('');
     setFormImageDescription('');
+    setQuestionModalError(null);
+  };
+
+  const handleAnswerImageFileChange = (
+    e: React.ChangeEvent<HTMLInputElement>
+  ) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+
+    const validationError = validateQuestionImageFile(file);
+    if (validationError) {
+      setQuestionModalError(validationError);
+      return;
+    }
+
+    setQuestionModalError(null);
+    if (pendingAnswerImagePreviewUrl) {
+      URL.revokeObjectURL(pendingAnswerImagePreviewUrl);
+    }
+    const previewUrl = URL.createObjectURL(file);
+    setPendingAnswerImageFile(file);
+    setPendingAnswerImagePreviewUrl(previewUrl);
+  };
+
+  const handleRemoveAnswerImage = () => {
+    clearPendingAnswerImage();
+    setFormAnswerImageUrl('');
+    setFormAnswerImageStoragePath('');
     setQuestionModalError(null);
   };
 
@@ -2089,6 +2234,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     }
 
     if (
+      !pendingAnswerImageFile &&
+      formAnswerImageUrl.trim() &&
+      !isValidHttpUrl(formAnswerImageUrl)
+    ) {
+      setQuestionModalError('يجب أن يبدأ رابط صورة الإجابة بـ https:// أو http://');
+      return;
+    }
+
+    if (
       formMediaType === 'audio' &&
       !pendingQuestionAudioFile &&
       !formAudioUrl.trim()
@@ -2118,6 +2272,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     let finalImageUrl = formMediaType === 'image' ? formImageUrl.trim() : '';
     let finalImageStoragePath =
       formMediaType === 'image' ? formImageStoragePath.trim() : '';
+    let finalAnswerImageUrl = formAnswerImageUrl.trim();
+    let finalAnswerImageStoragePath = formAnswerImageStoragePath.trim();
     let finalAudioUrl = formMediaType === 'audio' ? formAudioUrl.trim() : '';
     let finalAudioStoragePath =
       formMediaType === 'audio' ? formAudioStoragePath.trim() : '';
@@ -2154,6 +2310,23 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         finalAudioStoragePath = uploaded.audioStoragePath;
         setFormAudioUrl(uploaded.audioUrl);
         setFormAudioStoragePath(uploaded.audioStoragePath);
+      }
+
+      if (pendingAnswerImageFile) {
+        const uploadedAnswer = await uploadQuestionImageToCloudinary(
+          pendingAnswerImageFile,
+          matchedSub?.id || formCategory.trim(),
+          editingQuestionId ? `${editingQuestionId}-ans` : undefined
+        );
+        if (!isValidHttpUrl(uploadedAnswer.imageUrl)) {
+          throw new Error(
+            'فشل استخراج رابط صالح لصورة الإجابة من Cloudinary.'
+          );
+        }
+        finalAnswerImageUrl = uploadedAnswer.imageUrl;
+        finalAnswerImageStoragePath = uploadedAnswer.imageStoragePath;
+        setFormAnswerImageUrl(uploadedAnswer.imageUrl);
+        setFormAnswerImageStoragePath(uploadedAnswer.imageStoragePath);
       }
 
       // 2. Strictly verify media URL is never empty/invalid before Firestore write
@@ -2199,8 +2372,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
         imageUrl: effectiveMediaType === 'image' ? finalImageUrl : '',
         imageStoragePath:
           effectiveMediaType === 'image' ? finalImageStoragePath : '',
-        imageDescription:
-          effectiveMediaType === 'image' ? formImageDescription.trim() : '',
+        imageDescription: '',
+        answerImageUrl: finalAnswerImageUrl,
+        answerImageStoragePath: finalAnswerImageUrl
+          ? finalAnswerImageStoragePath
+          : '',
         audioUrl: effectiveMediaType === 'audio' ? finalAudioUrl : '',
         audioStoragePath:
           effectiveMediaType === 'audio' ? finalAudioStoragePath : '',
@@ -2223,6 +2399,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
       // 4. Refresh fresh Firestore list before closing modal & showing completion message
       clearPendingQuestionImage();
+      clearPendingAnswerImage();
       clearPendingQuestionAudio();
       setModalOpen(false);
       await onRefreshQuestions();
@@ -2825,7 +3002,33 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       ],
     },
     {
-      groupLabel: 'المحتوى والأقسام',
+      groupLabel: 'المحتوى والجودة',
+      items: [
+        {
+          id: 'questions',
+          label: 'بنك الأسئلة',
+          icon: <FileQuestion className="w-4 h-4 shrink-0" />,
+          count: questions.length,
+        },
+        {
+          id: 'quality_audit',
+          label: 'تدقيق الجودة والصور',
+          icon: <ShieldCheck className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'hints',
+          label: 'بنك التلميحات',
+          icon: <Lightbulb className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'wala_kalima',
+          label: 'كلمات ولا كلمة (QR)',
+          icon: <QrCode className="w-4 h-4 shrink-0" />,
+        },
+      ],
+    },
+    {
+      groupLabel: 'الفئات والوسائط',
       items: [
         {
           id: 'main_categories',
@@ -2845,43 +3048,15 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           icon: <ImageIcon className="w-4 h-4 shrink-0" />,
           count: mainImagesCount + subImagesCount,
         },
-        {
-          id: 'questions',
-          label: 'بنك الأسئلة',
-          icon: <FileQuestion className="w-4 h-4 shrink-0" />,
-          count: questions.length,
-        },
-        {
-          id: 'wala_kalima',
-          label: 'كلمات ولا كلمة (QR)',
-          icon: <QrCode className="w-4 h-4 shrink-0" />,
-        },
       ],
     },
     {
-      groupLabel: 'المجتمع والتواصل',
+      groupLabel: 'أسلوب اللعب والمظهر',
       items: [
         {
-          id: 'contributions',
-          label: 'مساهمات المستخدمين',
-          icon: <Inbox className="w-4 h-4 shrink-0" />,
-          count: contributions.length,
-          alertCount: pendingContributionsCount,
-        },
-        {
-          id: 'contact',
-          label: 'صفحة تواصل معنا',
-          icon: <MessageCircle className="w-4 h-4 shrink-0" />,
-        },
-      ],
-    },
-    {
-      groupLabel: 'التحليلات وإعدادات اللعب',
-      items: [
-        {
-          id: 'player_analytics',
-          label: 'إحصائيات اللاعبين',
-          icon: <BarChart3 className="w-4 h-4 shrink-0" />,
+          id: 'lifelines',
+          label: 'المساعدات التكتيكية',
+          icon: <Sparkles className="w-4 h-4 shrink-0" />,
         },
         {
           id: 'question_dedup',
@@ -2892,6 +3067,45 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           id: 'visual_effects',
           label: 'المؤثرات البصرية',
           icon: <Sparkles className="w-4 h-4 shrink-0" />,
+        },
+      ],
+    },
+    {
+      groupLabel: 'المجتمع والإحصائيات',
+      items: [
+        {
+          id: 'contributions',
+          label: 'مساهمات المستخدمين',
+          icon: <Inbox className="w-4 h-4 shrink-0" />,
+          count: contributions.length,
+          alertCount: pendingContributionsCount,
+        },
+        {
+          id: 'reports',
+          label: 'البلاغات والمشاكل',
+          icon: <Flag className="w-4 h-4 shrink-0" />,
+          count: reports.length,
+          alertCount: openReportsCount,
+        },
+        {
+          id: 'player_analytics',
+          label: 'إحصائيات اللاعبين',
+          icon: <BarChart3 className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'rewards',
+          label: 'المكافآت والإنجازات',
+          icon: <Award className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'leaderboard',
+          label: 'لوحة المتصدرين',
+          icon: <Trophy className="w-4 h-4 shrink-0" />,
+        },
+        {
+          id: 'contact',
+          label: 'صفحة تواصل معنا',
+          icon: <MessageCircle className="w-4 h-4 shrink-0" />,
         },
       ],
     },
@@ -2918,6 +3132,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       title: 'إدارة بنك الأسئلة',
       subtitle: 'بحث وتصفية ومعاينة الأسئلة النصية والمصوّرة والصوتية وإدارتها',
     },
+    quality_audit: {
+      title: 'تدقيق جودة المحتوى والصور',
+      subtitle: 'رصد الصور الناقصة في الفئات البصرية، الأسئلة المكررة، الفئات القليلة، وعناصر توب 10 غير المربوطة',
+    },
     wala_kalima: {
       title: 'إدارة فئة «ولا كلمة» (QR)',
       subtitle: 'إدارة بطاقات التمثيل الصامت وإعدادات الجولة وأنواع المحتوى',
@@ -2926,6 +3144,10 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
       title: 'مراجعة مساهمات المستخدمين',
       subtitle: 'تدقيق الأسئلة المقترحة من اللاعبين واعتمادها أو رفضها مع السبب',
     },
+    reports: {
+      title: 'البلاغات والمشاكل',
+      subtitle: 'متابعة بلاغات الأسئلة والأعطال واقتراحات اللاعبين ومعالجتها مباشرة',
+    },
     contact: {
       title: 'إعدادات صفحة تواصل معنا',
       subtitle: 'تحديث بيانات الدعم الفني والواتساب وحسابات التواصل الاجتماعي',
@@ -2933,6 +3155,22 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     player_analytics: {
       title: 'إحصائيات اللاعبين والمباريات',
       subtitle: 'تحليل النشاط في اللعب المحلي والأونلاين وشعبية الفئات',
+    },
+    rewards: {
+      title: 'إدارة المكافآت والإنجازات',
+      subtitle: 'ضبط مضاعفات الخبرة والنقاط، متابعة اللاعبين، ومنح المكافآت الإضافية',
+    },
+    leaderboard: {
+      title: 'إدارة لوحة المتصدرين',
+      subtitle: 'إضافة أسماء، إخفاء أو حظر الحسابات، دمج الأسماء المتكررة، وحذف الحسابات التجريبية',
+    },
+    lifelines: {
+      title: 'إدارة المساعدات التكتيكية',
+      subtitle: 'اختر أو أنشئ مساعداتك الخاصة. يختار كل فريق 3 مساعدات قبل البدء وتُستخدم مرة واحدة فقط لكل فريق',
+    },
+    hints: {
+      title: 'بنك التلميحات لكل سؤال',
+      subtitle: 'راجع التلميحات المقترحة واقبلها أو ارفضها أو عدّلها وأضف تلميحات بسيطة لأي سؤال',
     },
     question_dedup: {
       title: 'منع تكرار الأسئلة',
@@ -2949,6 +3187,8 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
     setMobileSidebarOpen(false);
     if (tab === 'contributions') {
       void loadContributions();
+    } else if (tab === 'reports') {
+      void loadReports();
     }
   };
 
@@ -3309,7 +3549,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   </div>
                 </div>
 
-                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-3">
                   <button
                     type="button"
                     onClick={openAddModal}
@@ -3398,6 +3638,113 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
 
                   <button
                     type="button"
+                    onClick={() => handleSelectAdminTab('reports')}
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#F07842] flex items-center justify-center shrink-0">
+                        <Flag className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                          البلاغات والمشاكل
+                        </div>
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] font-mono tabular-nums truncate">
+                          {openReportsCount > 0
+                            ? `${openReportsCount} بلاغ جديد`
+                            : `${reports.length} إجمالي البلاغات`}
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectAdminTab('rewards')}
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center shrink-0">
+                        <Award className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                          المكافآت والإنجازات
+                        </div>
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
+                          الإعدادات والمضاعفات ومنح النقاط
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectAdminTab('leaderboard')}
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#F07842] flex items-center justify-center shrink-0">
+                        <Trophy className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                          لوحة المتصدرين
+                        </div>
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
+                          إضافة وحذف وإخفاء الأسماء والمكررين
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectAdminTab('lifelines')}
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#F07842] flex items-center justify-center shrink-0">
+                        <Sparkles className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                          المساعدات التكتيكية
+                        </div>
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
+                          إضافة وتفعيل المساعدات للمحلي والأونلاين
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => handleSelectAdminTab('hints')}
+                    className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
+                  >
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-amber-500 flex items-center justify-center shrink-0">
+                        <Lightbulb className="w-5 h-5" />
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-display text-sm font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                          بنك التلميحات
+                        </div>
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
+                          مراجعة وقبول وتعديل تلميحات الأسئلة
+                        </div>
+                      </div>
+                    </div>
+                    <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
+                  </button>
+
+                  <button
+                    type="button"
                     onClick={() => handleSelectAdminTab('player_analytics')}
                     className="min-h-[60px] p-4 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9]/50 hover:bg-[#FEF2EC] dark:hover:bg-[#3A231B] hover:border-[#F07842]/45 text-right flex items-center justify-between gap-3 transition-colors cursor-pointer"
                   >
@@ -3436,6 +3783,94 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                       </div>
                     </div>
                     <ChevronLeft className="w-4 h-4 text-[#52574E] dark:text-[#B5BFB7] shrink-0" />
+                  </button>
+                </div>
+              </div>
+
+              {/* Question Bank Quality Analytics Card */}
+              <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-5 sm:p-6 space-y-4">
+                <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3.5">
+                  <div>
+                    <h3 className="font-display text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                      جودة بنك الأسئلة
+                    </h3>
+                    <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
+                      ملخص تلقائي لاكتمال الشروحات ونصوص الأسئلة وتنوع الوسائط
+                    </p>
+                  </div>
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
+                      تغطية الشرح:
+                    </span>
+                    <span className="font-mono tabular-nums text-sm font-extrabold text-[#14543D] dark:text-[#5CE0A4]">
+                      {questionQualityStats.explanationCoveragePct}%
+                    </span>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('pending');
+                      handleSelectAdminTab('questions');
+                    }}
+                    className="text-right p-3.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] hover:border-[#F07842]/50 cursor-pointer transition-colors space-y-1"
+                  >
+                    <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
+                      بانتظار المراجعة
+                    </div>
+                    <div className={`font-mono tabular-nums text-2xl font-bold ${questionQualityStats.pendingCount > 0 ? 'text-[#F07842]' : 'text-[#14543D] dark:text-[#5CE0A4]'}`}>
+                      {questionQualityStats.pendingCount.toLocaleString('en-US')}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('الكل');
+                      handleSelectAdminTab('questions');
+                    }}
+                    className="text-right p-3.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] hover:border-[#F07842]/50 cursor-pointer transition-colors space-y-1"
+                  >
+                    <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
+                      بدون شرح كافٍ
+                    </div>
+                    <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                      {questionQualityStats.missingExplanation.toLocaleString('en-US')}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setStatusFilter('الكل');
+                      handleSelectAdminTab('questions');
+                    }}
+                    className="text-right p-3.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] hover:border-[#F07842]/50 cursor-pointer transition-colors space-y-1"
+                  >
+                    <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
+                      نصوص قصيرة (&lt; 18 حرف)
+                    </div>
+                    <div className="font-mono tabular-nums text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                      {questionQualityStats.shortText.toLocaleString('en-US')}
+                    </div>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setTypeFilter('top10');
+                      handleSelectAdminTab('questions');
+                    }}
+                    className="text-right p-3.5 rounded-xl border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F7F8F1] dark:bg-[#1E2722] hover:border-[#F07842]/50 cursor-pointer transition-colors space-y-1"
+                  >
+                    <div className="text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
+                      تنوع المحتوى
+                    </div>
+                    <div className="text-xs font-bold font-mono tabular-nums text-[#14543D] dark:text-[#5CE0A4] pt-1">
+                      توب 10: {questionQualityStats.top10Count} · صور: {questionQualityStats.imageCount} · صوت: {questionQualityStats.audioCount}
+                    </div>
                   </button>
                 </div>
               </div>
@@ -4787,7 +5222,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                     >
                                       <img
                                         src={q.imageUrl}
-                                        alt={q.imageDescription || 'صورة السؤال'}
+                                        alt="صورة السؤال"
                                         referrerPolicy="no-referrer"
                                         loading="lazy"
                                         className="w-10 h-10 rounded-lg object-cover border border-[#E5E8DD] dark:border-[#2B3830] bg-[#F3F5E9] dark:bg-[#1E2722] shrink-0 group-hover:border-[#F07842]"
@@ -4795,11 +5230,11 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                                       <div>
                                         <div className="text-[#F07842] font-bold flex items-center gap-1">
                                           <ImageIcon className="w-3.5 h-3.5" />
-                                          <span>سؤال صورة</span>
+                                          <span>صورة سؤال</span>
                                         </div>
-                                        {q.imageDescription && (
-                                          <div className="text-[10px] text-[#52574E] dark:text-[#B5BFB7] max-w-[120px] truncate">
-                                            {q.imageDescription}
+                                        {q.answerImageUrl && (
+                                          <div className="text-[10px] text-[#14543D] dark:text-[#5CE0A4] font-semibold">
+                                            + صورة إجابة
                                           </div>
                                         )}
                                       </div>
@@ -4988,23 +5423,34 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                               </div>
                             </div>
 
-                            {(mediaKind === 'image' && q.imageUrl) || mediaKind === 'audio' ? (
-                              <div className="flex items-center gap-2.5 p-2.5 rounded-xl bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border border-[#E5E8DD] dark:border-[#2B3830] text-xs">
+                            {(mediaKind === 'image' && q.imageUrl) || mediaKind === 'audio' || q.answerImageUrl ? (
+                              <div className="flex flex-wrap items-center gap-2.5 p-2.5 rounded-xl bg-[#F3F5E9]/70 dark:bg-[#1E2722]/70 border border-[#E5E8DD] dark:border-[#2B3830] text-xs">
                                 {mediaKind === 'image' && q.imageUrl ? (
                                   <>
                                     <img
                                       src={q.imageUrl}
-                                      alt={q.imageDescription || 'صورة السؤال'}
+                                      alt="صورة السؤال"
                                       loading="lazy"
                                       className="w-11 h-11 rounded-lg object-cover border border-[#E5E8DD] dark:border-[#2B3830] shrink-0"
                                     />
-                                    <span className="font-bold text-[#F07842]">سؤال بصورة</span>
+                                    <span className="font-bold text-[#F07842]">صورة سؤال</span>
                                   </>
-                                ) : (
+                                ) : mediaKind === 'audio' ? (
                                   <>
                                     <Volume2 className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4] shrink-0" />
                                     <span className="font-bold text-[#14543D] dark:text-[#5CE0A4]">سؤال صوتي</span>
                                   </>
+                                ) : null}
+                                {q.answerImageUrl && (
+                                  <span className="inline-flex items-center gap-1.5 font-bold text-[#14543D] dark:text-[#5CE0A4]">
+                                    <img
+                                      src={q.answerImageUrl}
+                                      alt="صورة الإجابة"
+                                      loading="lazy"
+                                      className="w-9 h-9 rounded-lg object-cover border border-[#14543D]/30 shrink-0"
+                                    />
+                                    <span>صورة إجابة</span>
+                                  </span>
                                 )}
                               </div>
                             ) : null}
@@ -5618,6 +6064,59 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
           walaKalimaCategory={walaKalimaMainCategory}
           comingSoonBusy={actionLoading}
           onToggleComingSoon={handleToggleMainCategoryComingSoon}
+        />
+      )}
+
+      {/* SECTION 11: USER REPORTS & ISSUES (البلاغات والمشاكل) */}
+      {adminTab === 'reports' && (
+        <AdminReportsSection
+          adminUid={user?.uid || ''}
+          reports={reports}
+          loading={loadingReports}
+          error={reportsError}
+          onRefresh={() => loadReports()}
+          onReportUpdated={(reportId, patch) =>
+            setReports((prev) =>
+              prev.map((r) => (r.id === reportId ? { ...r, ...patch } : r))
+            )
+          }
+          onReportDeleted={(reportId) =>
+            setReports((prev) => prev.filter((r) => r.id !== reportId))
+          }
+          onOpenQuestions={() => handleSelectAdminTab('questions')}
+        />
+      )}
+
+      {/* SECTION 12: REWARDS & ACHIEVEMENTS ADMIN MANAGEMENT */}
+      {adminTab === 'rewards' && (
+        <AdminRewardsSection adminUid={user?.uid || ''} />
+      )}
+
+      {/* SECTION 13: LEADERBOARD ADMIN MANAGEMENT */}
+      {adminTab === 'leaderboard' && (
+        <AdminLeaderboardSection adminUid={user?.uid || ''} />
+      )}
+
+      {/* SECTION 14: LIFELINES ADMIN MANAGEMENT */}
+      {adminTab === 'lifelines' && (
+        <AdminLifelinesSection adminUid={user?.uid || ''} />
+      )}
+
+      {/* SECTION 15: HINT BANK ADMIN MANAGEMENT */}
+      {adminTab === 'hints' && (
+        <AdminHintsSection adminUid={user?.uid || ''} questions={questions} />
+      )}
+
+      {/* SECTION 16: CONTENT QUALITY & MISSING IMAGES AUDIT */}
+      {adminTab === 'quality_audit' && (
+        <AdminQualityAuditSection
+          questions={questions}
+          subcategories={subcategories}
+          onOpenQuestionBank={(qText) => {
+            if (qText) setSearchQuery(qText);
+            handleSelectAdminTab('questions');
+          }}
+          onOpenSubcategories={() => handleSelectAdminTab('subcategories')}
         />
       )}
         </div>
@@ -6831,27 +7330,9 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                         </div>
                         <img
                           src={pendingQuestionImagePreviewUrl || formImageUrl}
-                          alt={
-                            formImageDescription ||
-                            'معاينة صورة السؤال قبل الحفظ'
-                          }
+                          alt="معاينة صورة السؤال قبل الحفظ"
                           referrerPolicy="no-referrer"
                           className="max-h-52 w-auto max-w-full object-contain rounded-lg border border-[#E5E8DD] dark:border-[#2B3830]"
-                        />
-                      </div>
-
-                      <div className="space-y-1">
-                        <label className="block font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
-                          وصف الصورة (اختياري — لا يظهر قبل الإجابة إذا كان يكشف الحل)
-                        </label>
-                        <input
-                          type="text"
-                          value={formImageDescription}
-                          onChange={(e) =>
-                            setFormImageDescription(e.target.value)
-                          }
-                          placeholder="وصف بديل مختصر للصورة..."
-                          className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE]"
                         />
                       </div>
                     </div>
@@ -7116,6 +7597,96 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <option value="rejected">مرفوض</option>
                   </select>
                 </div>
+              </div>
+
+              {/* Independent Answer Image Upload & URL Section (Shown only AFTER answer is revealed, NO caption) */}
+              <div className="bg-[#EAF2EE]/60 dark:bg-[#143326]/40 border border-[#14543D]/25 dark:border-[#5CE0A4]/30 rounded-2xl p-4 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="space-y-0.5">
+                    <div className="font-bold text-[#1B1F1C] dark:text-[#F1F4EE] flex items-center gap-1.5">
+                      <ImageIcon className="w-4 h-4 text-[#14543D] dark:text-[#5CE0A4]" />
+                      <span>صورة الإجابة (اختيارية — تظهر بعد كشف الإجابة فقط)</span>
+                    </div>
+                    <p className="text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
+                      ارفع صورة أو أضف رابط HTTPS لتظهر داخل بطاقة الإجابة الصحيحة بدون أي تعليق توضيحي.
+                    </p>
+                  </div>
+
+                  <div className="flex items-center gap-2">
+                    <input
+                      ref={answerImageInputRef}
+                      type="file"
+                      accept=".jpg,.jpeg,.png,.webp,image/jpeg,image/png,image/webp"
+                      onChange={handleAnswerImageFileChange}
+                      className="hidden"
+                    />
+                    <button
+                      type="button"
+                      disabled={actionLoading}
+                      onClick={() => answerImageInputRef.current?.click()}
+                      className="min-h-[44px] sm:min-h-[40px] px-3.5 py-2 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] text-white font-bold flex items-center gap-1.5 cursor-pointer"
+                    >
+                      <Upload className="w-3.5 h-3.5" />
+                      <span>
+                        {pendingAnswerImagePreviewUrl || formAnswerImageUrl
+                          ? 'تغيير صورة الإجابة'
+                          : 'رفع صورة الإجابة'}
+                      </span>
+                    </button>
+
+                    {(pendingAnswerImagePreviewUrl || formAnswerImageUrl) && (
+                      <button
+                        type="button"
+                        disabled={actionLoading}
+                        onClick={handleRemoveAnswerImage}
+                        className="min-h-[44px] sm:min-h-[40px] px-3 py-2 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 text-rose-700 dark:text-rose-300 border border-rose-200 dark:border-rose-800/60 font-bold flex items-center gap-1 cursor-pointer"
+                      >
+                        <Trash2 className="w-3.5 h-3.5" />
+                        <span>إزالة</span>
+                      </button>
+                    )}
+                  </div>
+                </div>
+
+                {!pendingAnswerImageFile && (
+                  <div className="space-y-1">
+                    <label className="block text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
+                      أو رابط صورة الإجابة (HTTPS):
+                    </label>
+                    <input
+                      type="url"
+                      dir="ltr"
+                      value={formAnswerImageUrl}
+                      onChange={(e) => {
+                        setFormAnswerImageUrl(e.target.value);
+                        setFormAnswerImageStoragePath('');
+                      }}
+                      placeholder="https://..."
+                      className="w-full min-h-[40px] px-3.5 py-2 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-[#1B1F1C] dark:text-[#F1F4EE] text-left font-mono"
+                    />
+                  </div>
+                )}
+
+                {(pendingAnswerImagePreviewUrl || formAnswerImageUrl) && (
+                  <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3 flex flex-col items-center gap-2">
+                    <div className="w-full flex items-center justify-between text-[11px] text-[#52574E] dark:text-[#B5BFB7]">
+                      <span className="font-semibold text-[#14543D] dark:text-[#5CE0A4]">
+                        معاينة صورة الإجابة قبل الحفظ:
+                      </span>
+                      <span className="font-mono">
+                        {pendingAnswerImageFile
+                          ? `ملف جديد: ${pendingAnswerImageFile.name}`
+                          : 'رابط صورة محفوظ'}
+                      </span>
+                    </div>
+                    <img
+                      src={pendingAnswerImagePreviewUrl || formAnswerImageUrl}
+                      alt="معاينة صورة الإجابة قبل الحفظ"
+                      referrerPolicy="no-referrer"
+                      className="max-h-52 w-auto max-w-full object-contain rounded-lg border border-[#E5E8DD] dark:border-[#2B3830]"
+                    />
+                  </div>
+                )}
               </div>
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -7400,7 +7971,7 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                     <div className="w-full max-h-64 rounded-xl overflow-hidden bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-center">
                       <img
                         src={previewQuestion.imageUrl}
-                        alt={previewQuestion.imageDescription || 'صورة السؤال'}
+                        alt="صورة السؤال"
                         referrerPolicy="no-referrer"
                         className="w-full h-full max-h-64 object-contain"
                       />
@@ -7423,11 +7994,21 @@ export const AdminDashboardPage: React.FC<AdminDashboardPageProps> = ({
                   {previewQuestion.questionText}
                 </div>
 
-                <div className="border-t border-[#E5E8DD] dark:border-[#2B3830] pt-4 space-y-1.5">
+                <div className="border-t border-[#E5E8DD] dark:border-[#2B3830] pt-4 space-y-2">
                   <div className="font-bold text-[#14543D] dark:text-[#5CE0A4]">الإجابة الصحيحة:</div>
                   <div className="bg-[#EAF2EE] dark:bg-[#143326] border border-[#C5DDD1] rounded-xl p-3.5 text-sm font-bold text-[#14543D] dark:text-[#5CE0A4]">
                     {previewQuestion.correctAnswer}
                   </div>
+                  {previewQuestion.answerImageUrl && (
+                    <div className="w-full max-h-64 rounded-xl overflow-hidden bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#14543D]/25 flex items-center justify-center p-2">
+                      <img
+                        src={previewQuestion.answerImageUrl}
+                        alt="صورة الإجابة"
+                        referrerPolicy="no-referrer"
+                        className="w-full h-full max-h-56 object-contain rounded-lg"
+                      />
+                    </div>
+                  )}
                 </div>
 
                 {(previewQuestion.explanation || previewQuestion.source) && (

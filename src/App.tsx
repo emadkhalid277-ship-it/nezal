@@ -24,6 +24,7 @@ import {
   fetchVisualEffectsSettingsFromFirestore,
   loadCachedVisualEffectsSettings,
 } from './services/visualEffectsService';
+import { fetchRewardsSettingsFromFirestore } from './services/rewardsSettingsService';
 import { evaluateMatchOutcome } from './utils/matchOutcome';
 import { normalizeQuestionTimerDuration } from './utils/timerDuration';
 import {
@@ -65,6 +66,10 @@ import {
   recordQuestionSeenForUser,
   subscribeToUserSeenQuestions,
 } from './services/seenQuestionsService';
+import {
+  enqueuePendingOfflineMatch,
+  flushPendingOfflineMatches,
+} from './services/offlineMatchSync';
 import { Navbar } from './components/Navbar';
 import { AuthModal } from './components/AuthModal';
 import { Footer } from './components/Footer';
@@ -122,11 +127,27 @@ const FriendsPage = lazyWithRetry(() =>
     default: m.FriendsPage,
   }))
 );
+const PlayerProfilePage = lazyWithRetry(() =>
+  import('./pages/PlayerProfilePage').then((m) => ({
+    default: m.PlayerProfilePage,
+  }))
+);
+const AchievementsPage = lazyWithRetry(() =>
+  import('./pages/AchievementsPage').then((m) => ({
+    default: m.AchievementsPage,
+  }))
+);
+const LeaderboardPage = lazyWithRetry(() =>
+  import('./pages/LeaderboardPage').then((m) => ({
+    default: m.LeaderboardPage,
+  }))
+);
 import { ResumeMatchModal } from './components/ResumeMatchModal';
 import { UserGameMatch } from './types/match';
 import {
   saveMatchProgressToFirestore,
   fetchActiveIncompleteMatch,
+  fetchAllMatchesForUser,
   markMatchAbandoned,
   markMatchCompleted,
   generateMatchId,
@@ -139,9 +160,11 @@ import {
   sendOfflineKeepaliveBeacon,
   sendPresenceHeartbeat,
   setExplicitPresence,
+  subscribeToMyPlayerProfile,
   syncPublicPlayerProfile,
 } from './services/presenceService';
-import { PresenceStatus } from './types/social';
+import { syncMyProfileStats } from './services/profileService';
+import { PlayerProfile, PresenceStatus } from './types/social';
 import {
   isFirestoreQuotaExceededError,
   isFirestoreQuotaPaused,
@@ -220,6 +243,9 @@ const VALID_PAGES: PageView[] = [
   'online_multiplayer',
   'my_matches',
   'friends',
+  'profile',
+  'achievements',
+  'leaderboard',
   'how_to_play',
 ];
 
@@ -355,6 +381,8 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [myPlayerProfile, setMyPlayerProfile] = useState<PlayerProfile | null>(null);
+  const [viewingProfileUid, setViewingProfileUid] = useState<string | null>(null);
 
   // Mandatory Login Target & Resume Match State
   const [pendingPlayTarget, setPendingPlayTarget] = useState<PageView | null>(
@@ -526,6 +554,10 @@ export default function App() {
   useEffect(() => {
     resolvedTileKeysRef.current = new Set(usedTileKeys);
   }, [usedTileKeys]);
+  // Temporary snapshot of finished match categories solely for immediate rematch from ResultsPage
+  const lastFinishedTeamSubcategoryIdsRef = useRef<Record<string, string[]> | null>(
+    null
+  );
 
   const [roundUsedQuestionIds, setRoundUsedQuestionIds] = useState<string[]>(
     () => {
@@ -1130,6 +1162,11 @@ export default function App() {
     }
   }, []);
 
+  // Hydrate custom rewards, frames, and challenges catalog (TTL-cached)
+  useEffect(() => {
+    void fetchRewardsSettingsFromFirestore().catch(() => {});
+  }, []);
+
   // Auth listener
   useEffect(() => {
     let cancelDeferredSync: (() => void) | null = null;
@@ -1155,7 +1192,10 @@ export default function App() {
       setAuthLoading(false);
 
       if (currentUser && !isFirestoreQuotaPaused()) {
-        syncPublicPlayerProfile(currentUser).catch(() => {});
+        syncPublicPlayerProfile(
+          currentUser,
+          adminStatus ? { hideFromLeaderboard: true } : undefined
+        ).catch(() => {});
       }
 
       if (typeof navigator !== 'undefined' && navigator.onLine === false) {
@@ -1686,6 +1726,22 @@ export default function App() {
     };
   }, [user?.uid, playMode, isOnline, isSeenGameplayPage]);
 
+  // Auto-sync completed offline matches to Firestore & leaderboard XP once online and signed in
+  useEffect(() => {
+    if (!user || !isOnline || playMode === 'offline_local') return;
+    const subMap = new Map(subcategories.map((s) => [s.id, s.name]));
+    const runFlush = () => {
+      void flushPendingOfflineMatches(user, {
+        resolveCategoryName: (token) => subMap.get(token) || token,
+      }).catch(() => {});
+    };
+    runFlush();
+    window.addEventListener('online', runFlush);
+    return () => {
+      window.removeEventListener('online', runFlush);
+    };
+  }, [user, isOnline, playMode, subcategories]);
+
   const handleRecordQuestionSeen = useCallback(
     async (params: {
       questionId: string;
@@ -1791,6 +1847,23 @@ export default function App() {
       window.clearInterval(heartbeatTimer);
     };
   }, [user, isOnline, playMode]);
+
+  // Subscribe to own public profile so Navbar & ProfilePage reflect avatar/bio/displayName edits live
+  useEffect(() => {
+    if (!user?.uid) {
+      setMyPlayerProfile(null);
+      setViewingProfileUid(null);
+      return;
+    }
+    if (!isOnline || playMode === 'offline_local' || isFirestoreQuotaPaused()) {
+      return;
+    }
+    return subscribeToMyPlayerProfile(user.uid, (prof) => {
+      if (prof) {
+        setMyPlayerProfile(prof);
+      }
+    });
+  }, [user?.uid, isOnline, playMode]);
 
   const handlePresenceActivityChange = useCallback(
     (status: 'online' | 'in_lobby' | 'in_match', roomCode?: string | null) => {
@@ -2124,6 +2197,7 @@ export default function App() {
       'my_matches',
       'my_lists',
       'friends',
+      'profile',
     ];
 
     if (!user && protectedPages.includes(page)) {
@@ -2238,7 +2312,7 @@ export default function App() {
             correctAnswer: qState.correctAnswer,
             mediaType: qState.mediaType,
             imageUrl: qState.imageUrl,
-            imageDescription: qState.imageDescription,
+            answerImageUrl: qState.answerImageUrl,
             audioUrl: qState.audioUrl,
             audioMaxPlays: qState.audioMaxPlays ?? null,
             explanation: qState.explanation,
@@ -2302,6 +2376,8 @@ export default function App() {
     setUsedTileKeys([]);
     setRoundUsedQuestionIds([]);
     setTeams((prev) => prev.map((t) => ({ ...t, score: 0 })));
+    lastFinishedTeamSubcategoryIdsRef.current = null;
+    clearSelectedCategoriesAfterMatch();
     setActivePage('categories');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
@@ -2445,9 +2521,39 @@ export default function App() {
           winnerScore: outcome.topScore,
           userId: user?.uid || null,
         }).catch(() => {});
+
+        if (user?.uid) {
+          const subMap = new Map(subcategories.map((s) => [s.id, s.name]));
+          void fetchAllMatchesForUser(user.uid)
+            .then((ms) =>
+              syncMyProfileStats(user, ms, {
+                resolveCategoryName: (token) => subMap.get(token) || token,
+              })
+            )
+            .catch(() => {});
+        }
+      } else {
+        enqueuePendingOfflineMatch({
+          id: currentMatchId || `offline_match_${Date.now()}`,
+          userId: user?.uid || null,
+          userEmail: user?.email || null,
+          userName: user?.displayName || null,
+          matchTitle:
+            nextTeams.length >= 2
+              ? `${nextTeams[0]?.name || 'الفريق 1'} ضد ${nextTeams[1]?.name || 'الفريق 2'}`
+              : 'مباراة نِزال محلية',
+          teams: nextTeams,
+          selectedSubcategories,
+          usedTileKeys: nextUsedTiles,
+          totalQuestionsPlayed: nextUsedTiles.length,
+          winnerTeamName: outcome.winnerTeamName,
+          winnerScore: outcome.topScore,
+          completedAtMs: Date.now(),
+        });
       }
 
       soundFX.playMatchWin();
+      clearSelectedCategoriesAfterMatch(teamSubcategoryIds);
       setActivePage('results');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
@@ -2508,12 +2614,61 @@ export default function App() {
           winnerScore: outcome.topScore,
           userId: user?.uid || null,
         }).catch(() => {});
+
+        if (user?.uid) {
+          const subMap = new Map(subcategories.map((s) => [s.id, s.name]));
+          void fetchAllMatchesForUser(user.uid)
+            .then((ms) =>
+              syncMyProfileStats(user, ms, {
+                resolveCategoryName: (token) => subMap.get(token) || token,
+              })
+            )
+            .catch(() => {});
+        }
+      } else {
+        enqueuePendingOfflineMatch({
+          id: currentMatchId || `offline_match_${Date.now()}`,
+          userId: user?.uid || null,
+          userEmail: user?.email || null,
+          userName: user?.displayName || null,
+          matchTitle:
+            teams.length >= 2
+              ? `${teams[0]?.name || 'الفريق 1'} ضد ${teams[1]?.name || 'الفريق 2'}`
+              : 'مباراة نِزال محلية',
+          teams,
+          selectedSubcategories,
+          usedTileKeys: nextUsedTiles,
+          totalQuestionsPlayed: nextUsedTiles.length,
+          winnerTeamName: outcome.winnerTeamName,
+          winnerScore: outcome.topScore,
+          completedAtMs: Date.now(),
+        });
       }
 
       soundFX.playMatchWin();
+      clearSelectedCategoriesAfterMatch(teamSubcategoryIds);
       setActivePage('results');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     }
+  };
+
+  const clearSelectedCategoriesAfterMatch = (
+    snapshotForRematch?: Record<string, string[]>
+  ) => {
+    if (snapshotForRematch) {
+      const cloned: Record<string, string[]> = {};
+      Object.entries(snapshotForRematch).forEach(([teamId, ids]) => {
+        if (Array.isArray(ids)) cloned[teamId] = [...ids];
+      });
+      lastFinishedTeamSubcategoryIdsRef.current = cloned;
+    }
+    const emptyMap: Record<string, string[]> = {};
+    teams.forEach((t) => {
+      emptyMap[t.id] = [];
+    });
+    setTeamSubcategoryIds(emptyMap);
+    setSelectingTeamIndex(0);
+    setIsGameLocked(false);
   };
 
   const handleResetBoard = () => {
@@ -2586,9 +2741,14 @@ export default function App() {
         isGameLocked={isGameLocked}
         selectedSubcategoriesCount={orderedTeamSelections.length}
         user={user}
+        myProfile={myPlayerProfile}
         isAdmin={isAdmin}
         onOpenAuth={() => setIsAuthModalOpen(true)}
         onLogout={handleLogout}
+        onOpenMyProfile={() => {
+          setViewingProfileUid(null);
+          handleNavigate('profile');
+        }}
         onJoinRoomFromInvite={handleJoinRoomFromInvite}
         disableCloudSync={playMode === 'offline_local' || !isOnline}
       />
@@ -2696,6 +2856,7 @@ export default function App() {
                   if (user?.uid && playMode !== 'offline_local' && isOnline) {
                     flushPendingSeenQuestions(user.uid).catch(() => {});
                   }
+                  clearSelectedCategoriesAfterMatch(teamSubcategoryIds);
                   soundFX.playMatchWin();
                   handleNavigate('results');
                 }}
@@ -2721,21 +2882,30 @@ export default function App() {
                   .join('_')}`}
                 visualEffectsSettings={visualEffectsSettings}
                 onPlayAgainSameTeams={() => {
+                  lastFinishedTeamSubcategoryIdsRef.current = null;
                   handleResetBoard();
+                  clearSelectedCategoriesAfterMatch();
+                  setIsGameLocked(false);
                   soundFX.playChallengeStart();
-                  handleNavigate('board');
+                  handleNavigate('categories');
                 }}
                 onEditTeamsNewGame={() => {
-                  setIsGameLocked(false);
+                  lastFinishedTeamSubcategoryIdsRef.current = null;
                   handleResetBoard();
+                  clearSelectedCategoriesAfterMatch();
                   handleNavigate('categories');
                 }}
                 onBackHome={() => {
-                  setIsGameLocked(false);
+                  lastFinishedTeamSubcategoryIdsRef.current = null;
                   setPlayMode(null);
                   handleResetBoard();
+                  clearSelectedCategoriesAfterMatch();
                   handleNavigate('home');
                 }}
+                onOpenAchievements={
+                  user ? () => handleNavigate('achievements') : undefined
+                }
+                rewardsLevel={myPlayerProfile?.rewards?.level ?? null}
               />
             )}
 
@@ -2744,6 +2914,8 @@ export default function App() {
                 contactSettings={contactSettings}
                 isAdmin={isAdmin}
                 onNavigate={handleNavigate}
+                user={user}
+                onOpenAuthModal={() => setIsAuthModalOpen(true)}
               />
             )}
 
@@ -2760,9 +2932,14 @@ export default function App() {
             {activePage === 'my_matches' && (
               <MyMatchesPage
                 user={user}
+                subcategories={subcategories}
                 onOpenAuthModal={() => setIsAuthModalOpen(true)}
                 onResumeMatch={handleResumeIncompleteMatch}
                 onNavigateHome={() => handleNavigate('home')}
+                onOpenMyProfile={() => {
+                  setViewingProfileUid(null);
+                  handleNavigate('profile');
+                }}
               />
             )}
 
@@ -2773,6 +2950,58 @@ export default function App() {
                 onOpenAuthModal={() => setIsAuthModalOpen(true)}
                 onNavigateHome={() => handleNavigate('home')}
                 onEnterRoom={handleJoinRoomFromInvite}
+                onOpenFullProfile={(uid) => {
+                  setViewingProfileUid(uid);
+                  handleNavigate('profile');
+                }}
+              />
+            )}
+
+            {activePage === 'profile' && (
+              <PlayerProfilePage
+                user={user}
+                isAdmin={isAdmin}
+                myProfile={myPlayerProfile}
+                viewingUid={viewingProfileUid}
+                mainCategories={effectiveMainCategories}
+                subcategories={subcategories}
+                onProfileUpdated={(updated) => setMyPlayerProfile(updated)}
+                onOpenMyProfile={() => setViewingProfileUid(null)}
+                onBack={() => {
+                  if (viewingProfileUid && viewingProfileUid !== user?.uid) {
+                    handleNavigate('friends');
+                  } else {
+                    handleNavigate('home');
+                  }
+                }}
+                onOpenAuthModal={() => setIsAuthModalOpen(true)}
+                onNavigate={handleNavigate}
+              />
+            )}
+
+            {activePage === 'achievements' && (
+              <AchievementsPage
+                user={user}
+                myProfile={myPlayerProfile}
+                onProfileUpdated={(updated) => setMyPlayerProfile(updated)}
+                onBack={() => handleNavigate('profile')}
+                onOpenAuthModal={() => setIsAuthModalOpen(true)}
+                onNavigate={handleNavigate}
+              />
+            )}
+
+            {activePage === 'leaderboard' && (
+              <LeaderboardPage
+                user={user}
+                myProfile={myPlayerProfile}
+                isAdmin={isAdmin}
+                onBack={() => handleNavigate('home')}
+                onOpenAuthModal={() => setIsAuthModalOpen(true)}
+                onViewPlayerProfile={(uid) => {
+                  setViewingProfileUid(uid === user?.uid ? null : uid);
+                  handleNavigate('profile');
+                }}
+                onOpenAchievements={() => handleNavigate('achievements')}
               />
             )}
 
@@ -2916,6 +3145,9 @@ export default function App() {
         onNavigate={handleNavigate}
         isAdmin={isAdmin}
         contactSettings={contactSettings}
+        user={user}
+        activePage={activePage}
+        onOpenAuthModal={() => setIsAuthModalOpen(true)}
       />
 
       <PWAInstallBanner />

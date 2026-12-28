@@ -756,16 +756,26 @@ function mapDocToQuestion(
     typeof data.imageUrl === 'string' ? data.imageUrl.trim() : '';
   // Strictly forbid Base64 data URLs inside question documents
   const safeImageUrl =
-    rawImageUrl.startsWith('http://') || rawImageUrl.startsWith('https://')
+    rawImageUrl.startsWith('http://') ||
+    rawImageUrl.startsWith('https://') ||
+    (rawImageUrl.startsWith('/assets/') && !rawImageUrl.includes('..'))
       ? rawImageUrl
       : '';
   const safeStoragePath =
     typeof data.imageStoragePath === 'string'
       ? data.imageStoragePath.trim()
       : '';
-  const safeImageDesc =
-    typeof data.imageDescription === 'string'
-      ? data.imageDescription.trim()
+  const rawAnswerImageUrl =
+    typeof data.answerImageUrl === 'string' ? data.answerImageUrl.trim() : '';
+  const safeAnswerImageUrl =
+    rawAnswerImageUrl.startsWith('http://') ||
+    rawAnswerImageUrl.startsWith('https://') ||
+    (rawAnswerImageUrl.startsWith('/assets/') && !rawAnswerImageUrl.includes('..'))
+      ? rawAnswerImageUrl
+      : '';
+  const safeAnswerStoragePath =
+    typeof data.answerImageStoragePath === 'string'
+      ? data.answerImageStoragePath.trim()
       : '';
 
   const rawAudioUrl =
@@ -872,7 +882,8 @@ function mapDocToQuestion(
     status: effectiveStatus,
     imageUrl: safeImageUrl || undefined,
     imageStoragePath: safeStoragePath || undefined,
-    imageDescription: safeImageDesc || undefined,
+    answerImageUrl: safeAnswerImageUrl || undefined,
+    answerImageStoragePath: safeAnswerStoragePath || undefined,
     audioUrl: safeAudioUrl || undefined,
     audioStoragePath: safeAudioStoragePath || undefined,
     audioMaxPlays: safeAudioMaxPlays,
@@ -2541,9 +2552,22 @@ export function mergeActiveQuestionsWithManifest(params: {
         (!Array.isArray(matchedFs.top10Entries) || matchedFs.top10Entries.length !== 10) &&
         Array.isArray(builtin.top10Entries) &&
         builtin.top10Entries.length === 10;
+      const shouldAttachBuiltinImage =
+        !matchedFs.imageUrl && Boolean(builtin.imageUrl);
+      const shouldAttachBuiltinAnswerImage =
+        !matchedFs.answerImageUrl && Boolean(builtin.answerImageUrl);
       mergedList.push({
         ...matchedFs,
         ...(shouldAttachBuiltinAccepted ? { acceptedAnswers: builtin.acceptedAnswers } : {}),
+        ...(shouldAttachBuiltinImage
+          ? {
+              imageUrl: builtin.imageUrl,
+              mediaType: matchedFs.mediaType || builtin.mediaType || 'image',
+            }
+          : {}),
+        ...(shouldAttachBuiltinAnswerImage
+          ? { answerImageUrl: builtin.answerImageUrl }
+          : {}),
         ...(shouldAttachBuiltinTop10
           ? {
               top10Entries: builtin.top10Entries,
@@ -2955,6 +2979,8 @@ export interface CreateQuestionPayload {
   imageUrl?: string;
   imageStoragePath?: string;
   imageDescription?: string;
+  answerImageUrl?: string;
+  answerImageStoragePath?: string;
   audioUrl?: string;
   audioStoragePath?: string;
   audioMaxPlays?: number | null;
@@ -3048,6 +3074,8 @@ export function sanitizeMediaFieldsForWrite(
   imageUrl: string;
   imageStoragePath: string;
   imageDescription: string;
+  answerImageUrl: string;
+  answerImageStoragePath: string;
   audioUrl: string;
   audioStoragePath: string;
   audioMaxPlays: number | null;
@@ -3056,6 +3084,13 @@ export function sanitizeMediaFieldsForWrite(
   if (rawImageUrl.startsWith('data:') || rawImageUrl.startsWith('blob:')) {
     throw new Error('لا يُسمح بتخزين الصور المؤقتة أو بصيغة Base64 داخل مستندات Firestore.');
   }
+  const rawAnswerImageUrl = (payload.answerImageUrl || '').trim();
+  if (
+    rawAnswerImageUrl.startsWith('data:') ||
+    rawAnswerImageUrl.startsWith('blob:')
+  ) {
+    throw new Error('لا يُسمح بتخزين صور الإجابة المؤقتة أو بصيغة Base64 داخل مستندات Firestore.');
+  }
   const rawAudioUrl = (payload.audioUrl || '').trim();
   if (rawAudioUrl.startsWith('data:') || rawAudioUrl.startsWith('blob:')) {
     throw new Error('لا يُسمح بتخزين الملفات الصوتية المؤقتة أو بصيغة Base64 داخل مستندات Firestore.');
@@ -3063,6 +3098,12 @@ export function sanitizeMediaFieldsForWrite(
 
   const validImageUrl = isValidHttpUrl(rawImageUrl)
     ? rawImageUrl.slice(0, 2000)
+    : '';
+  const validAnswerImageUrl = isValidHttpUrl(rawAnswerImageUrl)
+    ? rawAnswerImageUrl.slice(0, 2000)
+    : '';
+  const validAnswerImageStoragePath = validAnswerImageUrl
+    ? (payload.answerImageStoragePath || '').trim().slice(0, 500)
     : '';
   const validAudioUrl = isValidHttpUrl(rawAudioUrl)
     ? rawAudioUrl.slice(0, 2000)
@@ -3092,6 +3133,8 @@ export function sanitizeMediaFieldsForWrite(
       imageUrl: '',
       imageStoragePath: '',
       imageDescription: '',
+      answerImageUrl: validAnswerImageUrl,
+      answerImageStoragePath: validAnswerImageStoragePath,
       audioUrl: validAudioUrl,
       audioStoragePath: validAudioUrl
         ? (payload.audioStoragePath || '').trim().slice(0, 500)
@@ -3107,9 +3150,9 @@ export function sanitizeMediaFieldsForWrite(
       imageStoragePath: validImageUrl
         ? (payload.imageStoragePath || '').trim().slice(0, 500)
         : '',
-      imageDescription: validImageUrl
-        ? (payload.imageDescription || '').trim().slice(0, 300)
-        : '',
+      imageDescription: '',
+      answerImageUrl: validAnswerImageUrl,
+      answerImageStoragePath: validAnswerImageStoragePath,
       audioUrl: '',
       audioStoragePath: '',
       audioMaxPlays: null,
@@ -3121,6 +3164,8 @@ export function sanitizeMediaFieldsForWrite(
     imageUrl: '',
     imageStoragePath: '',
     imageDescription: '',
+    answerImageUrl: validAnswerImageUrl,
+    answerImageStoragePath: validAnswerImageStoragePath,
     audioUrl: '',
     audioStoragePath: '',
     audioMaxPlays: null,
@@ -3170,7 +3215,9 @@ export async function createQuestionInFirestore(
     status: resolvedStatus,
     imageUrl: mediaFields.imageUrl,
     imageStoragePath: mediaFields.imageStoragePath,
-    imageDescription: mediaFields.imageDescription,
+    imageDescription: '',
+    answerImageUrl: mediaFields.answerImageUrl,
+    answerImageStoragePath: mediaFields.answerImageStoragePath,
     audioUrl: mediaFields.audioUrl,
     audioStoragePath: mediaFields.audioStoragePath,
     audioMaxPlays: mediaFields.audioMaxPlays,
@@ -3240,7 +3287,9 @@ export async function updateQuestionInFirestore(
     status: resolvedStatus,
     imageUrl: mediaFields.imageUrl,
     imageStoragePath: mediaFields.imageStoragePath,
-    imageDescription: mediaFields.imageDescription,
+    imageDescription: '',
+    answerImageUrl: mediaFields.answerImageUrl,
+    answerImageStoragePath: mediaFields.answerImageStoragePath,
     audioUrl: mediaFields.audioUrl,
     audioStoragePath: mediaFields.audioStoragePath,
     audioMaxPlays: mediaFields.audioMaxPlays,
@@ -3319,7 +3368,8 @@ function buildBuiltinQuestionFirestorePayload(
     source: (fallback.source || 'بنك أسئلة نِزال المعتمد').trim().slice(0, 300),
     status,
     imageUrl: fallback.imageUrl || '',
-    imageDescription: fallback.imageDescription || '',
+    imageDescription: '',
+    answerImageUrl: fallback.answerImageUrl || '',
     authorId: fallback.authorId || 'system',
     createdAt: serverTimestamp(),
     reviewedAt: serverTimestamp(),
@@ -3787,7 +3837,8 @@ export async function seedInitialQuestionsToFirestore(
         source: (item.source || 'بنك أسئلة نِزال المعتمد').trim().slice(0, 300),
         status: item.status || 'pending',
         imageUrl: item.imageUrl || '',
-        imageDescription: item.imageDescription || '',
+        imageDescription: '',
+        answerImageUrl: item.answerImageUrl || '',
         authorId: authorId.slice(0, 128),
         createdAt: serverTimestamp(),
         reviewedAt: serverTimestamp(),

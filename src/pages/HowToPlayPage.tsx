@@ -4,6 +4,8 @@ import {
   ArrowRight,
   Clock,
   Layers,
+  ListOrdered,
+  QrCode,
   Radio,
   Trophy,
   Users,
@@ -225,8 +227,172 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
         </div>
       </section>
 
-      {/* Section 2: Local vs Online Modes + Start Playing CTAs */}
-      <section className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
+      {/* Section 2: Special Modes (Top 10 & Wala Kalima) */}
+      <section className="space-y-7">
+        <div className="space-y-1.5">
+          <div className="text-xs font-bold text-[#F07842]">ثانياً · أنماط التحدي الخاصة</div>
+          <h2 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+            كيف تلعب «توب 10» و«ولا كلمة»؟
+          </h2>
+          <p className="text-sm md:text-base text-[#52574E] dark:text-[#B5BFB7]">
+            تندمج فئات «توب 10» و«ولا كلمة» داخل نفس لوحة المباراة ونقاطها الرئيسية، ولكل منهما آلية لعب ممتعة ومميزة:
+          </p>
+        </div>
+
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-5 sm:gap-6">
+          {/* Top 10 Card */}
+          <article className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#14543D]/45 dark:hover:border-[#5CE0A4]/45 rounded-2xl sm:rounded-3xl p-5 sm:p-7 flex flex-col justify-between space-y-5 shadow-xs transition-colors">
+            <div className="space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
+                    <ListOrdered className="w-4 h-4 text-[#F07842]" />
+                    <span>نمط Top 10 · تحدي القائمة المرتبة</span>
+                  </span>
+                  <h3 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                    لعبة توب 10 (Top 10)
+                  </h3>
+                </div>
+                <span className="font-mono tabular-nums text-xs font-bold px-2.5 py-1 rounded-lg bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 shrink-0">
+                  10 إجابات
+                </span>
+              </div>
+
+              <ol className="space-y-3 text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
+                <li className="flex items-start gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] font-mono text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                    1
+                  </span>
+                  <span>
+                    <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">إجابة واحدة في كل دور:</strong>{' '}
+                    تتناوب الفرق بالتسلسل، وفي كل دور يكتب الفريق النشط إجابة واحدة يعتقد أنها ضمن قائمة الـ 10 المخفية. الإجابة الخاطئة أو المكتشفة مسبقاً تمنح 0 نقطة وتنقل الدور للفريق التالي دون إقصاء أي فريق.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] font-mono text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                    2
+                  </span>
+                  <span>
+                    <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">نقاط الترتيب الذكية (1 إلى 10):</strong>{' '}
+                    كلما كانت الإجابة أندر وأقل شيوعاً منحت نقاطاً داخلية أعلى؛ المركز 1 يمنح نقطة واحدة، وصولاً إلى المركز 10 الذي يمنح 10 نقاط.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] font-mono text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                    3
+                  </span>
+                  <span>
+                    <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">حسم الجولة والإنهاء المبكر:</strong>{' '}
+                    تنتهي الجولة عند كشف جميع الإجابات الـ 10 أو بالضغط على زر «إنهاء السؤال» لكشف البقية فوراً. الفريق صاحب أعلى رصيد داخلي يفوز بكامل قيمة الخانة الأصلية (100–500) في اللوحة الرئيسية، وفي حال التعادل تُفتح جولة كسر تعادل بين المتعادلين.
+                  </span>
+                </li>
+              </ol>
+            </div>
+
+            <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3.5 space-y-2">
+              <div className="flex items-center justify-between text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
+                <span>جدول نقاط الترتيب الداخلية</span>
+                <span className="text-[#14543D] dark:text-[#5CE0A4]">الأندر = نقاط أكثر</span>
+              </div>
+              <div className="grid grid-cols-5 gap-1.5 text-center font-mono tabular-nums text-[11px] font-bold">
+                {[
+                  { rank: '#1', pts: '1ن' },
+                  { rank: '#3', pts: '3ن' },
+                  { rank: '#5', pts: '5ن' },
+                  { rank: '#8', pts: '8ن' },
+                  { rank: '#10', pts: '10ن' },
+                ].map((item) => (
+                  <div
+                    key={item.rank}
+                    className="rounded-lg py-1.5 px-1 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830]"
+                  >
+                    <div className="text-[#666B62] dark:text-[#8E9A92]">{item.rank}</div>
+                    <div className="text-[#14543D] dark:text-[#5CE0A4]">{item.pts}</div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </article>
+
+          {/* Wala Kalima Card */}
+          <article className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/50 rounded-2xl sm:rounded-3xl p-5 sm:p-7 flex flex-col justify-between space-y-5 shadow-xs transition-colors">
+            <div className="space-y-5">
+              <div className="flex items-start justify-between gap-3">
+                <div className="space-y-1.5">
+                  <span className="inline-flex items-center gap-1.5 text-xs font-bold text-[#F07842]">
+                    <QrCode className="w-4 h-4" />
+                    <span>نمط ولا كلمة · تمثيل صامت عبر QR</span>
+                  </span>
+                  <h3 className="font-display text-xl sm:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                    لعبة ولا كلمة (QR)
+                  </h3>
+                </div>
+                <span className="font-mono tabular-nums text-xs font-bold px-2.5 py-1 rounded-lg bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9632E] dark:text-[#FF9E70] border border-[#F07842]/25 shrink-0">
+                  45 ثانية
+                </span>
+              </div>
+
+              <ol className="space-y-3 text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
+                <li className="flex items-start gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9632E] dark:text-[#FF9E70] font-mono text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                    1
+                  </span>
+                  <span>
+                    <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">اختيار الممثل ومسح الرمز:</strong>{' '}
+                    عند فتح خانة من فئة «ولا كلمة»، يحدد الفريق الممثل ثم يمسح الممثل رمز الاستجابة السريعة (QR) بهاتفه فتظهر الكلمة السرية له وحده دون أن تظهر على الشاشة الرئيسية.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9632E] dark:text-[#FF9E70] font-mono text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                    2
+                  </span>
+                  <span>
+                    <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">تمثيل صامت بالكامل:</strong>{' '}
+                    يؤدي الممثل الكلمة بالحركات وتعبيرات الوجه والإشارات فقط لتخمينها من قِبل فريقه قبل انتهاء المؤقت (45 ثانية) — يُمنع الكلام أو الهمس أو إصدار الأصوات أو إظهار شاشة الهاتف للفريق.
+                  </span>
+                </li>
+                <li className="flex items-start gap-2.5">
+                  <span className="w-6 h-6 rounded-lg bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9632E] dark:text-[#FF9E70] font-mono text-xs font-extrabold flex items-center justify-center shrink-0 mt-0.5">
+                    3
+                  </span>
+                  <span>
+                    <strong className="text-[#1B1F1C] dark:text-[#F1F4EE]">اعتماد النتيجة والتخطي:</strong>{' '}
+                    عندما ينجح الفريق في التخمين يضغط الممثل «تخمين صحيح» من جواله فتُضاف نقاط الخانة (100–500) تلقائياً للوحة المباراة، أو يمكنه استخدام «تخطي» حتى 3 مرات لتبديل الكلمة.
+                  </span>
+                </li>
+              </ol>
+            </div>
+
+            <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl p-3.5">
+              <div className="grid grid-cols-3 gap-2 text-center text-[11px] font-bold">
+                <div className="rounded-lg py-2 px-1.5 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830]">
+                  <div className="text-[#F07842]">ممنوع الكلام</div>
+                  <div className="text-[#666B62] dark:text-[#8E9A92] mt-0.5 font-normal">حركات وإيماءات فقط</div>
+                </div>
+                <div className="rounded-lg py-2 px-1.5 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830]">
+                  <div className="text-[#14543D] dark:text-[#5CE0A4] font-mono tabular-nums">3 تخطيات</div>
+                  <div className="text-[#666B62] dark:text-[#8E9A92] mt-0.5 font-normal">تبديل الكلمة عند الحاجة</div>
+                </div>
+                <div className="rounded-lg py-2 px-1.5 bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830]">
+                  <div className="text-[#1B1F1C] dark:text-[#F1F4EE] font-mono tabular-nums">100–500</div>
+                  <div className="text-[#666B62] dark:text-[#8E9A92] mt-0.5 font-normal">تزامن لحظي عبر QR</div>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+      </section>
+
+      {/* Section 3: Local vs Online Modes + Start Playing CTAs */}
+      <section className="space-y-6">
+        <div className="space-y-1.5">
+          <div className="text-xs font-bold text-[#F07842]">ثالثاً · أوضاع اللعب</div>
+          <h2 className="font-display text-2xl md:text-3xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+            اختر طريقة اللعب المناسبة
+          </h2>
+        </div>
+
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-6">
         <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl sm:rounded-3xl p-5 sm:p-7 flex flex-col justify-between space-y-5 sm:space-y-6 shadow-xs">
           <div className="space-y-3">
             <div className="inline-flex items-center gap-2 text-xs font-bold text-[#F07842]">
@@ -275,6 +441,7 @@ export const HowToPlayPage: React.FC<HowToPlayPageProps> = ({
             <span>العب عن بُعد الآن</span>
             <ArrowLeft className="w-4 h-4" />
           </button>
+        </div>
         </div>
       </section>
     </div>

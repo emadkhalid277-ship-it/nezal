@@ -1,16 +1,41 @@
+import type { PlayerPublicRewards } from './rewards';
+
 export type PresenceStatus = 'online' | 'offline' | 'in_lobby' | 'in_match';
+
+export interface PlayerPublicStats {
+  totalMatches: number;
+  completedMatches: number;
+  wins: number;
+  winRate: number;
+  onlineMatches: number;
+  localMatches: number;
+  totalQuestionsPlayed: number;
+  highestScore: number;
+  averageScore: number;
+  totalPointsScored: number;
+  topCategory?: string;
+  updatedAt: number;
+}
 
 export interface PlayerProfile {
   uid: string;
   displayName: string;
   displayNameLower: string;
   photoURL?: string;
+  avatarPreset?: string;
+  bio?: string;
+  favoriteCategory?: string;
   acceptsInvites: boolean;
   presenceStatus: PresenceStatus;
   isExplicitlyOnline: boolean;
   currentRoomCode?: string | null;
   sessionId?: string | null;
   lastHeartbeat: number;
+  stats?: PlayerPublicStats;
+  rewards?: PlayerPublicRewards;
+  hideFromLeaderboard?: boolean;
+  isCustomLeaderboardEntry?: boolean;
+  customTitleLabel?: string;
   updatedAt?: any;
 }
 

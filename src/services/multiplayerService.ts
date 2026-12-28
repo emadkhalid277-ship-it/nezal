@@ -237,9 +237,14 @@ function mapRoomApiErrorMessage(
     if (endpoint === '/api/online-rooms/public') {
       return 'تعذر الوصول إلى قائمة الغرف العامة بسبب قيود الصلاحيات. يرجى تحديث الصفحة أو إعادة تسجيل الدخول.';
     }
-    return 'تعذر تنفيذ الإجراء بسبب قيود الصلاحيات (Permission Denied). يرجى التأكد من أنك عضو في الغرفة أو إعادة الدخول.';
+    return 'تعذر تنفيذ الإجراء بسبب قيود الصلاحيات. يرجى التأكد من أنك عضو في الغرفة أو إعادة تسجيل الدخول.';
   }
-  if (status === 0 || lowerCode === 'network/offline') {
+  if (status === 404) {
+    return rawMsg && /[\u0600-\u06FF]/.test(rawMsg)
+      ? rawMsg
+      : 'الغرفة غير موجودة أو انتهت صلاحيتها. تحقق من رمز الغرفة ثم حاول مجدداً.';
+  }
+  if (status === 0 || lowerCode === 'network/offline' || lowerCode.includes('unavailable')) {
     return 'تعذر الاتصال بالخادم. يرجى التحقق من اتصال الإنترنت ثم المحاولة مجدداً.';
   }
   if (status >= 500) {
@@ -250,7 +255,7 @@ function mapRoomApiErrorMessage(
   if (rawMsg && /[\u0600-\u06FF]/.test(rawMsg)) {
     return rawMsg;
   }
-  return `تعذر إتمام الطلب (HTTP ${status})`;
+  return `تعذر إتمام الطلب حالياً (رمز الحالة ${status}). يرجى المحاولة مرة أخرى.`;
 }
 
 async function callRoomApi<T>(
@@ -317,13 +322,16 @@ async function callRoomApi<T>(
 
   let reqStartedAt = Date.now();
   let res = await doFetchWithToken(idToken);
-  if (res.status === 401 && effectiveUser) {
+  if (
+    (res.status === 401 || (res.status === 403 && endpoint === '/api/online-rooms/public')) &&
+    effectiveUser
+  ) {
     try {
       idToken = await effectiveUser.getIdToken(true);
       reqStartedAt = Date.now();
       res = await doFetchWithToken(idToken);
     } catch {
-      // Keep original 401 response if forced refresh fails
+      // Keep original response if forced refresh fails
     }
   }
   const reqFinishedAt = Date.now();
@@ -480,8 +488,7 @@ export async function fetchPublicOnlineRooms(user?: User | null): Promise<Public
       throw apiErr;
     }
 
-    // Fallback to direct authenticated Firestore query on publicRooms (allow list: if isSignedIn())
-    try {
+    const queryClientPublicRooms = async (): Promise<PublicRoomListing[]> => {
       trackFirestoreOp('online_public_rooms', 'read', 1, 'publicRooms_client_fallback');
       const snap = await getDocs(
         query(collection(db, PUBLIC_ROOMS_COLLECTION), limit(50))
@@ -498,6 +505,11 @@ export async function fetchPublicOnlineRooms(user?: User | null): Promise<Public
           return b.createdAt - a.createdAt;
         })
         .slice(0, 30);
+    };
+
+    // Fallback to direct authenticated Firestore query on publicRooms (allow list: if isSignedIn())
+    try {
+      return await queryClientPublicRooms();
     } catch (fsErr) {
       if (isFirestoreQuotaExceededError(fsErr)) {
         triggerFirestoreQuotaCooldown('online_public_rooms', fsErr);
@@ -507,6 +519,41 @@ export async function fetchPublicOnlineRooms(user?: User | null): Promise<Public
           FIRESTORE_QUOTA_EXCEEDED_MESSAGE
         );
       }
+
+      const fsCode = String((fsErr as { code?: unknown })?.code || '').toLowerCase();
+      const fsMsg = String((fsErr as { message?: unknown })?.message || '').toLowerCase();
+      const isFsPermissionError =
+        fsCode.includes('permission-denied') ||
+        fsCode.includes('permission_denied') ||
+        fsMsg.includes('missing or insufficient permissions');
+
+      if (isFsPermissionError) {
+        try {
+          await effectiveUser.getIdToken(true);
+          return await queryClientPublicRooms();
+        } catch (retryErr) {
+          if (isFirestoreQuotaExceededError(retryErr)) {
+            triggerFirestoreQuotaCooldown('online_public_rooms', retryErr);
+            throw new RoomApiError(
+              429,
+              'firestore/quota-exceeded',
+              FIRESTORE_QUOTA_EXCEEDED_MESSAGE
+            );
+          }
+          console.warn('[NIZAL PublicRooms Fallback Error]', {
+            apiStatus: apiErr instanceof RoomApiError ? apiErr.status : undefined,
+            fsCode: (retryErr as { code?: unknown })?.code,
+            fsMessage: (retryErr as { message?: unknown })?.message,
+          });
+          throw apiErr;
+        }
+      }
+
+      console.warn('[NIZAL PublicRooms Fallback Error]', {
+        apiStatus: apiErr instanceof RoomApiError ? apiErr.status : undefined,
+        fsCode: (fsErr as { code?: unknown })?.code,
+        fsMessage: (fsErr as { message?: unknown })?.message,
+      });
       throw apiErr;
     }
   }
@@ -836,6 +883,30 @@ export async function sendRoomReaction(
     { reactionId },
     user,
     { actorRole }
+  );
+  return res.room;
+}
+
+export async function selectOnlineTeamLifelines(params: {
+  code: string;
+  lifelineIds: string[];
+}): Promise<OnlineGameRoom> {
+  const cleanCode = params.code.trim().toUpperCase();
+  const res = await callRoomApi<{ room: OnlineGameRoom }>(
+    `/api/online-rooms/${encodeURIComponent(cleanCode)}/select-lifelines`,
+    { lifelineIds: params.lifelineIds }
+  );
+  return res.room;
+}
+
+export async function useOnlineLifeline(params: {
+  code: string;
+  lifelineId: string;
+}): Promise<OnlineGameRoom> {
+  const cleanCode = params.code.trim().toUpperCase();
+  const res = await callRoomApi<{ room: OnlineGameRoom }>(
+    `/api/online-rooms/${encodeURIComponent(cleanCode)}/use-lifeline`,
+    { lifelineId: params.lifelineId }
   );
   return res.room;
 }

@@ -207,6 +207,7 @@ export async function syncUserProfile(user: User, forceSync = false): Promise<Us
       writeUserProfileSyncCache(user.uid, role, profileSig);
       syncPublicPlayerProfile(user, {
         displayName: newProfile.displayName || undefined,
+        ...(role === 'admin' ? { hideFromLeaderboard: true } : {}),
       }).catch(() => {});
       return newProfile;
     } else {
@@ -249,6 +250,7 @@ export async function syncUserProfile(user: User, forceSync = false): Promise<Us
       );
       syncPublicPlayerProfile(user, {
         displayName: mergedDisplayName,
+        ...(resolvedRole === 'admin' ? { hideFromLeaderboard: true } : {}),
       }).catch(() => {});
       return {
         ...data,

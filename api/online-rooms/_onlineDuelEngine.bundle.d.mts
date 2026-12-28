@@ -20,4 +20,5 @@ export declare function handleRestartOnlineMatch(req: Request, res: Response): P
 export declare function handleClaimHostRole(req: Request, res: Response): Promise<void>;
 export declare function handleListPublicOnlineRooms(req: Request, res: Response): Promise<void>;
 export declare function handleSendRoomReaction(req: Request, res: Response): Promise<void>;
-
+export declare function handleSelectTeamLifelines(req: Request, res: Response): Promise<void>;
+export declare function handleUseLifeline(req: Request, res: Response): Promise<void>;

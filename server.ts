@@ -39,11 +39,13 @@ import {
   handlePresenceUpdate,
   handleRestartOnlineMatch,
   handleSelectQuestion,
+  handleSelectTeamLifelines,
   handleSendRoomReaction,
   handleStartOnlineMatch,
   handleSubmitAnswer,
   handleTimeoutOrSkipQuestion,
   handleToggleCategoryPick,
+  handleUseLifeline,
   handleWalaKalimaCommit,
   handleWalaKalimaSyncState,
 } from './server/onlineDuelEngine.ts';
@@ -444,6 +446,8 @@ async function startServer() {
   app.post('/api/online-rooms/:code/finish', handleFinishOnlineMatch);
   app.post('/api/online-rooms/:code/restart', handleRestartOnlineMatch);
   app.post('/api/online-rooms/:code/react', handleSendRoomReaction);
+  app.post('/api/online-rooms/:code/select-lifelines', handleSelectTeamLifelines);
+  app.post('/api/online-rooms/:code/use-lifeline', handleUseLifeline);
 
   // Unknown /api/* JSON fallback so API errors never return HTML
   app.use('/api', (_req: Request, res: Response) => {

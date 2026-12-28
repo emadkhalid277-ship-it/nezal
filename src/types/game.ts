@@ -10,6 +10,9 @@ export type PageView =
   | 'online_multiplayer'
   | 'my_matches'
   | 'friends'
+  | 'profile'
+  | 'achievements'
+  | 'leaderboard'
   | 'how_to_play';
 
 export type MainCategoryName = string;
@@ -150,6 +153,8 @@ export interface TriviaQuestion {
   imageUrl?: string;
   imageStoragePath?: string;
   imageDescription?: string;
+  answerImageUrl?: string;
+  answerImageStoragePath?: string;
   audioUrl?: string;
   audioStoragePath?: string;
   audioMaxPlays?: number | null;
@@ -162,8 +167,11 @@ export interface TeamConfig {
   id: string;
   name: string;
   color: string;
+  avatarId?: string;
   players: string[];
   score: number;
+  /** Up to 3 lifelines selected by this team before the match starts (duplicates allowed across teams). */
+  selectedLifelineIds?: string[];
 }
 
 export const POINT_TO_DIFFICULTY: Record<PointValue, DifficultyLevel> = {

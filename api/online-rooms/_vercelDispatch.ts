@@ -13,11 +13,13 @@ import {
   handlePresenceUpdate,
   handleRestartOnlineMatch,
   handleSelectQuestion,
+  handleSelectTeamLifelines,
   handleSendRoomReaction,
   handleStartOnlineMatch,
   handleSubmitAnswer,
   handleTimeoutOrSkipQuestion,
   handleToggleCategoryPick,
+  handleUseLifeline,
   handleWalaKalimaCommit,
   handleWalaKalimaSyncState,
 } from './_onlineDuelEngine.bundle.mjs';
@@ -191,6 +193,12 @@ export async function dispatchVercelOnlineRoomRoute(
       return;
     case 'react':
       await handleSendRoomReaction(expressReq, expressRes);
+      return;
+    case 'select-lifelines':
+      await handleSelectTeamLifelines(expressReq, expressRes);
+      return;
+    case 'use-lifeline':
+      await handleUseLifeline(expressReq, expressRes);
       return;
     default:
       expressRes.status(404).json({

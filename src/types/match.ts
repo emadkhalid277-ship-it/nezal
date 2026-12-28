@@ -16,6 +16,7 @@ export interface ActiveQuestionSavedState {
   mediaType?: QuestionMediaType;
   imageUrl?: string;
   imageDescription?: string;
+  answerImageUrl?: string;
   audioUrl?: string;
   audioMaxPlays?: number | null;
   audioPlaysUsed?: number;
@@ -35,6 +36,7 @@ export interface UserGameMatch {
   status: MatchStatus;
   mode: MatchMode;
   roomCode?: string;
+  myTeamId?: string;
   activePage?: 'categories' | 'setup' | 'board' | 'results' | string;
   isGameLocked?: boolean;
   teams: TeamConfig[];

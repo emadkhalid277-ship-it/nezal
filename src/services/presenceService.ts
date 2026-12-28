@@ -291,6 +291,17 @@ function writePersistentPubProfileSync(uid: string, sig: string): void {
   }
 }
 
+export function updateProfileSyncCache(
+  uid: string,
+  displayName: string,
+  photoURL = ''
+): void {
+  if (!uid) return;
+  const sig = `${displayName.trim()}|${photoURL.trim()}`;
+  lastProfileSyncByUid.set(uid, Date.now());
+  writePersistentPubProfileSync(uid, sig);
+}
+
 function readCachedAcceptsInvites(uid: string): boolean | null {
   if (cachedAcceptsInvitesByUid.has(uid)) {
     return cachedAcceptsInvitesByUid.get(uid)!;
@@ -321,6 +332,7 @@ export async function syncPublicPlayerProfile(
     presenceStatus?: PresenceStatus;
     isExplicitlyOnline?: boolean;
     currentRoomCode?: string | null;
+    hideFromLeaderboard?: boolean;
   }
 ): Promise<void> {
   if (isFirestoreQuotaPaused()) {
@@ -340,16 +352,20 @@ export async function syncPublicPlayerProfile(
     user.email?.split('@')[0] ||
     'لاعب نِزال'
   ).trim();
-  const profileSig = `${resolvedName}|${user.photoURL || ''}`;
+  const profileSig = `${resolvedName}|${user.photoURL || ''}${
+    overrides?.hideFromLeaderboard === true ? '|h' : ''
+  }`;
 
   if (!hasExplicitOverrides) {
     const prevSyncAt = lastProfileSyncByUid.get(user.uid) || 0;
     const persistedSync = readPersistentPubProfileSync(user.uid);
+    const sigMatches = persistedSync && persistedSync.sig === profileSig;
+    const forceAdminHideWrite =
+      overrides?.hideFromLeaderboard === true && !sigMatches;
     if (
-      now - prevSyncAt < PROFILE_SYNC_DEDUP_MS ||
-      (persistedSync &&
-        persistedSync.sig === profileSig &&
-        now - persistedSync.syncedAt < PROFILE_SYNC_DEDUP_MS)
+      !forceAdminHideWrite &&
+      (now - prevSyncAt < PROFILE_SYNC_DEDUP_MS ||
+        (sigMatches && now - persistedSync.syncedAt < PROFILE_SYNC_DEDUP_MS))
     ) {
       trackFirestoreOp('presence', 'dedup_skip', 1, 'recent_sync_profile');
       return;
@@ -429,6 +445,9 @@ export async function syncPublicPlayerProfile(
     sessionId: TAB_SESSION_ID,
     lastHeartbeat: now,
     updatedAt: now,
+    ...(typeof overrides?.hideFromLeaderboard === 'boolean'
+      ? { hideFromLeaderboard: overrides.hideFromLeaderboard }
+      : {}),
   };
 
   if (nextExplicit && nextStatus !== 'offline') {

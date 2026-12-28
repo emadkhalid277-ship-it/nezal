@@ -1764,7 +1764,8 @@ var MAX_QUESTION_AUDIO_SIZE_BYTES = 10 * 1024 * 1024;
 function inferQuestionMediaType(q) {
   if (!q) return "text";
   const hasAudio = typeof q.audioUrl === "string" && (q.audioUrl.trim().startsWith("http://") || q.audioUrl.trim().startsWith("https://"));
-  const hasImage = typeof q.imageUrl === "string" && (q.imageUrl.trim().startsWith("http://") || q.imageUrl.trim().startsWith("https://"));
+  const trimmedImg = typeof q.imageUrl === "string" ? q.imageUrl.trim() : "";
+  const hasImage = trimmedImg.startsWith("http://") || trimmedImg.startsWith("https://") || trimmedImg.startsWith("/assets/") && !trimmedImg.includes("..");
   if (q.mediaType === "audio" && hasAudio) return "audio";
   if (q.mediaType === "image" && hasImage) return "image";
   if (q.mediaType === "text" && !hasAudio && !hasImage) return "text";
@@ -1867,9 +1868,11 @@ function mapRawDocToQuestion(id, data, options) {
   );
   const effectiveStatus = rawStatus === "approved" && needsReview ? "pending" : rawStatus;
   const rawImageUrl = typeof data.imageUrl === "string" ? data.imageUrl.trim() : "";
-  const safeImageUrl = rawImageUrl.startsWith("http://") || rawImageUrl.startsWith("https://") ? rawImageUrl : "";
+  const safeImageUrl = rawImageUrl.startsWith("http://") || rawImageUrl.startsWith("https://") || rawImageUrl.startsWith("/assets/") && !rawImageUrl.includes("..") ? rawImageUrl : "";
   const safeStoragePath = typeof data.imageStoragePath === "string" ? data.imageStoragePath.trim() : "";
-  const safeImageDesc = typeof data.imageDescription === "string" ? data.imageDescription.trim() : "";
+  const rawAnswerImageUrl = typeof data.answerImageUrl === "string" ? data.answerImageUrl.trim() : "";
+  const safeAnswerImageUrl = rawAnswerImageUrl.startsWith("http://") || rawAnswerImageUrl.startsWith("https://") || rawAnswerImageUrl.startsWith("/assets/") && !rawAnswerImageUrl.includes("..") ? rawAnswerImageUrl : "";
+  const safeAnswerStoragePath = typeof data.answerImageStoragePath === "string" ? data.answerImageStoragePath.trim() : "";
   const rawAudioUrl = typeof data.audioUrl === "string" ? data.audioUrl.trim() : "";
   const safeAudioUrl = rawAudioUrl.startsWith("http://") || rawAudioUrl.startsWith("https://") ? rawAudioUrl : "";
   const safeAudioStoragePath = typeof data.audioStoragePath === "string" ? data.audioStoragePath.trim() : "";
@@ -1925,7 +1928,8 @@ function mapRawDocToQuestion(id, data, options) {
     status: effectiveStatus,
     imageUrl: safeImageUrl || void 0,
     imageStoragePath: safeStoragePath || void 0,
-    imageDescription: safeImageDesc || void 0,
+    answerImageUrl: safeAnswerImageUrl || void 0,
+    answerImageStoragePath: safeAnswerStoragePath || void 0,
     audioUrl: safeAudioUrl || void 0,
     audioStoragePath: safeAudioStoragePath || void 0,
     audioMaxPlays: safeAudioMaxPlays,

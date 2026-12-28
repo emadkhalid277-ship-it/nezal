@@ -24,7 +24,12 @@ import { SPORTS_AVAILABLE_EXPANSION } from './availableExpansion/sportsAvailable
 import { SCIENCE_TECH_AVAILABLE_EXPANSION } from './availableExpansion/scienceTechAvailable.ts';
 import { WAVE2_GENERAL_SPORT_GEO_RELIGION } from './availableExpansion/wave2GeneralSportGeoReligion.ts';
 import { WAVE2_ANIME_GAMES } from './availableExpansion/wave2AnimeGames.ts';
+import { WAVE6_GENERAL_AND_SCIENCE } from './availableExpansion/wave6GeneralAndScience.ts';
+import { WAVE6_GEO_AND_GAMES } from './availableExpansion/wave6GeoAndGames.ts';
+import { WAVE6_FOOTBALL_SPORTS_RELIGION } from './availableExpansion/wave6FootballSportsReligion.ts';
+import { WAVE6_ANIME } from './availableExpansion/wave6Anime.ts';
 import { TOP10_QUESTIONS } from './top10.ts';
+import { QA_MEDIA_PAIRS } from './qaMediaPairs.ts';
 import type { TriviaQuestion } from '../../types/game.ts';
 import { DEFAULT_SUBCATEGORIES } from '../categoriesAndSeed.ts';
 
@@ -231,86 +236,6 @@ const NORMALIZED_EXPLICIT_KEY_MAP = new Map<string, string>(
   Object.entries(EXPLICIT_SUBCATEGORY_KEY_MAP).map(([k, id]) => [normalizeName(k), id])
 );
 
-// Visual category helpers with verified Wikimedia / official CDN images
-const VISUAL_IMAGES_MAP: Record<string, { url: string; desc: string }> = {
-  // أعلام
-  'علم السعودية': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/0/0d/Flag_of_Saudi_Arabia.svg',
-    desc: 'علم المملكة العربية السعودية الأخضر مع الشهادتين والسيف'
-  },
-  'علم اليابان': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/9/9e/Flag_of_Japan.svg',
-    desc: 'علم اليابان الدائرة الحمراء على خلفية بيضاء'
-  },
-  'علم البرازيل': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/0/05/Flag_of_Brazil.svg',
-    desc: 'علم البرازيل بالقرص الأزرق المعين الذهبي والخلفية الخضراء'
-  },
-  'علم مصر': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/f/fe/Flag_of_Egypt.svg',
-    desc: 'علم جمهورية مصر العربية مع نسر صلاح الدين الذهبي'
-  },
-  'علم كندا': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/d/d9/Flag_of_Canada_%28Pantone%29.svg',
-    desc: 'علم كندا بورقة شجر القيقب الحمراء'
-  },
-  // معالم خمن الدولة
-  'برج إيفل': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/85/Tour_Eiffel_Wikimedia_Commons_%28cropped%29.jpg/640px-Tour_Eiffel_Wikimedia_Commons_%28cropped%29.jpg',
-    desc: 'المعلم الحديدي الشهير في باريس'
-  },
-  'تاج محل': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1d/Taj_Mahal_%28Edited%29.jpeg/640px-Taj_Mahal_%28Edited%29.jpeg',
-    desc: 'ضريح الرخام الأبيض الشهير في أغرا'
-  },
-  'أهرامات الجيزة': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/e/e3/Kheops-Pyramid.jpg/640px-Kheops-Pyramid.jpg',
-    desc: 'الهرم الأكبر في الجيزة إحدى عجائب الدنيا السبع القديمة'
-  },
-  'برج خليفة': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Burj_Khalifa.jpg/640px-Burj_Khalifa.jpg',
-    desc: 'أطول ناطحة سحاب في العالم في دبي'
-  },
-  'ساعة بيغ بن': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/93/Clock_Tower_-_Palace_of_Westminster%2C_London_-_May_2007.jpg/640px-Clock_Tower_-_Palace_of_Westminster%2C_London_-_May_2007.jpg',
-    desc: 'برج الساعة الشهير وقصر وستمنستر في لندن'
-  },
-  // ملاعب وشعارات كروية
-  'كأس العالم': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/92/World_Cup_Trophy.jpg/640px-World_Cup_Trophy.jpg',
-    desc: 'المجسم الذهبي الأصلي لكأس العالم لكرة القدم'
-  },
-  'الكرة الذهبية': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/d/d1/Ballon_d%27Or_%28vector%29.svg/640px-Ballon_d%27Or_%28vector%29.svg.png',
-    desc: 'جائزة الكرة الذهبية (Ballon d\'Or) من فرانس فوتبول'
-  },
-  'ملعب ماراكانا': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/9/98/Maracana_Stadium_in_Rio_de_Janeiro.jpg/640px-Maracana_Stadium_in_Rio_de_Janeiro.jpg',
-    desc: 'استاد ماراكانا الأسطوري في ريو دي جانيرو بالبرازيل'
-  },
-  'ملعب سانتياغو برنابيو': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/1/1f/Estadio_Santiago_Bernab%C3%A9u_-_2022.jpg/640px-Estadio_Santiago_Bernab%C3%A9u_-_2022.jpg',
-    desc: 'ملعب سانتياغو برنابيو معقل ريال مدريد'
-  },
-  'ملعب كامب نو': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/4/43/Camp_Nou_interior%2C_2021.jpg/640px-Camp_Nou_interior%2C_2021.jpg',
-    desc: 'استاد كامب نو معقل نادي برشلونة'
-  },
-  // خرائط
-  'مضيق هرمز': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/a/a2/Strait_of_Hormuz.png/640px-Strait_of_Hormuz.png',
-    desc: 'خريطة مضيق هرمز شريان تصدير النفط العالمي'
-  },
-  'قناة السويس': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/8/87/Suez_Canal_map_en.svg/640px-Suez_Canal_map_en.svg.png',
-    desc: 'خريطة المجرى الملاحي لقناة السويس الرابط بين البحرين'
-  },
-  'مضيق جبل طارق': {
-    url: 'https://upload.wikimedia.org/wikipedia/commons/thumb/6/6d/Strait_of_gibraltar.jpg/640px-Strait_of_gibraltar.jpg',
-    desc: 'مضيق جبل طارق الفاصل بين القارتين الإفريقية والأوروبية'
-  }
-};
-
 export function buildExpandedQuestionBank(): TriviaQuestion[] {
   const subcategories: SubcategoryMeta[] = DEFAULT_SUBCATEGORIES;
   const normalizedMap = new Map<string, SubcategoryMeta>();
@@ -359,18 +284,6 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
     qList.forEach((q, idx) => {
       const id = `q-${meta.id}-${q.points}-${startOffset + idx + 1}`;
 
-      // Check if question benefits from a visual illustration
-      let imageUrl: string | undefined = undefined;
-      let imageDescription: string | undefined = undefined;
-
-      for (const [keyword, visual] of Object.entries(VISUAL_IMAGES_MAP)) {
-        if (q.questionText.includes(keyword) || q.correctAnswer.includes(keyword)) {
-          imageUrl = visual.url;
-          imageDescription = visual.desc;
-          break;
-        }
-      }
-
       results.push({
         id,
         subcategoryId: meta.id,
@@ -387,8 +300,6 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
         explanation: q.explanation || '',
         source: q.source || 'بنك أسئلة نِزال المعتمد',
         status: 'pending',
-        imageUrl,
-        imageDescription,
         authorId: 'system',
         createdAt: '2026-11-06T00:00:00.000Z',
         reviewedAt: '2026-11-06T00:00:00.000Z'
@@ -420,17 +331,6 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
     qList.forEach((q, idx) => {
       const id = `q-${meta.id}-${q.points}-exp-${idx + 1}`;
 
-      let imageUrl: string | undefined = undefined;
-      let imageDescription: string | undefined = undefined;
-
-      for (const [keyword, visual] of Object.entries(VISUAL_IMAGES_MAP)) {
-        if (q.questionText.includes(keyword) || q.correctAnswer.includes(keyword)) {
-          imageUrl = visual.url;
-          imageDescription = visual.desc;
-          break;
-        }
-      }
-
       results.push({
         id,
         subcategoryId: meta.id,
@@ -447,8 +347,6 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
         explanation: q.explanation || '',
         source: q.source || 'بنك أسئلة نِزال المعتمد',
         status: 'pending',
-        imageUrl,
-        imageDescription,
         authorId: 'system',
         createdAt: '2026-11-28T00:00:00.000Z',
         reviewedAt: '2026-11-28T00:00:00.000Z',
@@ -487,17 +385,6 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
     qList.forEach((q, idx) => {
       const id = `q-avail-${meta.id}-${q.points}-${idx + 1}`;
 
-      let imageUrl: string | undefined = undefined;
-      let imageDescription: string | undefined = undefined;
-
-      for (const [keyword, visual] of Object.entries(VISUAL_IMAGES_MAP)) {
-        if (q.questionText.includes(keyword) || q.correctAnswer.includes(keyword)) {
-          imageUrl = visual.url;
-          imageDescription = visual.desc;
-          break;
-        }
-      }
-
       results.push({
         id,
         subcategoryId: meta.id,
@@ -514,8 +401,6 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
         explanation: q.explanation || '',
         source: q.source || 'بنك أسئلة نِزال المعتمد',
         status: 'approved',
-        imageUrl,
-        imageDescription,
         authorId: 'system',
         createdAt: '2026-12-08T00:00:00.000Z',
         reviewedAt: '2026-12-08T00:00:00.000Z',
@@ -551,17 +436,6 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
     qList.forEach((q, idx) => {
       const id = `q-v5-${meta.id}-${q.points}-${idx + 1}`;
 
-      let imageUrl: string | undefined = undefined;
-      let imageDescription: string | undefined = undefined;
-
-      for (const [keyword, visual] of Object.entries(VISUAL_IMAGES_MAP)) {
-        if (q.questionText.includes(keyword) || q.correctAnswer.includes(keyword)) {
-          imageUrl = visual.url;
-          imageDescription = visual.desc;
-          break;
-        }
-      }
-
       results.push({
         id,
         subcategoryId: meta.id,
@@ -578,8 +452,6 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
         explanation: q.explanation || '',
         source: q.source || 'بنك أسئلة نِزال المعتمد',
         status: 'approved',
-        imageUrl,
-        imageDescription,
         authorId: 'system',
         createdAt: '2026-12-12T00:00:00.000Z',
         reviewedAt: '2026-12-12T00:00:00.000Z',
@@ -598,11 +470,67 @@ export function buildExpandedQuestionBank(): TriviaQuestion[] {
     }
   }
 
+  const wave6ExpansionDicts: Record<string, QuestionTemplate[]>[] = [
+    WAVE6_GENERAL_AND_SCIENCE,
+    WAVE6_GEO_AND_GAMES,
+    WAVE6_FOOTBALL_SPORTS_RELIGION,
+    WAVE6_ANIME,
+  ];
+
+  const appendWave6Batch = (meta: SubcategoryMeta, qList: QuestionTemplate[]) => {
+    const startOffset = perSubcategoryCount.get(meta.id) ?? 0;
+
+    qList.forEach((q, idx) => {
+      const id = `q-v6-${meta.id}-${q.points}-${idx + 1}`;
+
+      results.push({
+        id,
+        subcategoryId: meta.id,
+        category: meta.name,
+        questionText: q.questionText,
+        questionType: 'direct',
+        difficulty: q.difficulty,
+        points: q.points,
+        options: [],
+        correctAnswer: q.correctAnswer,
+        ...(Array.isArray(q.acceptedAnswers) && q.acceptedAnswers.length > 0
+          ? { acceptedAnswers: q.acceptedAnswers }
+          : {}),
+        explanation: q.explanation || '',
+        source: q.source || 'بنك أسئلة نِزال المعتمد',
+        status: 'approved',
+        authorId: 'system',
+        createdAt: '2026-12-23T00:00:00.000Z',
+        reviewedAt: '2026-12-23T00:00:00.000Z',
+      });
+    });
+
+    perSubcategoryCount.set(meta.id, startOffset + qList.length);
+  };
+
+  for (const dict of wave6ExpansionDicts) {
+    for (const [subId, qList] of Object.entries(dict)) {
+      const meta = wave5MetaById.get(subId);
+      if (meta) {
+        appendWave6Batch(meta, qList);
+      }
+    }
+  }
+
   for (const top10Q of TOP10_QUESTIONS) {
     results.push(top10Q);
   }
 
-  return results;
+  return results.map((q) => {
+    const pair = QA_MEDIA_PAIRS[q.id];
+    if (!pair) return q;
+    return {
+      ...q,
+      imageUrl: pair.imageUrl,
+      answerImageUrl: pair.answerImageUrl,
+      mediaType: 'image' as const,
+    };
+  });
 }
 
 export const ALL_EXPANDED_QUESTIONS: TriviaQuestion[] = buildExpandedQuestionBank();

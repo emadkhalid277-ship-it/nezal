@@ -47,6 +47,12 @@ export default defineConfig(() => {
       pwaDevHmrGuardPlugin(),
       VitePWA({
         registerType: 'autoUpdate',
+        includeAssets: [
+          'apple-touch-icon.png',
+          'pwa-192x192.png',
+          'pwa-512x512.png',
+          'pwa-maskable-512x512.png',
+        ],
         devOptions: {
           enabled: true,
           type: 'module',
@@ -57,6 +63,7 @@ export default defineConfig(() => {
           short_name: 'نِزال',
           description:
             'منصة التحدي الجماعي للفرق — العب محلياً دون إنترنت أو عن بُعد عبر الإنترنت.',
+          categories: ['games', 'entertainment', 'education'],
           theme_color: '#14543D',
           background_color: '#F3F5E9',
           display: 'standalone',

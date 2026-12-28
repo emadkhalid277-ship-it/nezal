@@ -14,8 +14,12 @@ import {
   Send,
   Shield,
 } from 'lucide-react';
+import type { User } from 'firebase/auth';
 import { ContactSettings, PageView } from '../types/game';
+import { REPORT_DETAILS_MAX_LEN } from '../types/reports';
+import { submitUserReport } from '../services/reportService';
 import { ModalShell, UI_CLASSES } from './ui';
+import { PWAInstallButton } from './PWAInstallButton';
 
 interface FooterProps {
   brandName: string;
@@ -23,6 +27,9 @@ interface FooterProps {
   onNavigate: (page: PageView) => void;
   isAdmin?: boolean;
   contactSettings?: ContactSettings;
+  user?: User | null;
+  activePage?: PageView;
+  onOpenAuthModal?: () => void;
 }
 
 type FooterModalType = 'about' | 'faq' | 'privacy' | 'terms' | 'report' | null;
@@ -52,6 +59,9 @@ export const Footer: React.FC<FooterProps> = ({
   onNavigate,
   isAdmin = false,
   contactSettings,
+  user = null,
+  activePage,
+  onOpenAuthModal,
 }) => {
   const [editingBrand, setEditingBrand] = useState(false);
   const [draftBrand, setDraftBrand] = useState(brandName);
@@ -64,6 +74,9 @@ export const Footer: React.FC<FooterProps> = ({
   );
   const [reportDetails, setReportDetails] = useState('');
   const [reportSubmitted, setReportSubmitted] = useState(false);
+  const [reportSubmitting, setReportSubmitting] = useState(false);
+  const [reportError, setReportError] = useState<string | null>(null);
+  const [submittedReportId, setSubmittedReportId] = useState<string | null>(null);
 
   const handleSaveBrand = (e: React.FormEvent) => {
     e.preventDefault();
@@ -147,10 +160,36 @@ export const Footer: React.FC<FooterProps> = ({
     },
   ];
 
-  const handleSubmitReport = (e: React.FormEvent) => {
+  const handleSubmitReport = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!reportDetails.trim()) return;
-    setReportSubmitted(true);
+    const cleaned = reportDetails.trim();
+    if (!cleaned || reportSubmitting) return;
+
+    setReportError(null);
+    if (!user) {
+      setReportSubmitted(false);
+      setReportError(
+        'يرجى تسجيل الدخول لإرسال البلاغ مباشرة إلى لوحة المشرف، أو استخدام واتساب والبريد أدناه.'
+      );
+      return;
+    }
+
+    setReportSubmitting(true);
+    try {
+      const saved = await submitUserReport(user, {
+        type: reportType,
+        details: cleaned,
+        pageContext: activePage || 'home',
+      });
+      setSubmittedReportId(saved.id);
+      setReportSubmitted(true);
+    } catch (err: any) {
+      setReportError(
+        err?.message || 'تعذر إرسال البلاغ حالياً. يرجى المحاولة مرة أخرى.'
+      );
+    } finally {
+      setReportSubmitting(false);
+    }
   };
 
   const reportTypeLabel =
@@ -475,6 +514,9 @@ export const Footer: React.FC<FooterProps> = ({
                       <span>شروط الاستخدام</span>
                     </button>
                   </li>
+                  <li>
+                    <PWAInstallButton variant="footer" />
+                  </li>
                 </ul>
 
                 <div className="pt-1">
@@ -482,6 +524,8 @@ export const Footer: React.FC<FooterProps> = ({
                     type="button"
                     onClick={() => {
                       setReportSubmitted(false);
+                      setReportError(null);
+                      setSubmittedReportId(null);
                       setReportDetails('');
                       setActiveModal('report');
                     }}
@@ -595,10 +639,17 @@ export const Footer: React.FC<FooterProps> = ({
           )}
 
           {activeModal === 'report' && (
-            <form onSubmit={handleSubmitReport} className="space-y-4">
+            <form onSubmit={(e) => void handleSubmitReport(e)} className="space-y-4">
               {reportSubmitted ? (
                 <div className="p-4 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/30 dark:border-[#5CE0A4]/30 text-sm font-bold text-[#14543D] dark:text-[#5CE0A4] space-y-3">
-                  <p>تم تجهيز بلاغك بنجاح! شكراً لمساعدتنا في تحسين منصة نِزال.</p>
+                  <p>
+                    تم إرسال بلاغك مباشرة إلى فريق الإشراف وسيتم مراجعته في لوحة المشرف! شكراً لمساعدتنا في تحسين منصة نِزال.
+                  </p>
+                  {submittedReportId && (
+                    <p className="text-xs font-mono tabular-nums text-[#52574E] dark:text-[#B5BFB7]" dir="ltr">
+                      رقم البلاغ: {submittedReportId}
+                    </p>
+                  )}
                   <div className="flex flex-wrap items-center gap-2.5">
                     {reportWhatsappLink && (
                       <a
@@ -608,7 +659,7 @@ export const Footer: React.FC<FooterProps> = ({
                         className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] text-white text-xs font-bold transition-colors"
                       >
                         <MessageCircle className="w-3.5 h-3.5" />
-                        <span>إرسال عبر واتساب</span>
+                        <span>إرسال نسخة عبر واتساب</span>
                       </a>
                     )}
                     {reportEmailLink && (
@@ -617,25 +668,63 @@ export const Footer: React.FC<FooterProps> = ({
                         className="inline-flex items-center gap-1.5 min-h-[44px] px-4 py-2 rounded-xl bg-[#F07842] hover:bg-[#D9632E] text-white text-xs font-bold transition-colors"
                       >
                         <Mail className="w-3.5 h-3.5" />
-                        <span>إرسال عبر البريد الإلكتروني</span>
+                        <span>إرسال عبر البريد</span>
                       </a>
-                    )}
-                    {!reportWhatsappLink && !reportEmailLink && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setActiveModal(null);
-                          goTo('contact');
-                        }}
-                        className="min-h-[44px] px-4 py-2 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] text-white text-xs font-bold cursor-pointer"
-                      >
-                        الانتقال لصفحة تواصل معنا
-                      </button>
                     )}
                   </div>
                 </div>
               ) : (
                 <>
+                  {!user && (
+                    <div className="p-3.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 flex flex-wrap items-center justify-between gap-2.5 text-xs text-amber-900 dark:text-amber-200">
+                      <span className="font-bold">
+                        سجّل دخولك ليصل بلاغك مباشرة إلى لوحة المشرف وتُتابَع حالته.
+                      </span>
+                      {onOpenAuthModal && (
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActiveModal(null);
+                            onOpenAuthModal();
+                          }}
+                          className="min-h-[38px] px-3.5 py-1.5 rounded-lg bg-[#14543D] hover:bg-[#0E3F2D] text-white font-bold cursor-pointer"
+                        >
+                          تسجيل الدخول
+                        </button>
+                      )}
+                    </div>
+                  )}
+
+                  {reportError && (
+                    <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-xs font-bold text-rose-800 dark:text-rose-200 space-y-2.5">
+                      <p>{reportError}</p>
+                      {(reportWhatsappLink || reportEmailLink) && (
+                        <div className="flex flex-wrap items-center gap-2">
+                          {reportWhatsappLink && (
+                            <a
+                              href={reportWhatsappLink}
+                              target="_blank"
+                              rel="noopener noreferrer"
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#14543D] hover:bg-[#0E3F2D] text-white text-[11px] font-bold transition-colors"
+                            >
+                              <MessageCircle className="w-3.5 h-3.5" />
+                              <span>إرسال عبر واتساب</span>
+                            </a>
+                          )}
+                          {reportEmailLink && (
+                            <a
+                              href={reportEmailLink}
+                              className="inline-flex items-center gap-1.5 min-h-[36px] px-3 py-1.5 rounded-lg bg-[#F07842] hover:bg-[#D9632E] text-white text-[11px] font-bold transition-colors"
+                            >
+                              <Mail className="w-3.5 h-3.5" />
+                              <span>إرسال عبر البريد</span>
+                            </a>
+                          )}
+                        </div>
+                      )}
+                    </div>
+                  )}
+
                   <div className="space-y-1.5">
                     <span className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                       نوع البلاغ:
@@ -663,41 +752,64 @@ export const Footer: React.FC<FooterProps> = ({
                   </div>
 
                   <div className="space-y-1.5">
-                    <label
-                      htmlFor="footer-report-details"
-                      className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
-                    >
-                      تفاصيل البلاغ أو اسم الفئة / السؤال:
-                    </label>
+                    <div className="flex items-center justify-between gap-2">
+                      <label
+                        htmlFor="footer-report-details"
+                        className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
+                      >
+                        تفاصيل البلاغ أو اسم الفئة / السؤال:
+                      </label>
+                      <span className="text-[11px] font-mono tabular-nums text-[#666B62] dark:text-[#8E9A92]">
+                        {reportDetails.length} / {REPORT_DETAILS_MAX_LEN}
+                      </span>
+                    </div>
                     <textarea
                       id="footer-report-details"
                       rows={4}
                       required
+                      minLength={5}
+                      maxLength={REPORT_DETAILS_MAX_LEN}
                       value={reportDetails}
-                      onChange={(e) => setReportDetails(e.target.value)}
+                      onChange={(e) =>
+                        setReportDetails(e.target.value.slice(0, REPORT_DETAILS_MAX_LEN))
+                      }
                       placeholder="اكتب نص السؤال أو وصف المشكلة بوضوح لنتمكن من معالجتها سريعاً..."
                       className="w-full px-3.5 py-2.5 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-xs sm:text-sm text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#666B62] dark:placeholder:text-[#8E9A92] focus:outline-none focus:border-[#F07842] focus:ring-2 focus:ring-[#F07842]/15"
                     />
                   </div>
 
                   <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setActiveModal(null);
-                        goTo('contact');
-                      }}
-                      className="min-h-[44px] inline-flex items-center text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] hover:text-[#F07842] dark:hover:text-[#F07842] cursor-pointer"
-                    >
-                      أو عرض جميع قنوات التواصل →
-                    </button>
+                    <div className="flex flex-wrap items-center gap-2">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setActiveModal(null);
+                          goTo('contact');
+                        }}
+                        className="min-h-[44px] inline-flex items-center text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] hover:text-[#F07842] dark:hover:text-[#F07842] cursor-pointer"
+                      >
+                        أو عرض جميع قنوات التواصل →
+                      </button>
+                      {!user && reportWhatsappLink && (
+                        <a
+                          href={reportWhatsappLink}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="min-h-[40px] px-3 py-1.5 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] text-xs font-bold inline-flex items-center gap-1.5"
+                        >
+                          <MessageCircle className="w-3.5 h-3.5" />
+                          <span>واتساب</span>
+                        </a>
+                      )}
+                    </div>
 
                     <button
                       type="submit"
-                      className={`${UI_CLASSES.btnPrimary} text-xs sm:text-sm`}
+                      disabled={reportSubmitting || !user}
+                      className={`${UI_CLASSES.btnPrimary} text-xs sm:text-sm disabled:opacity-55`}
                     >
                       <Send className="w-3.5 h-3.5" />
-                      <span>إرسال البلاغ</span>
+                      <span>{reportSubmitting ? 'جاري الإرسال...' : 'إرسال البلاغ'}</span>
                     </button>
                   </div>
                 </>

@@ -1,5 +1,6 @@
 import type { QuestionMediaType } from './game.ts';
 import type { Top10RoundState } from './top10.ts';
+import type { ActiveLifelineEffect, LifelineUsageMap } from './lifelines.ts';
 
 export type RoomStatus =
   | 'waiting_for_opponent'
@@ -101,6 +102,7 @@ export interface ActiveQuestionState {
   mediaType?: QuestionMediaType;
   imageUrl?: string;
   imageDescription?: string;
+  answerImageUrl?: string;
   audioUrl?: string;
   audioMaxPlays?: number | null;
   explanation?: string;
@@ -144,6 +146,7 @@ export interface ActiveQuestionState {
     serverNow?: number;
     endReason?: 'correct_guess' | 'time_up' | 'completed_all' | 'player_finished' | 'host_ended' | null;
   };
+  activeLifelines?: ActiveLifelineEffect[];
 }
 
 export type MatchReactionSenderRole = 'host' | 'guest' | 'spectator';
@@ -227,6 +230,8 @@ export interface OnlineGameRoom {
   lastActionAt: number;
   hostLastSeen: number;
   playerRequests?: Record<string, PlayerRequest>;
+  lifelineUsage?: LifelineUsageMap;
+  teamLifelineIds?: Record<string, string[]>;
   createdAt: number;
   updatedAt: number;
   expireAt?: string | Date | number | null;

@@ -1,11 +1,13 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { Menu, X, User as UserIcon, LogOut, ShieldCheck, ChevronDown, Bookmark, Trophy, Volume2, VolumeX, Users, Moon, Sun } from 'lucide-react';
+import { Menu, X, User as UserIcon, UserCircle, LogOut, ShieldCheck, ChevronDown, Bookmark, Trophy, Volume2, VolumeX, Users, Moon, Sun, Award } from 'lucide-react';
 import { PageView } from '../types/game';
+import { PlayerProfile } from '../types/social';
 import { User } from 'firebase/auth';
 import { soundFX } from '../services/soundEffects';
 import { useThemeMode } from '../services/themeService';
 import { NotificationsCenter } from './NotificationsCenter';
 import { PWAInstallButton } from './PWAInstallButton';
+import { PlayerAvatar } from './PlayerAvatar';
 
 interface NavbarProps {
   brandName: string;
@@ -15,9 +17,11 @@ interface NavbarProps {
   isGameLocked?: boolean;
   selectedSubcategoriesCount: number;
   user?: User | null;
+  myProfile?: PlayerProfile | null;
   isAdmin?: boolean;
   onOpenAuth?: () => void;
   onLogout?: () => void;
+  onOpenMyProfile?: () => void;
   onJoinRoomFromInvite?: (roomCode: string, role: 'player' | 'spectator') => void;
   disableCloudSync?: boolean;
 }
@@ -30,9 +34,11 @@ export const Navbar: React.FC<NavbarProps> = ({
   isGameLocked = false,
   selectedSubcategoriesCount,
   user,
+  myProfile,
   isAdmin = false,
   onOpenAuth,
   onLogout,
+  onOpenMyProfile,
   onJoinRoomFromInvite,
   disableCloudSync = false,
 }) => {
@@ -93,6 +99,11 @@ export const Navbar: React.FC<NavbarProps> = ({
       group: 'play',
     },
     {
+      id: 'leaderboard' as PageView,
+      label: 'المتصدرون',
+      group: 'play',
+    },
+    {
       id: 'categories',
       label: isGameLocked
         ? `إعداد اللعبة (${selectedSubcategoriesCount} - مقفلة)`
@@ -102,6 +113,8 @@ export const Navbar: React.FC<NavbarProps> = ({
       locked: isGameLocked,
       group: 'play',
     },
+    { id: 'profile' as PageView, label: 'ملفي الشخصي', group: 'account' },
+    { id: 'achievements' as PageView, label: 'المكافآت والإنجازات', group: 'account' },
     { id: 'my_matches' as PageView, label: 'مبارياتي', group: 'account' },
     { id: 'friends' as PageView, label: 'الأصدقاء', group: 'account' },
     { id: 'my_lists' as PageView, label: 'قائمتي الخاصة', group: 'account' },
@@ -110,15 +123,29 @@ export const Navbar: React.FC<NavbarProps> = ({
     ...(isAdmin ? [{ id: 'admin' as PageView, label: 'لوحة المشرف', group: 'other' as const }] : []),
   ];
 
-  const desktopNavLinks = navLinks.filter((l) => l.id !== 'how_to_play');
+  const desktopNavLinks = navLinks.filter(
+    (l) => l.id !== 'how_to_play' && l.id !== 'profile' && l.id !== 'achievements'
+  );
 
   const handleSelect = (page: PageView) => {
-    if ((page === 'my_lists' || page === 'my_matches' || page === 'friends') && !user) {
+    if (
+      (page === 'my_lists' ||
+        page === 'my_matches' ||
+        page === 'friends' ||
+        page === 'profile' ||
+        page === 'achievements' ||
+        page === 'leaderboard') &&
+      !user
+    ) {
       if (onOpenAuth) onOpenAuth();
       setMobileOpen(false);
       return;
     }
-    onNavigate(page);
+    if (page === 'profile' && onOpenMyProfile) {
+      onOpenMyProfile();
+    } else {
+      onNavigate(page);
+    }
     setMobileOpen(false);
     setUserDropdownOpen(false);
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -262,19 +289,15 @@ export const Navbar: React.FC<NavbarProps> = ({
                   onClick={() => setUserDropdownOpen((prev) => !prev)}
                   className="flex items-center gap-1 sm:gap-2 px-2 sm:px-3 min-w-[44px] min-h-[44px] sm:min-h-[40px] justify-center rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E7EAD8] dark:hover:bg-[#26322B] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] cursor-pointer transition-colors"
                 >
-                  {user.photoURL ? (
-                    <img
-                      src={user.photoURL}
-                      alt={user.displayName || 'المستخدم'}
-                      className="w-5 h-5 rounded-lg object-cover"
-                    />
-                  ) : (
-                    <div className="w-5 h-5 rounded-lg bg-[#14543D] text-white flex items-center justify-center text-[10px] font-bold">
-                      {(user.displayName || user.email || 'ن')[0].toUpperCase()}
-                    </div>
-                  )}
+                  <PlayerAvatar
+                    displayName={myProfile?.displayName || user.displayName || user.email?.split('@')[0]}
+                    photoURL={myProfile?.photoURL ?? user.photoURL}
+                    avatarPreset={myProfile?.avatarPreset}
+                    frameId={myProfile?.rewards?.equippedFrameId}
+                    size="xs"
+                  />
                   <span className="hidden sm:inline-block max-w-[100px] truncate">
-                    {user.displayName || user.email?.split('@')[0]}
+                    {myProfile?.displayName || user.displayName || user.email?.split('@')[0]}
                   </span>
                   {isAdmin && (
                     <span className="hidden lg:inline-block px-1.5 py-0.5 rounded-md text-[10px] bg-[#F07842] text-white font-bold leading-none">
@@ -292,12 +315,32 @@ export const Navbar: React.FC<NavbarProps> = ({
                   >
                     <div className="px-3 py-2 border-b border-[#E5E8DD] dark:border-[#2B3830] space-y-0.5">
                       <div className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
-                        {user.displayName || 'لاعب نِزال'}
+                        {myProfile?.displayName || user.displayName || 'لاعب نِزال'}
                       </div>
                       <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate" dir="ltr">
                         {user.email}
                       </div>
                     </div>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelect('profile')}
+                      className="w-full text-right flex items-center gap-2 min-h-[44px] px-3 py-2 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#EAF2EE] dark:hover:bg-[#143326] rounded-xl transition-colors cursor-pointer"
+                    >
+                      <UserCircle className="w-4 h-4 text-[#F07842]" />
+                      <span>ملفي الشخصي</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => handleSelect('achievements')}
+                      className="w-full text-right flex items-center gap-2 min-h-[44px] px-3 py-2 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#EAF2EE] dark:hover:bg-[#143326] rounded-xl transition-colors cursor-pointer"
+                    >
+                      <Award className="w-4 h-4 text-[#F07842]" />
+                      <span>المكافآت والإنجازات</span>
+                    </button>
 
                     <button
                       type="button"
@@ -432,19 +475,27 @@ export const Navbar: React.FC<NavbarProps> = ({
               {/* Account Box */}
               {user ? (
                 <div className="p-3 rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] flex items-center justify-between gap-2.5">
-                  <div className="flex items-center gap-2.5 min-w-0">
-                    <div className="w-10 h-10 rounded-xl bg-[#14543D] text-white flex items-center justify-center text-xs font-bold shrink-0">
-                      {(user.displayName || user.email || 'ن')[0].toUpperCase()}
-                    </div>
+                  <button
+                    type="button"
+                    onClick={() => handleSelect('profile')}
+                    className="flex items-center gap-2.5 min-w-0 text-right cursor-pointer"
+                  >
+                    <PlayerAvatar
+                      displayName={myProfile?.displayName || user.displayName || user.email?.split('@')[0]}
+                      photoURL={myProfile?.photoURL ?? user.photoURL}
+                      avatarPreset={myProfile?.avatarPreset}
+                      frameId={myProfile?.rewards?.equippedFrameId}
+                      size="sm"
+                    />
                     <div className="min-w-0">
                       <div className="text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
-                        {user.displayName || 'لاعب نِزال'}
+                        {myProfile?.displayName || user.displayName || 'لاعب نِزال'}
                       </div>
                       <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate" dir="ltr">
                         {user.email}
                       </div>
                     </div>
-                  </div>
+                  </button>
                   {onLogout && (
                     <button
                       type="button"

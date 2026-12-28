@@ -142,16 +142,26 @@ export function mapRawDocToQuestion(
   const rawImageUrl =
     typeof data.imageUrl === 'string' ? data.imageUrl.trim() : '';
   const safeImageUrl =
-    rawImageUrl.startsWith('http://') || rawImageUrl.startsWith('https://')
+    rawImageUrl.startsWith('http://') ||
+    rawImageUrl.startsWith('https://') ||
+    (rawImageUrl.startsWith('/assets/') && !rawImageUrl.includes('..'))
       ? rawImageUrl
       : '';
   const safeStoragePath =
     typeof data.imageStoragePath === 'string'
       ? data.imageStoragePath.trim()
       : '';
-  const safeImageDesc =
-    typeof data.imageDescription === 'string'
-      ? data.imageDescription.trim()
+  const rawAnswerImageUrl =
+    typeof data.answerImageUrl === 'string' ? data.answerImageUrl.trim() : '';
+  const safeAnswerImageUrl =
+    rawAnswerImageUrl.startsWith('http://') ||
+    rawAnswerImageUrl.startsWith('https://') ||
+    (rawAnswerImageUrl.startsWith('/assets/') && !rawAnswerImageUrl.includes('..'))
+      ? rawAnswerImageUrl
+      : '';
+  const safeAnswerStoragePath =
+    typeof data.answerImageStoragePath === 'string'
+      ? data.answerImageStoragePath.trim()
       : '';
 
   const rawAudioUrl =
@@ -265,7 +275,8 @@ export function mapRawDocToQuestion(
     status: effectiveStatus,
     imageUrl: safeImageUrl || undefined,
     imageStoragePath: safeStoragePath || undefined,
-    imageDescription: safeImageDesc || undefined,
+    answerImageUrl: safeAnswerImageUrl || undefined,
+    answerImageStoragePath: safeAnswerStoragePath || undefined,
     audioUrl: safeAudioUrl || undefined,
     audioStoragePath: safeAudioStoragePath || undefined,
     audioMaxPlays: safeAudioMaxPlays,

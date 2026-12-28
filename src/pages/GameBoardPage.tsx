@@ -21,6 +21,8 @@ import {
   RefreshCw,
   SlidersHorizontal,
   Send,
+  Smartphone,
+  Sliders,
 } from 'lucide-react';
 import {
   MainCategoryMeta,
@@ -49,6 +51,7 @@ import {
 } from '../services/questionService';
 import { flushPendingSeenQuestions } from '../services/seenQuestionsService';
 import { soundFX } from '../services/soundEffects';
+import { TeamAvatarBadge, TeamAvatarIcon } from '../utils/teamAvatars';
 import {
   DEFAULT_QUESTION_DEDUP_SETTINGS,
   selectNextQuestionForSlot,
@@ -81,6 +84,23 @@ import {
   getAdaptiveTextColor,
   useThemeMode,
 } from '../services/themeService';
+import {
+  ActiveLifelineEffect,
+  LifelineDefinition,
+  LifelineUsageMap,
+  LifelinesSettings,
+} from '../types/lifelines';
+import {
+  LIFELINES_UPDATED_EVENT,
+  buildAnswerHint,
+  fetchLifelinesSettingsFromFirestore,
+  getActiveLifelinesForMode,
+  getEffectiveQuestionPoints,
+  getTeamSelectedLifelines,
+  incrementLifelineUsage,
+  loadCachedLifelinesSettings,
+} from '../services/lifelinesService';
+import { LifelinesBar } from '../components/LifelinesBar';
 
 interface OrderedTeamSelectionItem {
   subcategoryId: string;
@@ -187,6 +207,58 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
   walaKalimaSettings = DEFAULT_WALA_KALIMA_SETTINGS,
 }) => {
   const { isDark } = useThemeMode();
+  const LIFELINE_USAGE_STORAGE_KEY = `nizal_local_lifeline_usage_${matchId}`;
+  const [lifelinesSettings, setLifelinesSettings] = useState<LifelinesSettings>(() =>
+    loadCachedLifelinesSettings()
+  );
+  const [lifelineUsage, setLifelineUsage] = useState<LifelineUsageMap>(() => {
+    try {
+      const saved = localStorage.getItem(LIFELINE_USAGE_STORAGE_KEY);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (parsed && typeof parsed === 'object') return parsed;
+      }
+    } catch {
+      // ignore
+    }
+    return {};
+  });
+  const [activeLifelines, setActiveLifelines] = useState<ActiveLifelineEffect[]>([]);
+  const [lifelineNotice, setLifelineNotice] = useState<string | null>(null);
+
+  useEffect(() => {
+    let mounted = true;
+    const refreshLifelines = (force = false) => {
+      void fetchLifelinesSettingsFromFirestore({ force }).then((res) => {
+        if (mounted) setLifelinesSettings(res);
+      });
+    };
+    refreshLifelines(false);
+    const onUpdated = () => setLifelinesSettings(loadCachedLifelinesSettings());
+    window.addEventListener(LIFELINES_UPDATED_EVENT, onUpdated);
+    return () => {
+      mounted = false;
+      window.removeEventListener(LIFELINES_UPDATED_EVENT, onUpdated);
+    };
+  }, []);
+
+  useEffect(() => {
+    try {
+      if (usedTileKeys.length === 0 && Object.keys(lifelineUsage).length > 0) {
+        // Fresh match board reset clears saved usage only if caller explicitly resets
+      } else {
+        localStorage.setItem(LIFELINE_USAGE_STORAGE_KEY, JSON.stringify(lifelineUsage));
+      }
+    } catch {
+      // ignore
+    }
+  }, [LIFELINE_USAGE_STORAGE_KEY, lifelineUsage, usedTileKeys.length]);
+
+  const localLifelines = useMemo(
+    () => getActiveLifelinesForMode(lifelinesSettings, 'local'),
+    [lifelinesSettings]
+  );
+
   const [activeWalaKalimaTile, setActiveWalaKalimaTile] = useState<{
     tileKey: string;
     subcategoryId?: string;
@@ -381,10 +453,39 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
   const [soundEnabled, setSoundEnabled] = useState<boolean>(() =>
     soundFX.isEnabled()
   );
+  const [soundVolume, setSoundVolume] = useState<number>(() =>
+    soundFX.getVolume()
+  );
+  const [hapticsEnabled, setHapticsEnabled] = useState<boolean>(() =>
+    soundFX.isHapticsEnabled()
+  );
+  const [showSoundSettings, setShowSoundSettings] = useState(false);
+  const soundSettingsRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
-    return soundFX.subscribe(setSoundEnabled);
+    const unsubEnabled = soundFX.subscribe(setSoundEnabled);
+    const unsubVol = soundFX.subscribeVolume(setSoundVolume);
+    const unsubHap = soundFX.subscribeHaptics(setHapticsEnabled);
+    return () => {
+      unsubEnabled();
+      unsubVol();
+      unsubHap();
+    };
   }, []);
+
+  useEffect(() => {
+    if (!showSoundSettings) return;
+    const handleOutside = (e: MouseEvent) => {
+      if (
+        soundSettingsRef.current &&
+        !soundSettingsRef.current.contains(e.target as Node)
+      ) {
+        setShowSoundSettings(false);
+      }
+    };
+    window.addEventListener('mousedown', handleOutside);
+    return () => window.removeEventListener('mousedown', handleOutside);
+  }, [showSoundSettings]);
 
   useEffect(() => {
     const prevScores = prevTeamScoresRef.current;
@@ -487,7 +588,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       correctAnswer: activeSelection.question.correctAnswer,
       mediaType: inferQuestionMediaType(activeSelection.question),
       imageUrl: activeSelection.question.imageUrl,
-      imageDescription: activeSelection.question.imageDescription,
+      answerImageUrl: activeSelection.question.answerImageUrl,
       audioUrl: activeSelection.question.audioUrl,
       audioMaxPlays: activeSelection.question.audioMaxPlays ?? null,
       audioPlaysUsed,
@@ -543,9 +644,9 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     } else if (
       prevTimeLeftRef.current !== timeLeft &&
       timeLeft > 0 &&
-      timeLeft <= 5
+      timeLeft <= 10
     ) {
-      soundFX.playTimerTick();
+      soundFX.playTimerTick(timeLeft);
     }
     prevTimeLeftRef.current = timeLeft;
 
@@ -839,6 +940,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     setPendingJudgmentChoice(null);
     setLocalTypedAnswer('');
     setLocalVerificationResult(null);
+    setActiveLifelines([]);
+    setLifelineNotice(null);
   };
 
   const totalTiles = boardColumns.length * POINT_TIERS.length;
@@ -1008,29 +1111,168 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     const capturedSelection = activeSelection;
     const capturedTeamIndex = teamIndex;
     const winnerTeam = teams[capturedTeamIndex];
+    const { effectivePoints, multiplier } = getEffectiveQuestionPoints(
+      capturedSelection.points,
+      activeLifelines,
+      10000
+    );
 
     soundFX.playCorrect();
     setFeedbackBanner({
       type: 'correct',
       text: `إجابة صحيحة لفريق ${
         winnerTeam?.name || `الفريق ${capturedTeamIndex + 1}`
-      }! كسبوا +${capturedSelection.points} نقطة!`,
+      }! كسبوا +${effectivePoints} نقطة${multiplier > 1 ? ` (مضاعفة ×${multiplier})` : ''}!`,
     });
 
     judgmentTimeoutRef.current = window.setTimeout(() => {
       onAwardPoints(
         capturedTeamIndex,
-        capturedSelection.points,
+        effectivePoints,
         capturedSelection.tileKey,
         capturedSelection.question.id,
         playableTilesCount
       );
       setActiveSelection(null);
+      setActiveLifelines([]);
+      setLifelineNotice(null);
       setFeedbackBanner(null);
       setPendingJudgmentChoice(null);
       isSubmittingRef.current = false;
       judgmentTimeoutRef.current = null;
     }, 850);
+  };
+
+  const handleActivateLocalLifeline = (lifeline: LifelineDefinition) => {
+    if (!activeSelection || feedbackBanner || isSubmittingRef.current || !activeTeam) {
+      return;
+    }
+    const usedOnTeam = lifelineUsage[activeTeam.id]?.[lifeline.id] || 0;
+    if (usedOnTeam >= 1) return;
+    if (activeLifelines.length >= (lifelinesSettings.maxPerQuestion || 2)) return;
+    if (activeLifelines.some((e) => e.lifelineId === lifeline.id)) return;
+
+    const nextUsage = incrementLifelineUsage(lifelineUsage, activeTeam.id, lifeline.id);
+    setLifelineUsage(nextUsage);
+    try {
+      localStorage.setItem(LIFELINE_USAGE_STORAGE_KEY, JSON.stringify(nextUsage));
+    } catch {
+      // ignore
+    }
+
+    const baseEffect: ActiveLifelineEffect = {
+      lifelineId: lifeline.id,
+      name: lifeline.name,
+      effectType: lifeline.effectType,
+      effectValue: lifeline.effectValue,
+      teamId: activeTeam.id,
+      appliedAt: Date.now(),
+      colorHex: lifeline.colorHex,
+      iconKey: lifeline.iconKey,
+    };
+
+    soundFX.playTileOpen();
+
+    if (lifeline.effectType === 'extra_time') {
+      const addSec = Math.max(5, Math.round(lifeline.effectValue || 20));
+      setTimeLeft((prev) => prev + addSec);
+      prevTimeLeftRef.current = prevTimeLeftRef.current + addSec;
+      setLifelineNotice(`تم تمديد الوقت +${addSec} ثانية!`);
+      setActiveLifelines((prev) => [...prev, baseEffect]);
+      return;
+    }
+
+    if (lifeline.effectType === 'freeze_timer') {
+      setTimerPaused(true);
+      setLifelineNotice('تم تجميد المؤقت لهذا السؤال!');
+      setActiveLifelines((prev) => [...prev, baseEffect]);
+      return;
+    }
+
+    if (lifeline.effectType === 'hint') {
+      const hintText = buildAnswerHint(
+        activeSelection.question.correctAnswer,
+        activeSelection.question.id,
+        activeSelection.question
+      );
+      setLifelineNotice('تم كشف تلميح بسيط.');
+      setActiveLifelines((prev) => [...prev, { ...baseEffect, hintText }]);
+      return;
+    }
+
+    if (lifeline.effectType === 'switch_question') {
+      const alt = getSlotSelection(
+        activeSelection.subcategoryName,
+        activeSelection.points,
+        activeSelection.subcategoryId
+      );
+      const excludeIds = new Set<string>([
+        ...roundUsedQuestionIds,
+        ...usedQuestionIds,
+        activeSelection.question.id,
+      ]);
+      const candidates = approvedQuestions.filter(
+        (q) =>
+          q.id !== activeSelection.question.id &&
+          !excludeIds.has(q.id) &&
+          q.points === activeSelection.points &&
+          matchesSubcategoryQuestion(
+            q.category,
+            activeSelection.subcategoryName,
+            q.subcategoryId,
+            activeSelection.subcategoryId
+          )
+      );
+      const nextQ =
+        candidates[Math.floor(Math.random() * candidates.length)] ||
+        (alt.question && alt.question.id !== activeSelection.question.id
+          ? alt.question
+          : null);
+      if (nextQ) {
+        setPinnedTileQuestions((prev) => ({
+          ...prev,
+          [activeSelection.tileKey]: nextQ.id,
+        }));
+        setActiveSelection((prev) =>
+          prev ? { ...prev, question: nextQ } : null
+        );
+        setTimeLeft(safeTimerDuration);
+        prevTimeLeftRef.current = safeTimerDuration;
+        setTimerPaused(false);
+        setAnswerRevealed(false);
+        setLocalTypedAnswer('');
+        setLocalVerificationResult(null);
+        setLifelineNotice('تم تبديل السؤال بسؤال جديد!');
+      } else {
+        setLifelineNotice('لا يوجد سؤال بديل متاح في نفس الفئة والقيمة حالياً.');
+      }
+      setActiveLifelines((prev) => [...prev, baseEffect]);
+      return;
+    }
+
+    if (lifeline.effectType === 'shield') {
+      setActiveLifelines((prev) => [...prev, baseEffect]);
+      setLifelineNotice('تم تفعيل الحماية وتخطي السؤال بأمان!');
+      onMarkTileUsedNoPoints(
+        activeSelection.tileKey,
+        activeSelection.question.id,
+        playableTilesCount
+      );
+      setActiveSelection(null);
+      setActiveLifelines([]);
+      setFeedbackBanner(null);
+      setPendingJudgmentChoice(null);
+      return;
+    }
+
+    if (lifeline.effectType === 'double_points') {
+      setLifelineNotice(`تم تفعيل مضاعفة النقاط ×${lifeline.effectValue}!`);
+    } else if (lifeline.effectType === 'call_friend') {
+      setLifelineNotice(`بدأت استشارة لمدة ${lifeline.effectValue || 30} ثانية!`);
+    } else {
+      setLifelineNotice(`تم تفعيل «${lifeline.name}»!`);
+    }
+    setActiveLifelines((prev) => [...prev, baseEffect]);
   };
 
   const handleVerifyTypedAnswer = (e?: React.FormEvent) => {
@@ -1178,10 +1420,10 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
         {/* 1. PERSISTENT ARENA SCOREBOARD BAR */}
         <section
           aria-label="لوحة النتائج والفرق"
-          className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-3.5 sm:p-5 lg:p-6 shadow-xs space-y-4"
+          className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl sm:rounded-3xl p-3 sm:p-4 lg:p-6 shadow-xs space-y-3 sm:space-y-4"
         >
           {/* Top Utility & Turn Bar */}
-          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2.5 sm:gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3 sm:pb-3.5">
+          <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-2 sm:gap-3 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-2.5 sm:pb-3.5">
             <div className="flex flex-wrap items-center justify-between sm:justify-start gap-2">
               <div className="flex flex-wrap items-center gap-2">
                 <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
@@ -1189,10 +1431,14 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                 </span>
                 {activeTeam && (
                   <div
-                    className="inline-flex items-center gap-2 px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-white shadow-xs"
+                    className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1.5 rounded-xl text-xs sm:text-sm font-bold text-white shadow-xs"
                     style={{ backgroundColor: activeTeam.color || '#14543D' }}
                   >
-                    <span className="w-2 h-2 rounded-full bg-white dark:bg-[#171E1A]" />
+                    <TeamAvatarIcon
+                      avatarId={activeTeam.avatarId}
+                      fallbackIndex={safeTeamIndex}
+                      className="w-3.5 h-3.5 shrink-0"
+                    />
                     <span className="truncate max-w-[140px] sm:max-w-none">
                       {activeTeam.name || `الفريق ${safeTeamIndex + 1}`}
                     </span>
@@ -1206,13 +1452,13 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center justify-between sm:justify-end gap-1.5 sm:gap-2">
-              <div className="flex items-center gap-1.5">
+              <div className="relative flex items-center gap-1.5" ref={soundSettingsRef}>
                 <button
                   type="button"
                   onClick={() => soundFX.toggle()}
                   title={soundEnabled ? 'كتم المؤثرات الصوتية' : 'تفعيل المؤثرات الصوتية'}
                   aria-label={soundEnabled ? 'كتم المؤثرات الصوتية' : 'تفعيل المؤثرات الصوتية'}
-                  className={`min-h-[44px] sm:min-h-[40px] min-w-[44px] sm:min-w-0 px-3 py-1.5 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer border ${
+                  className={`min-h-[42px] sm:min-h-[40px] min-w-[42px] sm:min-w-0 px-2.5 sm:px-3 py-1.5 text-xs font-bold rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer border ${
                     soundEnabled
                       ? 'bg-[#EAF2EE] dark:bg-[#143326] border-[#14543D]/20 dark:border-[#5CE0A4]/30 text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#DDECE4]'
                       : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
@@ -1230,6 +1476,65 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     </>
                   )}
                 </button>
+
+                <button
+                  type="button"
+                  onClick={() => setShowSoundSettings((prev) => !prev)}
+                  title="إعدادات الصوت والاهتزاز"
+                  aria-label="إعدادات الصوت والاهتزاز"
+                  aria-expanded={showSoundSettings}
+                  className={`min-h-[42px] sm:min-h-[40px] min-w-[42px] sm:min-w-[40px] px-2 rounded-xl border transition-colors flex items-center justify-center cursor-pointer ${
+                    showSoundSettings
+                      ? 'bg-[#14543D] border-[#14543D] text-white'
+                      : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE]'
+                  }`}
+                >
+                  <Sliders className="w-3.5 h-3.5" />
+                </button>
+
+                {showSoundSettings && (
+                  <div className="absolute top-full right-0 mt-2 w-60 p-3.5 rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] shadow-xl z-40 space-y-3 text-right">
+                    <div className="flex items-center justify-between text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                      <span>مستوى المؤثرات</span>
+                      <span className="font-mono tabular-nums text-[#14543D] dark:text-[#5CE0A4]">
+                        {Math.round(soundVolume * 100)}%
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={0}
+                      max={100}
+                      step={5}
+                      value={Math.round(soundVolume * 100)}
+                      onChange={(e) => {
+                        const next = Number(e.target.value) / 100;
+                        soundFX.setVolume(next);
+                        if (!soundEnabled && next > 0) soundFX.setEnabled(true);
+                      }}
+                      onMouseUp={() => soundFX.playTileOpen()}
+                      onTouchEnd={() => soundFX.playTileOpen()}
+                      aria-label="مستوى صوت المؤثرات"
+                      className="w-full accent-[#F07842] cursor-pointer"
+                    />
+                    <button
+                      type="button"
+                      onClick={() => soundFX.setHapticsEnabled(!hapticsEnabled)}
+                      className={`w-full min-h-[38px] px-3 py-1.5 rounded-xl border text-xs font-bold flex items-center justify-between cursor-pointer transition-colors ${
+                        hapticsEnabled
+                          ? 'bg-[#EAF2EE] dark:bg-[#143326] border-[#14543D]/25 dark:border-[#5CE0A4]/30 text-[#14543D] dark:text-[#5CE0A4]'
+                          : 'bg-[#F7F8F1] dark:bg-[#1E2722] border-[#E5E8DD] dark:border-[#2B3830] text-[#52574E] dark:text-[#B5BFB7]'
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-1.5">
+                        <Smartphone className="w-3.5 h-3.5" />
+                        <span>اهتزاز الجهاز</span>
+                      </span>
+                      <span className="font-mono text-[11px]">
+                        {hapticsEnabled ? 'مفعّل' : 'مغلق'}
+                      </span>
+                    </button>
+                  </div>
+                )}
 
                 <button
                   type="button"
@@ -1343,7 +1648,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                   type="button"
                   onClick={() => onSelectTurn(idx)}
                   title="اضغط لتحديد الدور على هذا الفريق"
-                  className={`relative overflow-hidden text-right p-3.5 sm:p-4 rounded-2xl border-2 transition-all flex items-center justify-between gap-2 sm:gap-3 cursor-pointer active:scale-[0.99] ${
+                  className={`relative overflow-hidden text-right p-2.5 sm:p-4 rounded-2xl border-2 transition-all flex items-center justify-between gap-2 sm:gap-3 cursor-pointer active:scale-[0.99] ${
                     teams.length === 3 && idx === 2 ? 'sm:col-span-2 lg:col-span-1' : ''
                   } ${
                     isCurrent
@@ -1363,26 +1668,30 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     }}
                   />
 
-                  <div className="space-y-1 min-w-0">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span
-                        className="w-3 h-3 rounded-full shrink-0"
-                        style={{ backgroundColor: team.color }}
-                      />
-                      <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
-                        {displayTeamName}
-                      </span>
-                      {isCurrent && (
-                        <span className="text-[10px] sm:text-[11px] font-bold text-[#F07842] bg-[#FEF2EC] dark:bg-[#2F1D16] px-2 py-0.5 rounded-md shrink-0">
-                          دوركم الآن
+                  <div className="flex items-center gap-2 sm:gap-2.5 min-w-0">
+                    <TeamAvatarBadge
+                      color={team.color}
+                      avatarId={team.avatarId}
+                      fallbackIndex={idx}
+                      size="sm"
+                    />
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
+                          {displayTeamName}
                         </span>
+                        {isCurrent && (
+                          <span className="text-[10px] font-bold text-[#F07842] bg-[#FEF2EC] dark:bg-[#2F1D16] px-1.5 py-0.5 rounded-md shrink-0">
+                            دوركم
+                          </span>
+                        )}
+                      </div>
+                      {team.players.length > 0 && (
+                        <div className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] truncate">
+                          {team.players.join(' · ')}
+                        </div>
                       )}
                     </div>
-                    {team.players.length > 0 && (
-                      <div className="text-[11px] sm:text-xs text-[#52574E] dark:text-[#B5BFB7] truncate">
-                        {team.players.join(' · ')}
-                      </div>
-                    )}
                   </div>
 
                   <div className="text-left shrink-0">
@@ -1453,7 +1762,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
             className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl sm:rounded-3xl p-3 sm:p-5 lg:p-6 shadow-xs space-y-4"
           >
             {/* MOBILE & TABLET VERTICAL GRID BOARD (2 cols on phone, 3 cols on tablet — Zero horizontal scrolling) */}
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-3 lg:hidden" data-testid="mobile-game-board">
+            <div className="grid grid-cols-2 md:grid-cols-3 gap-2 sm:gap-3 lg:hidden" data-testid="mobile-game-board">
               {boardColumns.map((col) => {
                 const isColExhausted = exhaustedSubKeySet.has(
                   col.subId || col.subName
@@ -1472,11 +1781,11 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                 return (
                   <div
                     key={`mobile_${col.subId || col.subName}`}
-                    className="flex flex-col gap-2 min-w-0"
+                    className="flex flex-col gap-1.5 sm:gap-2 min-w-0"
                   >
                     {/* Subcategory Card Header */}
                     <div
-                      className="relative overflow-hidden rounded-2xl px-2.5 py-3 text-center border flex flex-col items-center justify-between gap-1.5 min-h-[100px]"
+                      className="relative overflow-hidden rounded-2xl px-2 py-2.5 sm:px-2.5 sm:py-3 text-center border flex flex-col items-center justify-between gap-1 sm:gap-1.5 min-h-[88px] sm:min-h-[100px]"
                       style={{
                         backgroundColor: colSurface.backgroundColor,
                         borderColor: colSurface.borderColor,
@@ -1956,10 +2265,50 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                   >
                     {activeSelection.question.questionText}
                   </h3>
+                  {getEffectiveQuestionPoints(activeSelection.points, activeLifelines, 10000).multiplier > 1 && (
+                    <div className="mt-3 inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/40 text-xs font-extrabold text-[#C24B18] dark:text-[#F69B71] font-mono tabular-nums">
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>
+                        قيمة السؤال الآن:{' '}
+                        {getEffectiveQuestionPoints(activeSelection.points, activeLifelines, 10000).effectivePoints}{' '}
+                        نقطة (×
+                        {getEffectiveQuestionPoints(activeSelection.points, activeLifelines, 10000).multiplier}
+                        )
+                      </span>
+                    </div>
+                  )}
                 </div>
 
-                {/* Optional Question Image Display — Preserves aspect ratio & responsive across mobile, desktop, and TV */}
-                {activeMediaType === 'image' && activeSelection.question.imageUrl && (
+                {/* Tactical Lifelines Bar */}
+                {activeTeam && (() => {
+                  const activeTeamLifelines = getTeamSelectedLifelines(
+                    localLifelines,
+                    activeTeam.selectedLifelineIds
+                  );
+                  if (activeTeamLifelines.length === 0 && activeLifelines.length === 0) return null;
+                  return (
+                    <div className="space-y-2">
+                      <LifelinesBar
+                        lifelines={activeTeamLifelines}
+                        teamId={activeTeam.id}
+                        teamName={activeTeam.name?.trim() || `الفريق ${safeTeamIndex + 1}`}
+                        usageMap={lifelineUsage}
+                        activeEffects={activeLifelines}
+                        maxPerQuestion={lifelinesSettings.maxPerQuestion || 2}
+                        disabled={Boolean(feedbackBanner) || answerRevealed}
+                        onActivate={handleActivateLocalLifeline}
+                      />
+                      {lifelineNotice && (
+                        <div className="px-3 py-2 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/25 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] text-center">
+                          {lifelineNotice}
+                        </div>
+                      )}
+                    </div>
+                  );
+                })()}
+
+                {/* Optional Question Image Display — Hidden once answer is revealed so only the answer image appears (NO captions) */}
+                {!answerRevealed && activeSelection.question.imageUrl && (
                   imageLoadFailed ? (
                     <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-rose-200 dark:border-rose-800/60 rounded-2xl p-4 sm:p-5 flex flex-col sm:flex-row items-center justify-between gap-3">
                       <div className="text-right space-y-1">
@@ -1983,16 +2332,13 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       </button>
                     </div>
                   ) : (
-                    <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-2.5 sm:p-4 flex flex-col items-center gap-2">
+                    <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-2.5 sm:p-4 flex flex-col items-center">
                       <div className="relative w-full flex items-center justify-center">
                         <img
                           key={`${activeSelection.question.imageUrl}_${imageRetryNonce}`}
                           src={activeSelection.question.imageUrl}
                           referrerPolicy="no-referrer"
-                          alt={
-                            activeSelection.question.imageDescription ||
-                            'صورة السؤال'
-                          }
+                          alt="صورة السؤال"
                           onError={() => setImageLoadFailed(true)}
                           onClick={() =>
                             setZoomedImageUrl(
@@ -2015,12 +2361,6 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                           <span>تكبير</span>
                         </button>
                       </div>
-
-                      {activeSelection.question.imageDescription && (
-                        <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] text-center leading-relaxed">
-                          {activeSelection.question.imageDescription}
-                        </p>
-                      )}
                     </div>
                   )
                 )}
@@ -2129,7 +2469,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                             onClick={() => handleSelectWinnerTeam(safeTeamIndex)}
                             className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer shrink-0"
                           >
-                            اعتماد لـ {activeTeam?.name?.trim() || `الفريق ${safeTeamIndex + 1}`} (+{activeSelection.points})
+                            اعتماد لـ {activeTeam?.name?.trim() || `الفريق ${safeTeamIndex + 1}`} (+
+                            {getEffectiveQuestionPoints(activeSelection.points, activeLifelines, 10000).effectivePoints})
                           </button>
                         )}
                       </div>
@@ -2142,6 +2483,36 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       <div className="font-display text-lg sm:text-xl md:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
                         {activeSelection.question.correctAnswer}
                       </div>
+                      {activeSelection.question.answerImageUrl && (
+                        <div className="pt-2 flex justify-center sm:justify-start">
+                          <div className="relative inline-flex items-center justify-center rounded-xl overflow-hidden border border-[#14543D]/25 dark:border-[#5CE0A4]/30 bg-[#FFFFFF] dark:bg-[#171E1A] p-2">
+                            <img
+                              src={activeSelection.question.answerImageUrl}
+                              referrerPolicy="no-referrer"
+                              alt="صورة الإجابة"
+                              onClick={() =>
+                                setZoomedImageUrl(
+                                  activeSelection.question.answerImageUrl || null
+                                )
+                              }
+                              className="max-h-[180px] sm:max-h-[260px] md:max-h-[300px] w-auto max-w-full object-contain rounded-lg cursor-zoom-in"
+                            />
+                            <button
+                              type="button"
+                              onClick={() =>
+                                setZoomedImageUrl(
+                                  activeSelection.question.answerImageUrl || null
+                                )
+                              }
+                              className="absolute bottom-2.5 left-2.5 min-h-[36px] px-2.5 py-1 rounded-lg bg-[#1B1F1C]/85 hover:bg-[#1B1F1C] text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                              title="تكبير صورة الإجابة"
+                            >
+                              <ZoomIn className="w-3.5 h-3.5" />
+                              <span>تكبير</span>
+                            </button>
+                          </div>
+                        </div>
+                      )}
                       {activeSelection.question.explanation && (
                         <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] leading-relaxed pt-1">
                           {activeSelection.question.explanation}
@@ -2173,7 +2544,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830]">
                       <WhoAnsweredCorrectlyPanel
                         teams={teams}
-                        points={activeSelection.points}
+                        points={getEffectiveQuestionPoints(activeSelection.points, activeLifelines, 10000).effectivePoints}
                         disabled={Boolean(feedbackBanner)}
                         pendingChoice={pendingJudgmentChoice}
                         onSelectTeam={handleSelectWinnerTeam}
@@ -2210,16 +2581,10 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
               </button>
               <img
                 src={zoomedImageUrl}
-                alt={
-                  activeSelection.question.imageDescription || 'صورة السؤال مكبرة'
-                }
+                alt="معاينة الصورة مكبرة"
+                referrerPolicy="no-referrer"
                 className="max-h-[82dvh] max-w-[94vw] w-auto object-contain rounded-2xl border border-white/20 bg-[#FFFFFF] dark:bg-[#171E1A] p-2 shadow-2xl"
               />
-              {activeSelection.question.imageDescription && (
-                <p className="text-xs sm:text-sm text-white/90 text-center max-w-2xl">
-                  {activeSelection.question.imageDescription}
-                </p>
-              )}
             </div>
           </div>
         )}

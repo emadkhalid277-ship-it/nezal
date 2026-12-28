@@ -444,6 +444,8 @@ export async function handleCloudinarySignRequest(
       ? 'admin_category'
       : body.scope === 'user_question'
       ? 'user_question'
+      : body.scope === 'user_avatar'
+      ? 'user_avatar'
       : null;
   if (!scope) {
     sendJson(res, 400, {
@@ -486,6 +488,8 @@ export async function handleCloudinarySignRequest(
       ? `nizal/questions/${sanitizeSegment(body.folderHint, 'general')}`
       : scope === 'admin_category'
       ? `nizal/categories/${sanitizeSegment(body.folderHint, 'subcategories')}`
+      : scope === 'user_avatar'
+      ? `nizal/avatars/${sanitizeSegment(verifiedUser.uid, 'user', 128)}`
       : `nizal/user-questions/${sanitizeSegment(verifiedUser.uid, 'user', 128)}`;
 
   const prefix =
@@ -493,6 +497,8 @@ export async function handleCloudinarySignRequest(
       ? sanitizeSegment(body.questionIdHint, 'q')
       : scope === 'admin_category'
       ? sanitizeSegment(body.questionIdHint, 'cat')
+      : scope === 'user_avatar'
+      ? 'avatar'
       : 'uq';
   const publicId = `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
   const timestamp = Math.floor(Date.now() / 1000);

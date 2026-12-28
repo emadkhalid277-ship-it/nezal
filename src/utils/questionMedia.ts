@@ -34,10 +34,11 @@ export function inferQuestionMediaType(
     typeof q.audioUrl === 'string' &&
     (q.audioUrl.trim().startsWith('http://') ||
       q.audioUrl.trim().startsWith('https://'));
+  const trimmedImg = typeof q.imageUrl === 'string' ? q.imageUrl.trim() : '';
   const hasImage =
-    typeof q.imageUrl === 'string' &&
-    (q.imageUrl.trim().startsWith('http://') ||
-      q.imageUrl.trim().startsWith('https://'));
+    trimmedImg.startsWith('http://') ||
+    trimmedImg.startsWith('https://') ||
+    (trimmedImg.startsWith('/assets/') && !trimmedImg.includes('..'));
 
   if (q.mediaType === 'audio' && hasAudio) return 'audio';
   if (q.mediaType === 'image' && hasImage) return 'image';

@@ -39,6 +39,15 @@ import { CategoryCardArtwork } from '../components/CategoryCardArtwork';
 import { matchesSubcategoryQuestion } from '../services/questionService';
 import { isWalaKalimaCategory } from '../types/walaKalima';
 import { QUESTION_TIMER_PRESETS } from '../utils/timerDuration';
+import { MAX_LIFELINES_PER_TEAM, type LifelinesSettings } from '../types/lifelines';
+import {
+  LIFELINES_UPDATED_EVENT,
+  fetchLifelinesSettingsFromFirestore,
+  getActiveLifelinesForMode,
+  loadCachedLifelinesSettings,
+} from '../services/lifelinesService';
+import { TeamLifelinesPicker } from '../components/TeamLifelinesPicker';
+import { LifelineIcon } from '../components/LifelineIcon';
 
 interface CategorySelectionPageProps {
   teams: TeamConfig[];
@@ -145,6 +154,67 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
   const [isNavigating, setIsNavigating] = useState(false);
   const [comingSoonToast, setComingSoonToast] = useState<string | null>(null);
   const [playerInputs, setPlayerInputs] = useState<Record<string, string>>({});
+  const [lifelinesSettings, setLifelinesSettings] = useState<LifelinesSettings>(() =>
+    loadCachedLifelinesSettings()
+  );
+
+  useEffect(() => {
+    let mounted = true;
+    void fetchLifelinesSettingsFromFirestore({ force: false }).then((res) => {
+      if (mounted) setLifelinesSettings(res);
+    });
+    const onUpdated = () => setLifelinesSettings(loadCachedLifelinesSettings());
+    window.addEventListener(LIFELINES_UPDATED_EVENT, onUpdated);
+    return () => {
+      mounted = false;
+      window.removeEventListener(LIFELINES_UPDATED_EVENT, onUpdated);
+    };
+  }, []);
+
+  const localLifelines = useMemo(
+    () => getActiveLifelinesForMode(lifelinesSettings, 'local'),
+    [lifelinesSettings]
+  );
+
+  const requiredLifelinesPerTeam = Math.min(MAX_LIFELINES_PER_TEAM, localLifelines.length);
+  const validLifelineIds = useMemo(
+    () => new Set(localLifelines.map((l) => l.id)),
+    [localLifelines]
+  );
+  const lifelineByIdMap = useMemo(
+    () => new Map(localLifelines.map((l) => [l.id, l])),
+    [localLifelines]
+  );
+
+  const incompleteLifelineTeamsCount = useMemo(() => {
+    if (requiredLifelinesPerTeam === 0) return 0;
+    return teams.filter((t) => {
+      const uniqueValid = new Set(
+        (t.selectedLifelineIds || []).filter((id) => validLifelineIds.has(id))
+      );
+      return uniqueValid.size < requiredLifelinesPerTeam;
+    }).length;
+  }, [requiredLifelinesPerTeam, teams, validLifelineIds]);
+
+  const areAllTeamLifelinesComplete = incompleteLifelineTeamsCount === 0;
+
+  const handleTeamLifelinesChange = (teamId: string, nextIds: string[]) => {
+    if (isGameLocked) return;
+    onUpdateTeams(
+      teams.map((t) =>
+        t.id === teamId
+          ? {
+              ...t,
+              selectedLifelineIds: Array.from(new Set(nextIds)).slice(
+                0,
+                MAX_LIFELINES_PER_TEAM
+              ),
+            }
+          : t
+      )
+    );
+    setValidationMessage(null);
+  };
 
   const COMING_SOON_MESSAGE = 'هذه الفئة قادمة قريباً، ترقبوا!';
 
@@ -676,6 +746,28 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
           }» اختار (${incCount}/3) فقط.`
         );
         scrollToSection('step-subcategories');
+      }
+      return;
+    }
+
+    if (!isGameLocked && !areAllTeamLifelinesComplete) {
+      const incompleteIdx = teams.findIndex((t) => {
+        const uniqueValid = new Set(
+          (t.selectedLifelineIds || []).filter((id) => validLifelineIds.has(id))
+        );
+        return uniqueValid.size < requiredLifelinesPerTeam;
+      });
+      if (incompleteIdx >= 0) {
+        const incTeam = teams[incompleteIdx];
+        const incCount = new Set(
+          (incTeam.selectedLifelineIds || []).filter((id) => validLifelineIds.has(id))
+        ).size;
+        setValidationMessage(
+          `لا يمكن بدء الجولة قبل أن يختار كل فريق ${requiredLifelinesPerTeam} مساعدات تكتيكية. «${
+            incTeam.name || `الفريق ${incompleteIdx + 1}`
+          }» اختار (${incCount}/${requiredLifelinesPerTeam}) فقط.`
+        );
+        scrollToSection(`team-lifelines-${incTeam.id}`);
       }
       return;
     }
@@ -1667,7 +1759,9 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                   </h2>
                   <p className="text-xs text-[#52574E] dark:text-[#B5BFB7]">
                     {isGameLocked
-                      ? 'الجولة نشطة حالياً. جميع الفرق والفئات مقفلة لمنع التغيير أثناء اللعب.'
+                      ? 'الجولة نشطة حالياً. جميع الفرق والفئات والمساعدات مقفلة لمنع التغيير أثناء اللعب.'
+                      : localLifelines.length > 0
+                      ? `حدد عدد الفرق، سمّ كل فريق، واختر ${requiredLifelinesPerTeam} مساعدات تكتيكية من أصل ${localLifelines.length} لكل فريق قبل بدء الجولة.`
                       : 'حدد عدد الفرق، سمّ كل فريق، اختر لونه وأضف أسماء اللاعبين ومدة الإجابة.'}
                   </p>
                 </div>
@@ -1890,6 +1984,24 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                       )}
                     </div>
 
+                    {/* Team's 3 Tactical Lifelines Picker (6 choices, duplicates allowed across teams) */}
+                    {localLifelines.length > 0 && (
+                      <div id={`team-lifelines-${team.id}`} className="scroll-mt-24">
+                        <TeamLifelinesPicker
+                          lifelines={localLifelines}
+                          selectedIds={team.selectedLifelineIds || []}
+                          maxPicks={MAX_LIFELINES_PER_TEAM}
+                          disabled={isGameLocked}
+                          readOnlyMessage={isGameLocked ? 'مقفلة' : undefined}
+                          accentColor={team.color}
+                          teamLabel={team.name?.trim() || `الفريق ${index + 1}`}
+                          onChange={(nextIds) =>
+                            handleTeamLifelinesChange(team.id, nextIds)
+                          }
+                        />
+                      </div>
+                    )}
+
                     {/* Team Name & Color Picker Grid */}
                     <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
                       <div className="space-y-1.5">
@@ -2074,11 +2186,21 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                     .slice(0, SUBCATEGORIES_PER_TEAM)
                     .map((id) => subByIdMap.get(id)?.name)
                     .filter(Boolean);
+                  const teamLifelinePicks = Array.from(
+                    new Set(
+                      (t.selectedLifelineIds || []).filter((id) =>
+                        validLifelineIds.has(id)
+                      )
+                    )
+                  )
+                    .slice(0, requiredLifelinesPerTeam)
+                    .map((id) => lifelineByIdMap.get(id))
+                    .filter(Boolean);
 
                   return (
                     <div
                       key={t.id}
-                      className="p-3.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] space-y-1.5"
+                      className="p-3.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] space-y-2"
                     >
                       <div className="flex items-center justify-between gap-2">
                         <div className="flex items-center gap-2 min-w-0">
@@ -2099,6 +2221,52 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                           ? teamPicks.join(' · ')
                           : 'لم يتم اختيار الفئات بعد'}
                       </div>
+                      {localLifelines.length > 0 && (
+                        <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830] space-y-1.5">
+                          <div className="flex items-center justify-between text-[11px] font-bold">
+                            <span className="text-[#52574E] dark:text-[#B5BFB7] inline-flex items-center gap-1">
+                              <Sparkles className="w-3 h-3 text-[#F07842]" />
+                              <span>المساعدات:</span>
+                            </span>
+                            <span
+                              className={`font-mono tabular-nums ${
+                                teamLifelinePicks.length >= requiredLifelinesPerTeam
+                                  ? 'text-[#14543D] dark:text-[#5CE0A4]'
+                                  : 'text-[#C74E1C] dark:text-[#FF9E70]'
+                              }`}
+                            >
+                              {teamLifelinePicks.length}/{requiredLifelinesPerTeam}
+                            </span>
+                          </div>
+                          {teamLifelinePicks.length > 0 ? (
+                            <div className="flex flex-wrap gap-1">
+                              {teamLifelinePicks.map((life) => (
+                                <span
+                                  key={life!.id}
+                                  className="px-2 py-0.5 rounded-lg bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#D8DDD0] dark:border-[#2B3830] text-[10px] font-bold text-[#1B1F1C] dark:text-[#F1F4EE] inline-flex items-center gap-1"
+                                >
+                                  <span
+                                    className="w-3.5 h-3.5 rounded-sm flex items-center justify-center text-white shrink-0"
+                                    style={{
+                                      backgroundColor: life!.colorHex || '#14543D',
+                                    }}
+                                  >
+                                    <LifelineIcon
+                                      iconKey={life!.iconKey}
+                                      className="w-2.5 h-2.5"
+                                    />
+                                  </span>
+                                  <span>{life!.name}</span>
+                                </span>
+                              ))}
+                            </div>
+                          ) : (
+                            <p className="text-[10px] font-semibold text-[#C74E1C] dark:text-[#FF9E70]">
+                              لم يختر الفريق مساعداته بعد
+                            </p>
+                          )}
+                        </div>
+                      )}
                       <div className="text-[11px] text-[#666B62] dark:text-[#8E9A92] truncate">
                         {t.players.length > 0
                           ? t.players.join(' · ')
@@ -2114,7 +2282,7 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                   <Lock className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
                   <span>
                     ملاحظة: بمجرد الضغط على بدء التحدي، تُثبّت اختيارات الفرق
-                    والفئات طوال مدة المباراة.
+                    والفئات والمساعدات طوال مدة المباراة.
                   </span>
                 </div>
               )}
@@ -2138,6 +2306,22 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
                   >
                     <Lock className="w-4 h-4 text-[#F07842]" />
                     <span>العودة إلى لوحة اللعب (الجولة مقفلة)</span>
+                  </button>
+                ) : isAllTeamsComplete && !areAllTeamLifelinesComplete ? (
+                  <button
+                    type="button"
+                    onClick={handleStartChallenge}
+                    className="w-full sm:w-auto min-h-[50px] px-6 sm:px-8 py-3.5 text-sm font-bold text-[#FFFFFF] bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2C312D] rounded-xl transition-colors flex items-center justify-center gap-2.5 cursor-pointer"
+                  >
+                    <Sparkles className="w-4 h-4 text-[#F07842]" />
+                    <span>
+                      اختر {requiredLifelinesPerTeam} مساعدات لكل فريق (
+                      {incompleteLifelineTeamsCount}{' '}
+                      {incompleteLifelineTeamsCount === 1
+                        ? 'فريق متبقٍ'
+                        : 'فرق متبقية'}
+                      )
+                    </span>
                   </button>
                 ) : isAllTeamsComplete ? (
                   <button
@@ -2212,6 +2396,15 @@ export const CategorySelectionPage: React.FC<CategorySelectionPageProps> = ({
               >
                 <Play className="w-3.5 h-3.5 fill-current" />
                 <span>العودة للوحة</span>
+              </button>
+            ) : isAllTeamsComplete && !areAllTeamLifelinesComplete ? (
+              <button
+                type="button"
+                onClick={handleStartChallenge}
+                className="min-h-[44px] px-3.5 rounded-xl bg-[#1B1F1C] dark:bg-[#26322B] text-white text-xs font-bold flex items-center gap-1.5 shrink-0 cursor-pointer"
+              >
+                <Sparkles className="w-3.5 h-3.5 text-[#F07842]" />
+                <span>المساعدات ({incompleteLifelineTeamsCount})</span>
               </button>
             ) : isAllTeamsComplete ? (
               <button

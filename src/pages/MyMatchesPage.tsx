@@ -15,12 +15,15 @@ import {
   X,
   Filter,
   RotateCcw,
+  UserCircle,
 } from 'lucide-react';
+import { SubcategoryItem } from '../types/game';
 import { UserGameMatch, MatchMode, MatchStatus } from '../types/match';
 import {
   deleteMatchRecord,
   fetchAllMatchesForUser,
 } from '../services/matchService';
+import { syncMyProfileStats } from '../services/profileService';
 import { UserMatchesStats } from '../components/UserMatchesStats';
 import {
   AlertBanner,
@@ -33,16 +36,20 @@ import {
 
 interface MyMatchesPageProps {
   user: User | null;
+  subcategories?: SubcategoryItem[];
   onOpenAuthModal: () => void;
   onResumeMatch: (match: UserGameMatch) => void;
   onNavigateHome: () => void;
+  onOpenMyProfile?: () => void;
 }
 
 export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
   user,
+  subcategories = [],
   onOpenAuthModal,
   onResumeMatch,
   onNavigateHome,
+  onOpenMyProfile,
 }) => {
   const [matches, setMatches] = useState<UserGameMatch[]>([]);
   const [loading, setLoading] = useState(true);
@@ -56,6 +63,15 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
 
+  const subcategoryNameMap = useMemo(() => {
+    const map = new Map<string, string>();
+    subcategories.forEach((s) => {
+      if (s.id) map.set(s.id, s.name);
+      if (s.name) map.set(s.name, s.name);
+    });
+    return map;
+  }, [subcategories]);
+
   useEffect(() => {
     if (!user) {
       setLoading(false);
@@ -65,13 +81,18 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
     setLoading(true);
     setActionError(null);
     fetchAllMatchesForUser(user.uid)
-      .then((data) => setMatches(data))
+      .then((data) => {
+        setMatches(data);
+        syncMyProfileStats(user, data, {
+          resolveCategoryName: (token) => subcategoryNameMap.get(token) || token,
+        }).catch(() => {});
+      })
       .catch((err) => {
         console.error('Failed to load user matches:', err);
         setActionError('تعذر تحميل سجل المباريات. يرجى إعادة المحاولة.');
       })
       .finally(() => setLoading(false));
-  }, [user]);
+  }, [user, subcategoryNameMap]);
 
   const confirmDeleteMatch = async () => {
     if (!user || !confirmDeleteId) return;
@@ -225,13 +246,25 @@ export const MyMatchesPage: React.FC<MyMatchesPageProps> = ({
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={onNavigateHome}
-          className="min-h-[44px] sm:min-h-[40px] px-4 py-2 text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] transition-colors cursor-pointer"
-        >
-          العودة للرئيسية
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {onOpenMyProfile && (
+            <button
+              type="button"
+              onClick={onOpenMyProfile}
+              className="min-h-[44px] sm:min-h-[40px] px-4 py-2 text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/25 dark:border-[#5CE0A4]/30 rounded-xl hover:bg-[#DDECE4] dark:hover:bg-[#1B4232] inline-flex items-center gap-1.5 transition-colors cursor-pointer"
+            >
+              <UserCircle className="w-4 h-4 text-[#F07842]" />
+              <span>ملفي الشخصي</span>
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onNavigateHome}
+            className="min-h-[44px] sm:min-h-[40px] px-4 py-2 text-xs font-bold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl hover:bg-[#F7F8F1] dark:hover:bg-[#232D27] transition-colors cursor-pointer"
+          >
+            العودة للرئيسية
+          </button>
+        </div>
       </div>
 
       {/* Error alert if any */}

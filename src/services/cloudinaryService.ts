@@ -8,7 +8,8 @@ import {
 export type CloudinaryUploadScope =
   | 'admin_question'
   | 'admin_category'
-  | 'user_question';
+  | 'user_question'
+  | 'user_avatar';
 
 interface CloudinarySignResponse {
   cloudName: string;

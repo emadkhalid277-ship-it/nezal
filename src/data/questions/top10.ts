@@ -1,5 +1,6 @@
 import type { TriviaQuestion } from '../../types/game.ts';
 import { TOP10_EXPANSION_QUESTIONS } from './top10Expansion.ts';
+import { WAVE6_TOP10_QUESTIONS } from './availableExpansion/wave6Top10.ts';
 
 export const TOP10_QUESTIONS: TriviaQuestion[] = [
   {
@@ -1662,5 +1663,6 @@ export const TOP10_QUESTIONS: TriviaQuestion[] = [
     ],
   },
   ...TOP10_EXPANSION_QUESTIONS,
+  ...WAVE6_TOP10_QUESTIONS,
 ];
 

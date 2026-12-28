@@ -1,4 +1,5 @@
-import React from 'react';
+import React, { useState } from 'react';
+import type { User } from 'firebase/auth';
 import {
   MessageCircle,
   Mail,
@@ -6,13 +7,20 @@ import {
   ArrowRight,
   Settings,
   ExternalLink,
+  Flag,
+  Send,
+  CheckCircle2,
 } from 'lucide-react';
 import { ContactSettings, PageView } from '../types/game';
+import { REPORT_DETAILS_MAX_LEN, UserReportType } from '../types/reports';
+import { submitUserReport } from '../services/reportService';
 
 interface ContactPageProps {
   contactSettings: ContactSettings;
   isAdmin: boolean;
   onNavigate: (page: PageView) => void;
+  user?: User | null;
+  onOpenAuthModal?: () => void;
 }
 
 function formatWhatsAppHref(raw: string): string {
@@ -32,7 +40,35 @@ export const ContactPage: React.FC<ContactPageProps> = ({
   contactSettings,
   isAdmin,
   onNavigate,
+  user = null,
+  onOpenAuthModal,
 }) => {
+  const [reportType, setReportType] = useState<UserReportType>('bug');
+  const [reportDetails, setReportDetails] = useState('');
+  const [submittingReport, setSubmittingReport] = useState(false);
+  const [submittedReportId, setSubmittedReportId] = useState<string | null>(null);
+  const [reportError, setReportError] = useState<string | null>(null);
+
+  const handleSubmitContactReport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !reportDetails.trim() || submittingReport) return;
+    setSubmittingReport(true);
+    setReportError(null);
+    try {
+      const saved = await submitUserReport(user, {
+        type: reportType,
+        details: reportDetails.trim(),
+        pageContext: 'contact',
+      });
+      setSubmittedReportId(saved.id);
+      setReportDetails('');
+    } catch (err: any) {
+      setReportError(err?.message || 'تعذر إرسال البلاغ حالياً.');
+    } finally {
+      setSubmittingReport(false);
+    }
+  };
+
   const whatsappHref = formatWhatsAppHref(contactSettings.whatsappUrl);
   const emailHref = contactSettings.emailAddress.trim()
     ? `mailto:${contactSettings.emailAddress.trim()}`
@@ -232,6 +268,109 @@ export const ContactPage: React.FC<ContactPageProps> = ({
                 </button>
               )}
             </div>
+          )}
+        </div>
+
+        {/* Direct In-App Report / Issue Form */}
+        <div className="pt-6 border-t border-[#E5E8DD] dark:border-[#2B3830] space-y-4">
+          <div className="flex items-center gap-2 text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+            <Flag className="w-4 h-4 text-[#F07842]" />
+            <span>إرسال بلاغ أو مشكلة مباشرة لفريق الإشراف</span>
+          </div>
+
+          {submittedReportId ? (
+            <div className="p-4 rounded-2xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/30 dark:border-[#5CE0A4]/30 flex flex-wrap items-center justify-between gap-3 text-sm text-[#14543D] dark:text-[#5CE0A4]">
+              <div className="flex items-center gap-2.5 font-bold">
+                <CheckCircle2 className="w-5 h-5 shrink-0" />
+                <span>
+                  وصل بلاغك إلى لوحة المشرف بنجاح! رقم المرجع:{' '}
+                  <span className="font-mono tabular-nums" dir="ltr">
+                    {submittedReportId}
+                  </span>
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={() => setSubmittedReportId(null)}
+                className="min-h-[38px] px-3.5 py-1.5 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#14543D]/25 text-xs font-bold cursor-pointer"
+              >
+                إرسال بلاغ آخر
+              </button>
+            </div>
+          ) : (
+            <form
+              onSubmit={(e) => void handleSubmitContactReport(e)}
+              className="p-5 rounded-2xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] space-y-4"
+            >
+              {!user && (
+                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/50 text-xs font-bold text-amber-900 dark:text-amber-200">
+                  <span>سجّل دخولك ليصل بلاغك مباشرة إلى لوحة المشرف.</span>
+                  {onOpenAuthModal && (
+                    <button
+                      type="button"
+                      onClick={onOpenAuthModal}
+                      className="min-h-[36px] px-3 py-1 rounded-lg bg-[#14543D] text-white cursor-pointer"
+                    >
+                      تسجيل الدخول
+                    </button>
+                  )}
+                </div>
+              )}
+
+              {reportError && (
+                <div className="p-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800/60 text-xs font-bold text-rose-800 dark:text-rose-200">
+                  {reportError}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
+                {[
+                  { id: 'bug' as const, label: 'مشكلة تقنية' },
+                  { id: 'question' as const, label: 'بلاغ عن سؤال' },
+                  { id: 'suggestion' as const, label: 'اقتراح تحسين' },
+                ].map((opt) => (
+                  <button
+                    key={opt.id}
+                    type="button"
+                    onClick={() => setReportType(opt.id)}
+                    className={`min-h-[42px] px-3 py-2 rounded-xl text-xs font-bold border transition-colors cursor-pointer ${
+                      reportType === opt.id
+                        ? 'bg-[#14543D] text-white border-[#14543D]'
+                        : 'bg-[#FFFFFF] dark:bg-[#171E1A] text-[#1B1F1C] dark:text-[#F1F4EE] border-[#E5E8DD] dark:border-[#2B3830]'
+                    }`}
+                  >
+                    {opt.label}
+                  </button>
+                ))}
+              </div>
+
+              <textarea
+                rows={3}
+                required
+                minLength={5}
+                maxLength={REPORT_DETAILS_MAX_LEN}
+                value={reportDetails}
+                onChange={(e) =>
+                  setReportDetails(e.target.value.slice(0, REPORT_DETAILS_MAX_LEN))
+                }
+                placeholder="اشرح المشكلة أو البلاغ بوضوح..."
+                className="w-full px-3.5 py-2.5 rounded-xl bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] text-sm text-[#1B1F1C] dark:text-[#F1F4EE] focus:outline-none focus:border-[#F07842]"
+              />
+
+              <div className="flex items-center justify-between gap-2">
+                <span className="text-[11px] font-mono tabular-nums text-[#666B62] dark:text-[#8E9A92]">
+                  {reportDetails.length} / {REPORT_DETAILS_MAX_LEN}
+                </span>
+                <button
+                  type="submit"
+                  disabled={!user || submittingReport}
+                  className="min-h-[44px] px-5 py-2 rounded-xl bg-[#F07842] hover:bg-[#D9632E] disabled:opacity-55 text-white text-xs sm:text-sm font-bold inline-flex items-center gap-2 cursor-pointer transition-colors"
+                >
+                  <Send className="w-4 h-4" />
+                  <span>{submittingReport ? 'جاري الإرسال...' : 'إرسال إلى لوحة المشرف'}</span>
+                </button>
+              </div>
+            </form>
           )}
         </div>
       </div>

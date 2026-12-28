@@ -43,10 +43,12 @@ service cloud.firestore {
       return isSignedIn() && (request.auth.token.email_verified == true || request.auth.token.firebase.sign_in_provider == 'google.com');
     }
 
-    // المشرف: إما بريدك الإلكتروني المعتمد أو مسجل في جدول admins
+    // المشرف: إما بريدك الإلكتروني المعتمد (مع تجاهل حالة الأحرف) أو مسجل في جدول admins
     function isAdmin() {
-      return isSignedIn() && (
-        request.auth.token.email == 'emadkhalid277@gmail.com' ||
+      return isVerifiedUser() && (
+        ('email' in request.auth.token &&
+          request.auth.token.email is string &&
+          request.auth.token.email.lower() == 'emadkhalid277@gmail.com') ||
         exists(/databases/$(database)/documents/admins/$(request.auth.uid))
       );
     }
@@ -60,7 +62,6 @@ service cloud.firestore {
 
     // 3. جدول المستخدمين وتسجيل الدخول (users)
     match /users/{userId} {
-      // المستخدم يقرأ ويحدث ملفه الشخصي، والمشرف يمكنه قراءة جميع المستخدمين
       allow get: if isSignedIn() && (request.auth.uid == userId || isAdmin());
       allow list: if isAdmin();
       allow create, update: if isSignedIn() && request.auth.uid == userId;
@@ -68,11 +69,11 @@ service cloud.firestore {
     }
 
     // 4. جدول جلسات وسجلات اللعب (gameSessions)
+    // ملاحظة: النسخة الكاملة والصارمة للتحقق من الحقول موجودة داخل ملف firestore.rules في المشروع
     match /gameSessions/{sessionId} {
-      allow get, list: if true;
-      allow create: if true;
-      allow update: if true;
-      allow delete: if isAdmin();
+      allow get, list: if isAdmin() || isSignedIn();
+      allow create, update: if isSignedIn() || isAdmin();
+      allow delete: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
     }
 
     // 5. الفئات الرئيسية (mainCategories)
@@ -89,41 +90,60 @@ service cloud.firestore {
 
     // 7. بنك الأسئلة (questions)
     match /questions/{questionId} {
-      allow get: if isValidId(questionId);
-      allow list: if true;
-      allow create: if isValidId(questionId) && (isAdmin() || (incoming().authorId == 'system' && incoming().status == 'pending'));
-      allow update, delete: if isValidId(questionId) && isAdmin();
+      allow get, list: if true;
+      allow create: if isAdmin() || (incoming().authorId == 'system' && incoming().status == 'pending');
+      allow update, delete: if isAdmin();
     }
 
-    // 8. إعدادات المنصة والتواصل (settings)
+    // 8. إعدادات المنصة والتواصل والمكافآت والمساعدات التكتيكية (settings: contact, point_steal, question_dedup, visual_effects, rewards, leaderboard, lifelines)
+    // يدعم settings/rewards حقول customItems و customChallenges (حتى 40 عنصراً لكل منهما)
+    // يدعم settings/lifelines حقول enabled و maxPerQuestion (1–5) و items (حتى 20 مساعدة)
     match /settings/{settingId} {
       allow get, list: if true;
       allow create, update: if isAdmin();
       allow delete: if false;
     }
 
-    // 9. غرف اللعب عن بُعد (gameRooms)
+    // 9. بلاغات اللاعبين والمشاكل (userReports)
+    // يجب وضع isAdmin() أولاً لضمان وصول لوحة المشرف لجميع البلاغات
+    match /userReports/{reportId} {
+      allow get, list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid && incoming().status == 'open';
+      allow update, delete: if isAdmin();
+    }
+
+    // 10. غرف اللعب عن بُعد (gameRooms) وملخص الغرف العامة (publicRooms)
     match /gameRooms/{roomId} {
-      allow get, list: if true;
-      allow create, update: if true;
+      allow get, list: if isSignedIn();
+      allow create, update: if isSignedIn() || isAdmin();
       allow delete: if isAdmin();
     }
-
-    // 10. سجل المباريات والتقدم (userGameMatches)
-    match /userGameMatches/{matchId} {
-      allow get: if isValidId(matchId) && (isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid));
-      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
-      allow create: if isSignedIn() && isValidId(matchId) && incoming().userId == request.auth.uid;
-      allow update, delete: if isValidId(matchId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+    match /publicRooms/{roomCode} {
+      allow get, list: if isSignedIn();
+      allow create, update, delete: if isSignedIn() || isAdmin();
     }
 
-    // 11. نظام الأصدقاء والحضور والدعوات والإشعارات
-    // (ملاحظة: النسخة الكاملة والصارمة لقواعد الأمان موجودة في ملف firestore.rules داخل المشروع)
+    // 11. سجل المباريات والتقدم (userGameMatches)
+    match /userGameMatches/{matchId} {
+      allow get, list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isSignedIn() && incoming().userId == request.auth.uid;
+      allow update, delete: if isAdmin() || (isSignedIn() && existing().userId == request.auth.uid);
+    }
+
+    // 12. الملفات الشخصية ولوحة المتصدرين والمكافآت المثبتة والتحديات اليومية
+    // إعدادات لوحة المتصدرين (إضافة/إخفاء/حظر أسماء ودمج الأسماء المكررة): /settings/leaderboard
+    // يدعم hideFromLeaderboard لإخفاء حسابات المشرفين أو الحسابات الآلية من لوحة المتصدرين
+    // يدعم rewards: xp, level, rewardPoints, claimedAchievementIds, unlockedRewardIds,
+    // equippedTitleId, equippedFrameId, pinnedBadgeIds (حتى 3), dailyChallengeKey, claimedDailyIds (حتى 10), updatedAt
     match /playerProfiles/{userId} {
       allow get, list: if isSignedIn();
-      allow create, update: if isSignedIn() && request.auth.uid == userId;
+      allow create: if isSignedIn() && request.auth.uid == userId;
+      allow update: if (isSignedIn() && request.auth.uid == userId) ||
+        (isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['rewards', 'hideFromLeaderboard', 'updatedAt']));
       allow delete: if isAdmin();
     }
+
+    // 13. نظام الأصدقاء والحظر والدعوات والإشعارات
     match /userBlocks/{blockId} {
       allow get: if isSignedIn() && (blockId.matches('^' + request.auth.uid + '_.*') || blockId.matches('.*_' + request.auth.uid + '$'));
       allow list: if isSignedIn() && resource.data.blockerUid == request.auth.uid;
@@ -150,11 +170,18 @@ service cloud.firestore {
       allow create: if isSignedIn() && incoming().actorUid == request.auth.uid;
       allow update, delete: if isSignedIn() && existing().userId == request.auth.uid;
     }
+
+    // 14. سجل الأسئلة التي شاهدها اللاعب لمنع التكرار (userSeenQuestions)
+    match /userSeenQuestions/{recordId} {
+      allow get, list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create, update: if isSignedIn() && incoming().userId == request.auth.uid;
+      allow delete: if isAdmin();
+    }
   }
 }
 ```
 
-4. اضغط على زر **«نشر» (Publish)** في أعلى يمين الصفحة داخل Firebase.
+> **مهم:** الملف المرجعي الكامل والصارم مع جميع دوال التحقق من الحقول هو `/firestore.rules`، وهو الذي يُنشر مباشرة إلى Firebase عبر أداة النشر.
 
 ---
 
@@ -183,7 +210,8 @@ service cloud.firestore {
 
 ## البيانات المحفوظة في الفايرستور تلقائياً:
 
-- **الأسئلة والبنك**: كل الأسئلة الـ 1938 والفئات تخزن في `/questions` و `/subcategories` و `/mainCategories`.
-- **ملفات اللاعبين والمشرفين**: عند تسجيل الدخول، يتم إنشاء ملف المستخدم وتحديث وقت الدخول تلقائياً في `/users/{userId}`.
-- **إعدادات التواصل**: رقم الواتساب والبريد وروابط التواصل تخزن في `/settings/contact`.
-- **المباريات وسجل التحديات**: نتائج المباريات والفرق الفائزة تُحفظ في `/gameSessions`.
+- **الأسئلة والفئات**: تُخزّن في `/questions` و `/subcategories` و `/mainCategories`.
+- **ملفات اللاعبين ولوحة المتصدرين والمكافآت**: تُحفظ في `/playerProfiles/{userId}` شاملاً الإحصائيات، الإطارات والألقاب المفعّلة، العناصر المثبتة (حتى 3)، وحالة التحديات اليومية.
+- **إعدادات المنصة والتواصل والمكافآت**: تُخزّن في `/settings/contact` و `/settings/rewards` (مع الإطارات والجوائز والتحديات المخصصة).
+- **البلاغات والمشاكل**: تصل مباشرة إلى لوحة المشرف من `/userReports`.
+- **المباريات والغرف العامة**: نتائج المباريات في `/userGameMatches` و `/gameSessions` والغرف المتاحة في `/publicRooms`.

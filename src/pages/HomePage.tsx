@@ -13,8 +13,10 @@ import {
   Play,
   BookOpen,
   QrCode,
-  History,
-  ListPlus,
+  ListOrdered,
+  Sparkles,
+  Award,
+  Share2,
 } from 'lucide-react';
 import { motion, MotionConfig, useReducedMotion } from 'motion/react';
 import { MainCategoryMeta, PageView, SubcategoryItem } from '../types/game';
@@ -25,6 +27,13 @@ import {
   MAIN_CATEGORIES,
 } from '../data/categoriesAndSeed';
 import { getAdaptiveCategorySurface, useThemeMode } from '../services/themeService';
+import { PWAInstallButton } from '../components/PWAInstallButton';
+import {
+  fetchLifelinesSettingsFromFirestore,
+  getActiveLifelinesForMode,
+  LIFELINES_UPDATED_EVENT,
+  loadCachedLifelinesSettings,
+} from '../services/lifelinesService';
 
 interface HomePageProps {
   onStartCategorySelection: () => void;
@@ -89,6 +98,37 @@ export const HomePage: React.FC<HomePageProps> = ({
   }>({ colIndex: 0, points: 300 });
 
   const [updatesTab, setUpdatesTab] = useState<'all' | 'features' | 'categories'>('all');
+  const [activeLifelinesCount, setActiveLifelinesCount] = useState<number>(() => {
+    const cached = loadCachedLifelinesSettings();
+    return cached.enabled ? cached.items.filter((i) => i.isActive).length : 0;
+  });
+
+  React.useEffect(() => {
+    const refreshLifelinesCount = () => {
+      const cached = loadCachedLifelinesSettings();
+      const total = new Set([
+        ...getActiveLifelinesForMode(cached, 'local').map((i) => i.id),
+        ...getActiveLifelinesForMode(cached, 'online').map((i) => i.id),
+      ]).size;
+      setActiveLifelinesCount(total);
+    };
+    refreshLifelinesCount();
+    if (isOnline) {
+      void fetchLifelinesSettingsFromFirestore({ force: false }).then((res) => {
+        const total = new Set([
+          ...getActiveLifelinesForMode(res, 'local').map((i) => i.id),
+          ...getActiveLifelinesForMode(res, 'online').map((i) => i.id),
+        ]).size;
+        setActiveLifelinesCount(total);
+      });
+    }
+    window.addEventListener(LIFELINES_UPDATED_EVENT, refreshLifelinesCount);
+    window.addEventListener('storage', refreshLifelinesCount);
+    return () => {
+      window.removeEventListener(LIFELINES_UPDATED_EVENT, refreshLifelinesCount);
+      window.removeEventListener('storage', refreshLifelinesCount);
+    };
+  }, [isOnline]);
 
   const visibleMainCategories = useMemo(
     () =>
@@ -217,37 +257,6 @@ export const HomePage: React.FC<HomePageProps> = ({
   }, [subcategories, visibleMainCategories]);
 
   const latestFeatures = useMemo(() => {
-    const builtinMainIds = new Set(MAIN_CATEGORIES.map((m) => m.id));
-    const comingSoonMainIds = new Set(
-      visibleMainCategories.filter((m) => m.isComingSoon).map((m) => m.id)
-    );
-    const playableSubs = subcategories.filter(
-      (s) =>
-        s.isActive &&
-        !s.isDeleted &&
-        !s.isComingSoon &&
-        !(s.mainCategoryId && comingSoonMainIds.has(s.mainCategoryId))
-    );
-
-    const walaKalimaMain = visibleMainCategories.find(
-      (m) => m.id === 'main-wala-kalima' && !m.isComingSoon
-    );
-    const top10Subs = playableSubs.filter((s) =>
-      /(توب\s*10|top\s*10|top10)/i.test(
-        `${s.id} ${s.name} ${s.mainCategory} ${s.mainCategoryId}`
-      )
-    );
-    const top10MainId = top10Subs[0]?.mainCategoryId || null;
-
-    const customMains = visibleMainCategories
-      .filter((m) => !m.isComingSoon && !builtinMainIds.has(m.id))
-      .sort((a, b) => {
-        const tsA = Date.parse(a.updatedAt || '') || 0;
-        const tsB = Date.parse(b.updatedAt || '') || 0;
-        return tsB - tsA;
-      });
-    const newestCustomMain = customMains[0] || null;
-
     const cards: Array<{
       id: string;
       kicker: string;
@@ -257,130 +266,58 @@ export const HomePage: React.FC<HomePageProps> = ({
       icon: typeof Radio;
       featured: boolean;
       onAction: () => void;
-    }> = [];
-
-    if (top10Subs.length > 0) {
-      cards.push({
-        id: 'top10-mode',
-        kicker: 'نمط لعب جديد · Top 10',
-        title: 'تحدي «توب 10» وإنهاء السؤال المبكر',
+    }> = [
+      {
+        id: 'tactical-lifelines',
+        kicker:
+          activeLifelinesCount > 0
+            ? `تحديث جديد · ${activeLifelinesCount} مساعدات مفعّلة`
+            : 'تحديث اللعب التكتيكي الجديد',
+        title: 'المساعدات التكتيكية ومضاعفة النقاط',
         description:
-          'خمنوا إجابات القائمة المرتبة واجمعوا نقاطاً أعلى للإجابات الأندر، مع خيار «إنهاء السؤال» لكشف الإجابات المتبقية وحسم الجولة في أي وقت.',
-        actionLabel: 'استكشف فئات توب 10',
+          'فعّل مساعدات مثل مضاعفة النقاط، تجميد المؤقت، التلميحات الذكية، وحماية الدور داخل اللعب المحلي وغرف الأونلاين مع تحكم كامل للمشرف.',
+        actionLabel: 'ابدأ تحدياً جديداً',
+        icon: Sparkles,
+        featured: true,
+        onAction: () => onStartCategorySelection(),
+      },
+      {
+        id: 'unified-leaderboard',
+        kicker: 'نظام التصنيف والمنافسة',
+        title: 'لوحة المتصدرين الشاملة (أونلاين + أوفلاين)',
+        description:
+          'تُحتسب نقاط المتصدرين ومستوى الخبرة من مباريات الأونلاين واللعب المحلي معاً، مع عرض الإطار واللقب والشارات المثبّتة لكل لاعب.',
+        actionLabel: 'عرض المتصدرين',
         icon: Trophy,
-        featured: true,
-        onAction: () => {
-          if (top10MainId && onSelectMainCategory) {
-            onSelectMainCategory(top10MainId);
-          } else {
-            onStartCategorySelection();
-          }
-        },
-      });
-    } else {
-      cards.push({
-        id: 'public-rooms',
-        kicker: 'اللعب الجماعي المباشر',
-        title: 'الغرف العامة والتفاعلات السريعة',
-        description:
-          'تصفّح الغرف المفتوحة وانضم بنقرة واحدة، وعدّل اسمك الظاهر، وتفاعل مع خصمك أثناء الجولة عبر رموز التفاعل الفورية.',
-        actionLabel: 'استعراض الغرف العامة',
-        icon: Radio,
-        featured: true,
-        onAction: () => onNavigate?.('online_multiplayer'),
-      });
-    }
-
-    if (top10Subs.length > 0) {
-      cards.push({
-        id: 'public-rooms',
-        kicker: 'اللعب الجماعي المباشر',
-        title: 'الغرف العامة والتفاعلات السريعة',
-        description:
-          'تصفّح الغرف المفتوحة وانضم بنقرة واحدة، وتفاعل مع خصمك أثناء الجولة مع مزامنة فورية لأسئلة Top 10 وولا كلمة.',
-        actionLabel: 'استعراض الغرف العامة',
-        icon: Radio,
         featured: false,
-        onAction: () => onNavigate?.('online_multiplayer'),
-      });
-    }
-
-    if (newestCustomMain) {
-      cards.push({
-        id: `custom-main-${newestCustomMain.id}`,
-        kicker: 'فئة رئيسية مضافة حديثاً',
-        title: `ميادين «${newestCustomMain.name}» جاهزة للتحدي`,
+        onAction: () => onNavigate?.('leaderboard'),
+      },
+      {
+        id: 'daily-challenges-rewards',
+        kicker: 'المكافآت والتخصيص',
+        title: 'تحديات يومية، إطارات وأوسمة مثبّتة',
         description:
-          newestCustomMain.description ||
-          newestCustomMain.tagline ||
-          `تصفح أحدث الفئات الفرعية والأسئلة المضافة ضمن قسم ${newestCustomMain.name}.`,
-        actionLabel: `العب في ${newestCustomMain.name}`,
-        icon: Layers,
+          'أنجز 3 تحديات متجددة يومياً لجمع نقاط وخبرة إضافية، وافتح إطارات وألقاباً مخصصة وثبّت أبرز 3 شارات في ملفك الشخصي.',
+        actionLabel: 'افتح الإنجازات والجوائز',
+        icon: Award,
         featured: false,
-        onAction: () => {
-          if (onSelectMainCategory) {
-            onSelectMainCategory(newestCustomMain.id);
-          } else {
-            onStartCategorySelection();
-          }
-        },
-      });
-    }
-
-    if (walaKalimaMain) {
-      cards.push({
-        id: 'wala-kalima-qr',
-        kicker: 'تحدي الموبايل والتلفاز',
-        title: 'وضع «ولا كلمة» عبر رمز QR',
+        onAction: () => onNavigate?.('achievements'),
+      },
+      {
+        id: 'xp-share-offline-sync',
+        kicker: 'النتائج والمزامنة التلقائية',
+        title: 'تفصيل الخبرة ومشاركة النتيجة والمزامنة',
         description:
-          'امسح الرمز بجوالك لتظهر لك الكلمة السرية والممنوعات مع مؤقت متزامن وإدارة فورية للتخمينات الصحيحة والتخطي.',
-        actionLabel: 'جرّب فئات ولا كلمة',
-        icon: QrCode,
+          'شاهد تفصيل نقاط الخبرة المكتسبة في نهاية كل مواجهة وشارك ملخصها فوراً، بينما تُزامَن المباريات الأوفلاين تلقائياً عند عودة الاتصال.',
+        actionLabel: 'عرض مبارياتي والإحصائيات',
+        icon: Share2,
         featured: false,
-        onAction: () => {
-          if (onSelectMainCategory) {
-            onSelectMainCategory(walaKalimaMain.id);
-          } else {
-            onStartCategorySelection();
-          }
-        },
-      });
-    }
+        onAction: () => onNavigate?.('my_matches'),
+      },
+    ];
 
-    cards.push({
-      id: 'match-history',
-      kicker: 'تحليل الأداء والمواجهات',
-      title: 'لوحة إحصائيات اللاعب وسجل المباريات',
-      description:
-        'استعرض رسومك البيانية، نسب الحسم، أكثر الفئات لعباً، وارجع إلى مبارياتك المحفوظة لاستكمالها في أي وقت.',
-      actionLabel: 'عرض مبارياتي والإحصائيات',
-      icon: History,
-      featured: false,
-      onAction: () => onNavigate?.('my_matches'),
-    });
-
-    if (cards.length < 4) {
-      cards.push({
-        id: 'custom-lists',
-        kicker: 'تخصيص المحتوى',
-        title: 'قوائم الأسئلة الخاصة والأصدقاء',
-        description:
-          'أنشئ قوائم أسئلتك الخاصة لجلسات العائلة والأصدقاء، وشارك التحدي مع قائمتك في ثوانٍ.',
-        actionLabel: 'افتح قوائمي',
-        icon: ListPlus,
-        featured: false,
-        onAction: () => onNavigate?.('my_lists'),
-      });
-    }
-
-    return cards.slice(0, 4);
-  }, [
-    visibleMainCategories,
-    subcategories,
-    onNavigate,
-    onSelectMainCategory,
-    onStartCategorySelection,
-  ]);
+    return cards;
+  }, [activeLifelinesCount, onNavigate, onStartCategorySelection]);
 
   const heroBoardCategories = useMemo(() => {
     const playable = visibleMainCategories.filter((m) => !m.isComingSoon);
@@ -604,6 +541,8 @@ export const HomePage: React.FC<HomePageProps> = ({
                             )}
                         </>
                       )}
+
+                      <PWAInstallButton variant="inline" />
                     </div>
 
                     <div className="text-[#666B62] dark:text-[#8E9A92] font-semibold tabular-nums whitespace-nowrap">
@@ -887,6 +826,74 @@ export const HomePage: React.FC<HomePageProps> = ({
                   </motion.div>
                 );
               })}
+            </div>
+
+            {/* Special Game Modes Sub-section: Top 10 & Wala Kalima */}
+            <div className="pt-2 space-y-4">
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <h3 className="font-display text-lg sm:text-xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                  أنماط التحدي الخاصة داخل اللوحة
+                </h3>
+                <span className="text-xs font-bold text-[#52574E] dark:text-[#B5BFB7]">
+                  تندمج مع نفس النقاط والفرق (100–500)
+                </span>
+              </div>
+
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 sm:gap-5">
+                {/* Top 10 Mini-Guide */}
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#14543D]/50 dark:hover:border-[#5CE0A4]/45 rounded-2xl p-5 sm:p-6 space-y-3.5 transition-colors">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-10 h-10 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4] border border-[#14543D]/20 dark:border-[#5CE0A4]/30 flex items-center justify-center shrink-0">
+                        <ListOrdered className="w-5 h-5" />
+                      </span>
+                      <div>
+                        <div className="text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4]">
+                          تحدي القائمة المرتبة
+                        </div>
+                        <h4 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                          كيف تلعب «توب 10» (Top 10)؟
+                        </h4>
+                      </div>
+                    </div>
+                    <span className="font-mono text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#14543D] dark:text-[#5CE0A4] shrink-0">
+                      10 إجابات
+                    </span>
+                  </div>
+                  <ul className="space-y-1.5 text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
+                    <li>• تتناوب الفرق على تخمين إجابة واحدة في كل دور من القائمة المخفية.</li>
+                    <li>• المركز #1 يمنح نقطة واحدة والمركز #10 يمنح 10 نقاط داخلية (الأندر أعلى نقاطاً).</li>
+                    <li>• يمكنك ضغط «إنهاء السؤال» مبكراً؛ والفائز بالنقاط الداخلية يحصد كامل قيمة الخانة الأصلية.</li>
+                  </ul>
+                </div>
+
+                {/* Wala Kalima Mini-Guide */}
+                <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] hover:border-[#F07842]/50 rounded-2xl p-5 sm:p-6 space-y-3.5 transition-colors">
+                  <div className="flex items-center justify-between gap-2">
+                    <div className="flex items-center gap-2.5">
+                      <span className="w-10 h-10 rounded-xl bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#F07842] border border-[#F07842]/25 flex items-center justify-center shrink-0">
+                        <QrCode className="w-5 h-5" />
+                      </span>
+                      <div>
+                        <div className="text-[11px] font-bold text-[#F07842]">
+                          تمثيل صامت عبر الجوال
+                        </div>
+                        <h4 className="font-display text-base sm:text-lg font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">
+                          كيف تلعب «ولا كلمة» (QR)؟
+                        </h4>
+                      </div>
+                    </div>
+                    <span className="font-mono text-[11px] font-bold px-2.5 py-1 rounded-lg bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/25 text-[#D9632E] dark:text-[#FF9E70] shrink-0">
+                      45 ثانية
+                    </span>
+                  </div>
+                  <ul className="space-y-1.5 text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed">
+                    <li>• يختار الفريق ممثلاً يمسح رمز QR بجواله لتظهر له الكلمة السرية وحده فقط.</li>
+                    <li>• يمثّل الكلمة بالحركات وتعبيرات الوجه بدون كلام أو همس قبل انتهاء الوقت.</li>
+                    <li>• عند تخمين الفريق للكلمة يضغط «تخمين صحيح» لإضافة النقاط، مع حتى 3 تخطيات متاحة.</li>
+                  </ul>
+                </div>
+              </div>
             </div>
           </div>
         </section>

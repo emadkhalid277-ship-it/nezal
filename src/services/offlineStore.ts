@@ -104,6 +104,7 @@ export function collectSafeMediaUrls(params: {
   for (const q of params.questions) {
     if (q.status !== 'rejected') {
       add(q.imageUrl);
+      add(q.answerImageUrl);
     }
   }
 
@@ -151,8 +152,9 @@ function sanitizeQuestionsForOffline(
       imageStoragePath: q.imageStoragePath
         ? String(q.imageStoragePath)
         : undefined,
-      imageDescription: q.imageDescription
-        ? String(q.imageDescription)
+      answerImageUrl: q.answerImageUrl ? String(q.answerImageUrl) : undefined,
+      answerImageStoragePath: q.answerImageStoragePath
+        ? String(q.answerImageStoragePath)
         : undefined,
       audioUrl: q.audioUrl ? String(q.audioUrl) : undefined,
       audioStoragePath: q.audioStoragePath

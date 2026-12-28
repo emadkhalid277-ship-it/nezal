@@ -323,7 +323,7 @@ async function handleCloudinarySignRequest(req, res) {
     });
     return;
   }
-  const scope = body.scope === "admin_question" ? "admin_question" : body.scope === "admin_category" ? "admin_category" : body.scope === "user_question" ? "user_question" : null;
+  const scope = body.scope === "admin_question" ? "admin_question" : body.scope === "admin_category" ? "admin_category" : body.scope === "user_question" ? "user_question" : body.scope === "user_avatar" ? "user_avatar" : null;
   if (!scope) {
     sendJson(res, 400, {
       code: "cloudinary/invalid-scope",
@@ -357,8 +357,8 @@ async function handleCloudinarySignRequest(req, res) {
     });
     return;
   }
-  const folder = scope === "admin_question" ? `nizal/questions/${sanitizeSegment(body.folderHint, "general")}` : scope === "admin_category" ? `nizal/categories/${sanitizeSegment(body.folderHint, "subcategories")}` : `nizal/user-questions/${sanitizeSegment(verifiedUser.uid, "user", 128)}`;
-  const prefix = scope === "admin_question" ? sanitizeSegment(body.questionIdHint, "q") : scope === "admin_category" ? sanitizeSegment(body.questionIdHint, "cat") : "uq";
+  const folder = scope === "admin_question" ? `nizal/questions/${sanitizeSegment(body.folderHint, "general")}` : scope === "admin_category" ? `nizal/categories/${sanitizeSegment(body.folderHint, "subcategories")}` : scope === "user_avatar" ? `nizal/avatars/${sanitizeSegment(verifiedUser.uid, "user", 128)}` : `nizal/user-questions/${sanitizeSegment(verifiedUser.uid, "user", 128)}`;
+  const prefix = scope === "admin_question" ? sanitizeSegment(body.questionIdHint, "q") : scope === "admin_category" ? sanitizeSegment(body.questionIdHint, "cat") : scope === "user_avatar" ? "avatar" : "uq";
   const publicId = `${prefix}-${Date.now()}-${crypto.randomBytes(4).toString("hex")}`;
   const timestamp = Math.floor(Date.now() / 1e3);
   const allowedFormats = "jpg,jpeg,png,webp";

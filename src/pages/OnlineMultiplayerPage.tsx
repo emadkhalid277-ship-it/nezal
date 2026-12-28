@@ -37,6 +37,8 @@ import {
   Globe,
   UserPlus,
   UserCheck,
+  UserCircle,
+  Award,
 } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import {
@@ -90,10 +92,27 @@ import {
   submitOnlineAnswer,
   subscribeToOnlineRoom,
   syncOnlineWalaKalimaState,
+  selectOnlineTeamLifelines,
   timeoutOrSkipOnlineQuestion,
   toggleOnlineSubcategoryPick,
   updateOnlinePlayerPresence,
+  useOnlineLifeline,
 } from '../services/multiplayerService';
+import {
+  LIFELINES_UPDATED_EVENT,
+  fetchLifelinesSettingsFromFirestore,
+  getActiveLifelinesForMode,
+  getEffectiveQuestionPoints,
+  getTeamSelectedLifelines,
+  loadCachedLifelinesSettings,
+} from '../services/lifelinesService';
+import {
+  MAX_LIFELINES_PER_TEAM,
+  type LifelineDefinition,
+  type LifelinesSettings,
+} from '../types/lifelines';
+import { LifelinesBar } from '../components/LifelinesBar';
+import { TeamLifelinesPicker } from '../components/TeamLifelinesPicker';
 import { fetchWalaKalimaServerTimeOffset } from '../services/walaKalimaService';
 import {
   computeSyncedRemainingSeconds,
@@ -113,7 +132,19 @@ import {
   matchesSubcategoryQuestion,
   normalizeArabicCategoryName,
 } from '../services/questionService';
-import { saveMatchProgressToFirestore } from '../services/matchService';
+import {
+  fetchAllMatchesForUser,
+  saveMatchProgressToFirestore,
+} from '../services/matchService';
+import { subscribeToPlayerProfile, syncMyProfileStats } from '../services/profileService';
+import type { PlayerProfile } from '../types/social';
+import { PlayerAvatar } from '../components/PlayerAvatar';
+import { PinnedBadgesRow } from '../components/PinnedBadgesRow';
+import { PlayerProfileModal } from '../components/PlayerProfileModal';
+import {
+  computeLevelFromXp,
+  getTitleRewardLabel,
+} from '../data/achievementsAndRewards';
 import { flushPendingSeenQuestions } from '../services/seenQuestionsService';
 import { soundFX } from '../services/soundEffects';
 import {
@@ -257,6 +288,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   questionDedupSettings = DEFAULT_QUESTION_DEDUP_SETTINGS,
   onRecordQuestionSeen,
   onNavigateHome,
+  onNavigate,
   onOpenAuthModal,
   initialRoomCode,
   initialJoinRole = 'player',
@@ -278,6 +310,29 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
   const [playerProfile, setPlayerProfile] = useState(() =>
     getOrCreatePlayerProfile(user)
+  );
+  const [lifelinesSettings, setLifelinesSettings] = useState<LifelinesSettings>(() =>
+    loadCachedLifelinesSettings()
+  );
+  const [isUsingLifeline, setIsUsingLifeline] = useState(false);
+  const [isSavingLifelinePicks, setIsSavingLifelinePicks] = useState(false);
+
+  useEffect(() => {
+    let mounted = true;
+    void fetchLifelinesSettingsFromFirestore({ force: false }).then((res) => {
+      if (mounted) setLifelinesSettings(res);
+    });
+    const onUpdated = () => setLifelinesSettings(loadCachedLifelinesSettings());
+    window.addEventListener(LIFELINES_UPDATED_EVENT, onUpdated);
+    return () => {
+      mounted = false;
+      window.removeEventListener(LIFELINES_UPDATED_EVENT, onUpdated);
+    };
+  }, []);
+
+  const onlineLifelines = useMemo(
+    () => getActiveLifelinesForMode(lifelinesSettings, 'online'),
+    [lifelinesSettings]
   );
 
   // Entry screen state
@@ -361,6 +416,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   const [isFriendActionBusy, setIsFriendActionBusy] = useState<boolean>(false);
   const [optimisticSentFriendUids, setOptimisticSentFriendUids] = useState<string[]>([]);
   const [optimisticAcceptedFriendUids, setOptimisticAcceptedFriendUids] = useState<string[]>([]);
+  const [inspectingOpponentOpen, setInspectingOpponentOpen] = useState<boolean>(false);
 
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const subscribedRoomCodeRef = useRef<string | null>(null);
@@ -391,7 +447,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       {
         mediaType?: QuestionMediaType;
         imageUrl?: string;
-        imageDescription?: string;
+        answerImageUrl?: string;
       }
     >
   >(new Map());
@@ -455,10 +511,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   useEffect(() => {
     const p = getOrCreatePlayerProfile(user);
     setPlayerProfile(p);
-    if (!playerNameInput) {
+    if (!currentRoomRef.current && (!playerNameInput || (user?.displayName && p.name))) {
       setPlayerNameInput(p.name);
     }
-  }, [user]);
+  }, [user, user?.displayName]);
 
   useEffect(() => {
     if (initialRoomCode && initialRoomCode.trim()) {
@@ -679,6 +735,16 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       if (!latestRoom || latestRoom.code !== currentRoom.code) return;
       const sorted = [...latestRoom.teams].sort((a, b) => b.score - a.score);
       const playersList = Object.values(latestRoom.players || {});
+      const myPlayerInLatest =
+        latestRoom.players?.[user.uid] ||
+        Object.values(latestRoom.players || {}).find((p) => p.userId === user.uid);
+      const myTeamId =
+        myPlayerInLatest?.teamId ||
+        (latestRoom.hostUid === user.uid || latestRoom.hostId === user.uid
+          ? latestRoom.teams[0]?.id
+          : latestRoom.guestUid === user.uid || latestRoom.guestId === user.uid
+          ? latestRoom.teams[1]?.id
+          : undefined);
       saveMatchProgressToFirestore({
         id: `online_${latestRoom.code}_${user.uid}`,
         userId: user.uid,
@@ -686,6 +752,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         status: isFinished ? 'completed' : 'in_progress',
         mode: 'online',
         roomCode: latestRoom.code,
+        myTeamId,
         teams: latestRoom.teams.map((t) => ({
           id: t.id,
           name: t.name,
@@ -701,7 +768,20 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         activeQuestionState: null,
         winnerTeamName: isFinished ? sorted[0]?.name : undefined,
         winnerScore: isFinished ? sorted[0]?.score : undefined,
-      }).catch(() => {});
+      })
+        .then(() => {
+          if (isFinished && !isFirestoreQuotaPaused()) {
+            const subMap = new Map(subcategories.map((s) => [s.id, s.name]));
+            void fetchAllMatchesForUser(user.uid)
+              .then((ms) =>
+                syncMyProfileStats(user, ms, {
+                  resolveCategoryName: (token) => subMap.get(token) || token,
+                })
+              )
+              .catch(() => {});
+          }
+        })
+        .catch(() => {});
     };
 
     if (isFinished) {
@@ -1119,7 +1199,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       lastOpenedQuestionMetaRef.current.set(`${currentRoom.code}__${aq.tileKey}`, {
         mediaType: inferQuestionMediaType(aq),
         imageUrl: aq.imageUrl || undefined,
-        imageDescription: aq.imageDescription || undefined,
+        answerImageUrl: aq.answerImageUrl || undefined,
       });
     }
     const isAudioQ = inferQuestionMediaType(aq) === 'audio';
@@ -1600,6 +1680,35 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       : null;
   const opponentDisplayName = isHost ? guestDisplayName : hostDisplayName;
 
+  const [hostPublicProfile, setHostPublicProfile] = useState<PlayerProfile | null>(null);
+  const [guestPublicProfile, setGuestPublicProfile] = useState<PlayerProfile | null>(null);
+
+  useEffect(() => {
+    if (!user?.uid || !resolvedHostUid || quotaState.paused) {
+      setHostPublicProfile(null);
+      return;
+    }
+    const unsub = subscribeToPlayerProfile(
+      resolvedHostUid,
+      (prof) => setHostPublicProfile(prof),
+      user.uid
+    );
+    return () => unsub();
+  }, [user?.uid, resolvedHostUid, quotaState.paused]);
+
+  useEffect(() => {
+    if (!user?.uid || !resolvedGuestUid || quotaState.paused) {
+      setGuestPublicProfile(null);
+      return;
+    }
+    const unsub = subscribeToPlayerProfile(
+      resolvedGuestUid,
+      (prof) => setGuestPublicProfile(prof),
+      user.uid
+    );
+    return () => unsub();
+  }, [user?.uid, resolvedGuestUid, quotaState.paused]);
+
   useEffect(() => {
     if (!user?.uid || !validOpponentUid || quotaState.paused) {
       return;
@@ -1621,6 +1730,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     setOptimisticSentFriendUids([]);
     setOptimisticAcceptedFriendUids([]);
     setIsFriendActionBusy(false);
+    setInspectingOpponentOpen(false);
     if (!user?.uid) {
       setFriendships([]);
       setIncomingFriendRequests([]);
@@ -1801,6 +1911,50 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       </button>
     );
   };
+
+  const renderOpponentProfileButton = (compact = false) => {
+    if (!validOpponentUid || isSpectator) return null;
+    const sizeClasses = compact
+      ? 'min-h-[32px] px-2.5 py-1 text-[11px] rounded-lg'
+      : 'min-h-[36px] px-3 py-1.5 text-xs rounded-xl';
+    return (
+      <button
+        type="button"
+        onClick={(e) => {
+          e.stopPropagation();
+          setInspectingOpponentOpen(true);
+        }}
+        title={`عرض ملف ${opponentDisplayName} وإحصائياته`}
+        className={`${sizeClasses} font-bold inline-flex items-center gap-1.5 bg-[#F7F8F1] hover:bg-[#EAF2EE] text-[#1B1F1C] hover:text-[#14543D] dark:bg-[#1E2722] dark:hover:bg-[#143326] dark:text-[#F1F4EE] dark:hover:text-[#5CE0A4] border border-[#E5E8DD] dark:border-[#2B3830] transition-colors cursor-pointer shrink-0`}
+      >
+        <UserCircle className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
+        <span>الملف</span>
+      </button>
+    );
+  };
+
+  const renderOpponentProfileModal = () => (
+    <PlayerProfileModal
+      isOpen={inspectingOpponentOpen && Boolean(validOpponentUid)}
+      onClose={() => setInspectingOpponentOpen(false)}
+      targetUid={validOpponentUid}
+      initialProfile={
+        validOpponentUid
+          ? {
+              uid: validOpponentUid,
+              displayName: opponentDisplayName,
+            }
+          : null
+      }
+      currentUser={user}
+      relationHint={opponentRelation}
+      disableFullPageNavigation
+      onSendFriendRequestOverride={handleSendOpponentFriendRequest}
+      onAcceptFriendRequestOverride={
+        opponentIncomingRequest ? handleAcceptOpponentFriendRequest : undefined
+      }
+    />
+  );
 
   const filteredSubcategories = useMemo(() => {
     return activeSubcategories.filter((sub) => {
@@ -2334,6 +2488,47 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     }
   };
 
+  const handleUseOnlineLifelineAction = async (lifeline: LifelineDefinition) => {
+    if (!currentRoom || !isMyTurn || !currentRoom.activeQuestion || isUsingLifeline) {
+      return;
+    }
+    setErrorMsg(null);
+    setIsUsingLifeline(true);
+    try {
+      const updated = await useOnlineLifeline({
+        code: currentRoom.code,
+        lifelineId: lifeline.id,
+      });
+      applyRoomMutationSuccess(updated);
+      soundFX.playTileOpen();
+      if (lifeline.effectType === 'shield') {
+        const skipped = await timeoutOrSkipOnlineQuestion(currentRoom.code, 'skip');
+        applyRoomMutationSuccess(skipped);
+      }
+    } catch (err: any) {
+      handleRoomActionError(err, 'تعذر تفعيل المساعدة التكتيكية.');
+    } finally {
+      setIsUsingLifeline(false);
+    }
+  };
+
+  const handleSelectMyOnlineLifelines = async (nextIds: string[]) => {
+    if (!currentRoom || !myRole || isSavingLifelinePicks) return;
+    setErrorMsg(null);
+    setIsSavingLifelinePicks(true);
+    try {
+      const updated = await selectOnlineTeamLifelines({
+        code: currentRoom.code,
+        lifelineIds: Array.from(new Set(nextIds)).slice(0, MAX_LIFELINES_PER_TEAM),
+      });
+      applyRoomMutationSuccess(updated);
+    } catch (err: any) {
+      handleRoomActionError(err, 'تعذر حفظ اختيارات المساعدات.');
+    } finally {
+      setIsSavingLifelinePicks(false);
+    }
+  };
+
   const handleSkipCurrentQuestion = async () => {
     if (!currentRoom || !isMyTurn || !currentRoom.activeQuestion || isSubmittingAnswer) {
       return;
@@ -2601,6 +2796,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             onClick={() => {
               setEntryMode('create');
               setErrorMsg(null);
+              setPublicRoomsError(null);
             }}
             className={`min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
               entryMode === 'create'
@@ -2616,6 +2812,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             onClick={() => {
               setEntryMode('join');
               setErrorMsg(null);
+              setPublicRoomsError(null);
             }}
             className={`min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
               entryMode === 'join'
@@ -2631,6 +2828,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             onClick={() => {
               setEntryMode('browse');
               setErrorMsg(null);
+              setPublicRoomsError(null);
             }}
             className={`min-h-[44px] py-2.5 px-4 rounded-xl text-sm font-bold transition-colors cursor-pointer flex items-center justify-center gap-2 ${
               entryMode === 'browse'
@@ -3282,23 +3480,55 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             style={{ borderColor: `${hostTeam.color}65` }}
           >
             <div className="flex items-center justify-between gap-2 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3 flex-wrap">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                    isHostOnlineNow ? 'bg-emerald-500' : 'bg-amber-400'
-                  }`}
-                />
-                <span className="font-display font-bold text-base text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
-                  {hostDisplayName}
-                </span>
-                <StatusBadge tone="green">المضيف 👑</StatusBadge>
-                {isHost && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#14543D] text-white">
-                    أنت
-                  </span>
-                )}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="relative shrink-0">
+                  <PlayerAvatar
+                    displayName={hostDisplayName}
+                    photoURL={hostPublicProfile?.photoURL}
+                    avatarPreset={hostPublicProfile?.avatarPreset}
+                    frameId={hostPublicProfile?.rewards?.equippedFrameId}
+                    size="sm"
+                  />
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#FFFFFF] dark:ring-[#171E1A] ${
+                      isHostOnlineNow ? 'bg-emerald-500' : 'bg-amber-400'
+                    }`}
+                  />
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-display font-bold text-base text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
+                      {hostDisplayName}
+                    </span>
+                    <StatusBadge tone="green">المضيف 👑</StatusBadge>
+                    {isHost && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#14543D] text-white">
+                        أنت
+                      </span>
+                    )}
+                  </div>
+                  {hostPublicProfile?.rewards && (
+                    <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
+                      <span className="text-[#14543D] dark:text-[#5CE0A4]">
+                        {getTitleRewardLabel(hostPublicProfile.rewards.equippedTitleId) || 'لاعب نِزال'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        المستوى {computeLevelFromXp(hostPublicProfile.rewards.xp).level}
+                      </span>
+                      {hostPublicProfile.rewards.pinnedBadgeIds &&
+                        hostPublicProfile.rewards.pinnedBadgeIds.length > 0 && (
+                          <PinnedBadgesRow
+                            badgeIds={hostPublicProfile.rewards.pinnedBadgeIds}
+                            size="xs"
+                          />
+                        )}
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
+                {isGuest && renderOpponentProfileButton(true)}
                 {isGuest && renderOpponentFriendButton(true)}
                 <span className="text-xs font-bold font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#14543D] dark:text-[#5CE0A4]">
                   {hostPicks.length} / 3
@@ -3353,6 +3583,19 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               })}
             </div>
 
+            {onlineLifelines.length > 0 && (
+              <TeamLifelinesPicker
+                lifelines={onlineLifelines}
+                selectedIds={currentRoom.teamLifelineIds?.[hostTeam.id] || []}
+                maxPicks={MAX_LIFELINES_PER_TEAM}
+                disabled={!isHost || isSavingLifelinePicks}
+                readOnlyMessage={!isHost ? 'اختيارات المضيف' : undefined}
+                accentColor={hostTeam.color}
+                teamLabel="المضيف"
+                onChange={(nextIds) => void handleSelectMyOnlineLifelines(nextIds)}
+              />
+            )}
+
             {isHost && (
               <div className="pt-1">
                 {hostConfirmed ? (
@@ -3388,27 +3631,59 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             style={{ borderColor: `${guestTeam.color}65` }}
           >
             <div className="flex items-center justify-between gap-2 border-b border-[#E5E8DD] dark:border-[#2B3830] pb-3 flex-wrap">
-              <div className="flex items-center gap-2 min-w-0">
-                <span
-                  className={`w-2.5 h-2.5 rounded-full shrink-0 ${
-                    hasGuest
-                      ? isGuestOnlineNow
-                        ? 'bg-emerald-500'
-                        : 'bg-amber-400'
-                      : 'bg-gray-300'
-                  }`}
-                />
-                <span className="font-display font-bold text-base text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
-                  {hasGuest ? guestDisplayName : 'بانتظار انضمام الضيف...'}
-                </span>
-                <StatusBadge tone="orange">الضيف ⚔️</StatusBadge>
-                {isGuest && (
-                  <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#F07842] text-white">
-                    أنت
-                  </span>
-                )}
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="relative shrink-0">
+                  <PlayerAvatar
+                    displayName={hasGuest ? guestDisplayName : 'ض'}
+                    photoURL={hasGuest ? guestPublicProfile?.photoURL : null}
+                    avatarPreset={hasGuest ? guestPublicProfile?.avatarPreset : null}
+                    frameId={hasGuest ? guestPublicProfile?.rewards?.equippedFrameId : null}
+                    size="sm"
+                  />
+                  <span
+                    className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#FFFFFF] dark:ring-[#171E1A] ${
+                      hasGuest
+                        ? isGuestOnlineNow
+                          ? 'bg-emerald-500'
+                          : 'bg-amber-400'
+                        : 'bg-gray-300'
+                    }`}
+                  />
+                </div>
+                <div className="min-w-0 space-y-0.5">
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <span className="font-display font-bold text-base text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
+                      {hasGuest ? guestDisplayName : 'بانتظار انضمام الضيف...'}
+                    </span>
+                    <StatusBadge tone="orange">الضيف ⚔️</StatusBadge>
+                    {isGuest && (
+                      <span className="text-[11px] font-bold px-2 py-0.5 rounded bg-[#F07842] text-white">
+                        أنت
+                      </span>
+                    )}
+                  </div>
+                  {hasGuest && guestPublicProfile?.rewards && (
+                    <div className="flex items-center gap-1.5 flex-wrap text-[11px] font-bold text-[#52574E] dark:text-[#B5BFB7]">
+                      <span className="text-[#C24B18] dark:text-[#F69B71]">
+                        {getTitleRewardLabel(guestPublicProfile.rewards.equippedTitleId) || 'لاعب نِزال'}
+                      </span>
+                      <span aria-hidden="true">·</span>
+                      <span className="font-mono tabular-nums">
+                        المستوى {computeLevelFromXp(guestPublicProfile.rewards.xp).level}
+                      </span>
+                      {guestPublicProfile.rewards.pinnedBadgeIds &&
+                        guestPublicProfile.rewards.pinnedBadgeIds.length > 0 && (
+                          <PinnedBadgesRow
+                            badgeIds={guestPublicProfile.rewards.pinnedBadgeIds}
+                            size="xs"
+                          />
+                        )}
+                    </div>
+                  )}
+                </div>
               </div>
               <div className="flex items-center gap-1.5 flex-wrap">
+                {isHost && hasGuest && renderOpponentProfileButton(true)}
                 {isHost && hasGuest && renderOpponentFriendButton(true)}
                 <span className="text-xs font-bold font-mono tabular-nums px-2.5 py-1 rounded-lg bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] text-[#D9632E] dark:text-[#FF9E70]">
                   {guestPicks.length} / 3
@@ -3462,6 +3737,19 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 );
               })}
             </div>
+
+            {onlineLifelines.length > 0 && hasGuest && (
+              <TeamLifelinesPicker
+                lifelines={onlineLifelines}
+                selectedIds={currentRoom.teamLifelineIds?.[guestTeam.id] || []}
+                maxPicks={MAX_LIFELINES_PER_TEAM}
+                disabled={!isGuest || isSavingLifelinePicks}
+                readOnlyMessage={!isGuest ? 'اختيارات الضيف' : undefined}
+                accentColor={guestTeam.color}
+                teamLabel="الضيف"
+                onChange={(nextIds) => void handleSelectMyOnlineLifelines(nextIds)}
+              />
+            )}
 
             {isGuest && (
               <div className="pt-1">
@@ -3798,6 +4086,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           canInviteToPlay={!hasGuest}
           roomSnapshot={currentRoom}
         />
+
+        {renderOpponentProfileModal()}
       </div>
     );
   }
@@ -3967,25 +4257,42 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   className="absolute inset-x-0 top-0 h-1.5"
                   style={{ backgroundColor: activeTurnRole === 'host' ? hostTeam.color : 'transparent' }}
                 />
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="relative shrink-0">
+                    <PlayerAvatar
+                      displayName={hostDisplayName}
+                      photoURL={hostPublicProfile?.photoURL}
+                      avatarPreset={hostPublicProfile?.avatarPreset}
+                      frameId={hostPublicProfile?.rewards?.equippedFrameId}
+                      size="sm"
+                    />
                     <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#FFFDF9] dark:ring-[#1E2722] ${
                         isHostOnlineNow ? 'bg-emerald-500' : 'bg-amber-400'
                       }`}
                     />
-                    <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
-                      {hostDisplayName}
-                    </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]">
-                      المضيف
-                    </span>
-                    {isHost && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#14543D] text-white">
-                        أنت
-                      </span>
-                    )}
                   </div>
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
+                        {hostDisplayName}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#EAF2EE] dark:bg-[#143326] text-[#14543D] dark:text-[#5CE0A4]">
+                        المضيف
+                      </span>
+                      {isHost && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#14543D] text-white">
+                          أنت
+                        </span>
+                      )}
+                    </div>
+                    {hostPublicProfile?.rewards && (
+                      <div className="text-[10px] font-bold text-[#52574E] dark:text-[#B5BFB7] flex items-center gap-1.5 flex-wrap">
+                        <span>{getTitleRewardLabel(hostPublicProfile.rewards.equippedTitleId) || 'لاعب نِزال'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">مستوى {computeLevelFromXp(hostPublicProfile.rewards.xp).level}</span>
+                      </div>
+                    )}
                   <div className="flex items-center gap-2 flex-wrap">
                     {activeTurnRole === 'host' && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#14543D] dark:text-[#5CE0A4] bg-[#EAF2EE] dark:bg-[#143326] px-2.5 py-0.5 rounded-md">
@@ -3993,7 +4300,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         <span>الدور الحالي</span>
                       </span>
                     )}
+                    {isGuest && renderOpponentProfileButton(true)}
                     {isGuest && renderOpponentFriendButton(true)}
+                  </div>
                   </div>
                 </div>
                 <div className="text-left shrink-0">
@@ -4023,25 +4332,42 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   className="absolute inset-x-0 top-0 h-1.5"
                   style={{ backgroundColor: activeTurnRole === 'guest' ? guestTeam.color : 'transparent' }}
                 />
-                <div className="space-y-1 min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <div className="relative shrink-0">
+                    <PlayerAvatar
+                      displayName={hasGuest ? guestDisplayName : 'ض'}
+                      photoURL={hasGuest ? guestPublicProfile?.photoURL : null}
+                      avatarPreset={hasGuest ? guestPublicProfile?.avatarPreset : null}
+                      frameId={hasGuest ? guestPublicProfile?.rewards?.equippedFrameId : null}
+                      size="sm"
+                    />
                     <span
-                      className={`w-2.5 h-2.5 rounded-full shrink-0 ${
+                      className={`absolute -bottom-0.5 -right-0.5 w-2.5 h-2.5 rounded-full ring-2 ring-[#FFFDF9] dark:ring-[#1E2722] ${
                         isGuestOnlineNow ? 'bg-emerald-500' : 'bg-amber-400'
                       }`}
                     />
-                    <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
-                      {guestDisplayName}
-                    </span>
-                    <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9632E] dark:text-[#FF9E70]">
-                      الضيف
-                    </span>
-                    {isGuest && (
-                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#F07842] text-white">
-                        أنت
-                      </span>
-                    )}
                   </div>
+                  <div className="space-y-1 min-w-0">
+                    <div className="flex items-center gap-1.5 flex-wrap">
+                      <span className="font-display text-sm sm:text-base font-bold text-[#1B1F1C] dark:text-[#F1F4EE] truncate">
+                        {guestDisplayName}
+                      </span>
+                      <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#FEF2EC] dark:bg-[#2F1D16] text-[#D9632E] dark:text-[#FF9E70]">
+                        الضيف
+                      </span>
+                      {isGuest && (
+                        <span className="text-[10px] font-bold px-2 py-0.5 rounded bg-[#F07842] text-white">
+                          أنت
+                        </span>
+                      )}
+                    </div>
+                    {hasGuest && guestPublicProfile?.rewards && (
+                      <div className="text-[10px] font-bold text-[#52574E] dark:text-[#B5BFB7] flex items-center gap-1.5 flex-wrap">
+                        <span>{getTitleRewardLabel(guestPublicProfile.rewards.equippedTitleId) || 'لاعب نِزال'}</span>
+                        <span aria-hidden="true">·</span>
+                        <span className="font-mono tabular-nums">مستوى {computeLevelFromXp(guestPublicProfile.rewards.xp).level}</span>
+                      </div>
+                    )}
                   <div className="flex items-center gap-2 flex-wrap">
                     {activeTurnRole === 'guest' && (
                       <span className="inline-flex items-center gap-1 text-[11px] font-bold text-[#D9632E] dark:text-[#FF9E70] bg-[#FEF2EC] dark:bg-[#2F1D16] px-2.5 py-0.5 rounded-md">
@@ -4049,7 +4375,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         <span>الدور الحالي</span>
                       </span>
                     )}
+                    {isHost && hasGuest && renderOpponentProfileButton(true)}
                     {isHost && hasGuest && renderOpponentFriendButton(true)}
+                  </div>
                   </div>
                 </div>
                 <div className="text-left shrink-0">
@@ -4616,9 +4944,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               : activeResultModalTurn?.questionText || '';
             const modalMediaType = rawAq ? inferQuestionMediaType(rawAq) : cachedMeta?.mediaType;
             const modalImageUrl = rawAq ? rawAq.imageUrl : cachedMeta?.imageUrl;
-            const modalImageDescription = rawAq
-              ? rawAq.imageDescription
-              : cachedMeta?.imageDescription;
+            const modalAnswerImageUrl = rawAq
+              ? rawAq.answerImageUrl
+              : cachedMeta?.answerImageUrl;
             const modalAudioUrl = rawAq ? rawAq.audioUrl : undefined;
             const modalAudioMaxPlays = rawAq ? rawAq.audioMaxPlays ?? null : null;
             const modalIsCorrect = rawAq
@@ -4674,38 +5002,58 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       </span>
                     </div>
 
-                    {!isResolved && (
-                      <div
-                        className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-mono tabular-nums text-xs sm:text-sm font-bold ${
-                          isAudioWaiting
-                            ? 'bg-white/15 text-white'
-                            : modalTimeLeft === 0
-                            ? 'bg-rose-600 text-white'
-                            : modalTimeLeft <= 10
-                            ? 'bg-[#F07842] text-white'
-                            : 'bg-white/12 text-white'
-                        }`}
-                      >
-                        <Clock className="w-4 h-4" />
-                        <span>{isAudioWaiting ? `متوقف (${modalTimeLeft}ث)` : `${modalTimeLeft}ث`}</span>
-                      </div>
-                    )}
+                    {!isResolved && (() => {
+                      const isTimerFrozen = Boolean(
+                        rawAq?.activeLifelines?.some((e) => e.effectType === 'freeze_timer')
+                      );
+                      return (
+                        <div
+                          className={`flex items-center gap-1.5 px-2.5 py-1.5 rounded-xl font-mono tabular-nums text-xs sm:text-sm font-bold ${
+                            isTimerFrozen
+                              ? 'bg-sky-500/90 text-white'
+                              : isAudioWaiting
+                              ? 'bg-white/15 text-white'
+                              : modalTimeLeft === 0
+                              ? 'bg-rose-600 text-white'
+                              : modalTimeLeft <= 10
+                              ? 'bg-[#F07842] text-white'
+                              : 'bg-white/12 text-white'
+                          }`}
+                        >
+                          <Clock className="w-4 h-4" />
+                          <span>
+                            {isTimerFrozen
+                              ? 'مجمّد'
+                              : isAudioWaiting
+                              ? `متوقف (${modalTimeLeft}ث)`
+                              : `${modalTimeLeft}ث`}
+                          </span>
+                        </div>
+                      );
+                    })()}
                   </div>
 
-                  {!isResolved && (
-                    <div aria-hidden="true" className="h-1.5 w-full bg-[#E5E8DD] dark:bg-[#26322B] overflow-hidden shrink-0">
-                      <div
-                        className={`h-full transition-all duration-500 ease-linear ${
-                          modalTimeLeft === 0
-                            ? 'bg-rose-600'
-                            : modalTimeLeft <= 10
-                            ? 'bg-[#F07842]'
-                            : 'bg-[#14543D]'
-                        }`}
-                        style={{ width: `${onlineTimerRatio}%` }}
-                      />
-                    </div>
-                  )}
+                  {!isResolved && (() => {
+                    const isTimerFrozen = Boolean(
+                      rawAq?.activeLifelines?.some((e) => e.effectType === 'freeze_timer')
+                    );
+                    return (
+                      <div aria-hidden="true" className="h-1.5 w-full bg-[#E5E8DD] dark:bg-[#26322B] overflow-hidden shrink-0">
+                        <div
+                          className={`h-full transition-all duration-500 ease-linear ${
+                            isTimerFrozen
+                              ? 'bg-sky-500'
+                              : modalTimeLeft === 0
+                              ? 'bg-rose-600'
+                              : modalTimeLeft <= 10
+                              ? 'bg-[#F07842]'
+                              : 'bg-[#14543D]'
+                          }`}
+                          style={{ width: `${isTimerFrozen ? 100 : onlineTimerRatio}%` }}
+                        />
+                      </div>
+                    );
+                  })()}
 
                   <div className="p-4 sm:p-6 md:p-7 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
                     {/* Question Text & Media */}
@@ -4713,8 +5061,17 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                       <h3 className="font-display text-base sm:text-xl md:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed">
                         {modalQuestionText}
                       </h3>
+                      {rawAq && getEffectiveQuestionPoints(modalPoints, rawAq.activeLifelines).multiplier > 1 && (
+                        <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/40 text-xs font-extrabold text-[#C24B18] dark:text-[#F69B71] font-mono tabular-nums">
+                          <span>
+                            قيمة السؤال الآن:{' '}
+                            {getEffectiveQuestionPoints(modalPoints, rawAq.activeLifelines).effectivePoints}{' '}
+                            نقطة (×{getEffectiveQuestionPoints(modalPoints, rawAq.activeLifelines).multiplier})
+                          </span>
+                        </div>
+                      )}
 
-                      {modalMediaType === 'image' && modalImageUrl && (
+                      {!isResolved && modalMediaType === 'image' && modalImageUrl && (
                         onlineImageLoadFailed ? (
                           <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-rose-200 dark:border-rose-800/60 rounded-2xl p-4 flex items-center justify-between gap-3">
                             <span className="text-xs font-bold text-rose-800 dark:text-rose-200">تعذر تحميل صورة السؤال</span>
@@ -4737,7 +5094,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                                 key={`${modalImageUrl}_${onlineImageRetryNonce}`}
                                 src={modalImageUrl}
                                 referrerPolicy="no-referrer"
-                                alt={modalImageDescription || 'صورة السؤال'}
+                                alt="صورة السؤال"
                                 onError={() => setOnlineImageLoadFailed(true)}
                                 onClick={() => setOnlineZoomedImageUrl(modalImageUrl || null)}
                                 className="w-full max-h-[180px] sm:max-h-72 object-contain rounded-xl cursor-zoom-in"
@@ -4772,6 +5129,32 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         />
                       )}
                     </div>
+
+                    {/* Tactical Lifelines Bar (Online Multiplayer — Active Turn Owner Controls, Others View Live) */}
+                    {rawAq && !isResolved && !rawAq.isTop10 && !rawAq.isWalaKalima && (() => {
+                      const turnTeamIdx = activeTurnRole === 'host' ? 0 : 1;
+                      const turnTeam = currentRoom.teams?.[turnTeamIdx];
+                      const turnTeamId = turnTeam?.id || (activeTurnRole === 'host' ? 'team_1' : 'team_2');
+                      const teamLifelines = getTeamSelectedLifelines(
+                        onlineLifelines,
+                        currentRoom.teamLifelineIds?.[turnTeamId]
+                      );
+                      const activeEffs = Array.isArray(rawAq.activeLifelines) ? rawAq.activeLifelines : [];
+                      if (teamLifelines.length === 0 && activeEffs.length === 0) return null;
+                      return (
+                        <LifelinesBar
+                          lifelines={teamLifelines}
+                          teamId={turnTeamId}
+                          teamName={turnTeam?.name || questionOwnerName}
+                          usageMap={currentRoom.lifelineUsage}
+                          activeEffects={activeEffs}
+                          maxPerQuestion={lifelinesSettings.maxPerQuestion || 2}
+                          disabled={!isMyTurn || isUsingLifeline || isSubmittingAnswer}
+                          readOnlyMessage={!isMyTurn ? 'للعرض فقط — دور الخصم' : undefined}
+                          onActivate={(lf) => void handleUseOnlineLifelineAction(lf)}
+                        />
+                      );
+                    })()}
 
                     {/* ANSWER SUBMISSION OR RESOLVED VERIFICATION RESULT */}
                     {isResolved ? (
@@ -4818,6 +5201,28 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                               </div>
                             </div>
                           </div>
+
+                          {modalAnswerImageUrl && (
+                            <div className="pt-2 flex justify-center">
+                              <div className="relative inline-flex items-center justify-center rounded-xl overflow-hidden border border-[#14543D]/25 dark:border-[#5CE0A4]/30 bg-white dark:bg-[#171E1A] p-2">
+                                <img
+                                  src={modalAnswerImageUrl}
+                                  referrerPolicy="no-referrer"
+                                  alt="صورة الإجابة"
+                                  onClick={() => setOnlineZoomedImageUrl(modalAnswerImageUrl)}
+                                  className="max-h-[180px] sm:max-h-64 w-auto max-w-full object-contain rounded-lg cursor-zoom-in"
+                                />
+                                <button
+                                  type="button"
+                                  onClick={() => setOnlineZoomedImageUrl(modalAnswerImageUrl)}
+                                  className="absolute bottom-2.5 left-2.5 min-h-[34px] px-2.5 py-1 rounded-lg bg-[#1B1F1C]/85 text-white text-[11px] font-semibold flex items-center gap-1 cursor-pointer"
+                                >
+                                  <ZoomIn className="w-3.5 h-3.5" />
+                                  <span>تكبير</span>
+                                </button>
+                              </div>
+                            </div>
+                          )}
 
                           {modalExplanation && (
                             <p className="text-xs text-[#52574E] dark:text-[#B5BFB7] pt-1 leading-relaxed">
@@ -4934,6 +5339,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             canInviteToPlay={false}
             roomSnapshot={currentRoom}
           />
+
+          {renderOpponentProfileModal()}
         </div>
       </MotionConfig>
     );
@@ -5016,6 +5423,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     </div>
                   </div>
                   <div className="flex items-center gap-3 shrink-0 mr-auto">
+                    {isOpponentTeamRow && renderOpponentProfileButton(false)}
                     {isOpponentTeamRow && renderOpponentFriendButton(false)}
                     <div className="font-mono text-xl sm:text-2xl font-extrabold shrink-0 flex items-center gap-1" style={{ color: getAdaptiveTextColor(team.color, isDark) }}>
                       <AnimatedScoreCounter
@@ -5083,6 +5491,17 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               </div>
             )}
 
+            {user && onNavigate && (
+              <button
+                type="button"
+                onClick={() => onNavigate('achievements')}
+                className="w-full sm:w-auto min-h-[48px] px-5 py-3.5 rounded-xl bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/25 dark:border-[#5CE0A4]/30 text-[#14543D] dark:text-[#5CE0A4] hover:bg-[#DDECE4] dark:hover:bg-[#1B4232] text-sm font-bold cursor-pointer flex items-center justify-center gap-2"
+              >
+                <Award className="w-4 h-4 text-[#F07842]" />
+                <span>المكافآت والإنجازات</span>
+              </button>
+            )}
+
             <button
               type="button"
               onClick={handleLeaveRoom}
@@ -5093,6 +5512,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
             </button>
           </div>
         </div>
+        {renderOpponentProfileModal()}
       </motion.div>
     </MotionConfig>
   );
