@@ -61,6 +61,7 @@ const ONLINE_QUOTA_SOURCES = new Set<string>([
   'online_room_fetch',
   'online_presence',
   'online_api',
+  'online_public_rooms',
 ]);
 
 export function resolveQuotaScope(source: FirestoreDiagnosticSource | string): QuotaScope {

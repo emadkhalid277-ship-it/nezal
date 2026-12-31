@@ -343,6 +343,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   const [publicRoomsLoading, setPublicRoomsLoading] = useState<boolean>(false);
   const [publicRoomsError, setPublicRoomsError] = useState<string | null>(null);
   const [publicLastRefreshedAt, setPublicLastRefreshedAt] = useState<number>(0);
+  const skipNextAutoPublicLoadRef = useRef<boolean>(false);
+  const loadPublicRoomsListRef = useRef<
+    ((opts?: { force?: boolean; bypassQuotaCooldown?: boolean }) => Promise<void>) | null
+  >(null);
   const [joiningPublicCode, setJoiningPublicCode] = useState<string | null>(null);
   const [pendingPublicJoin, setPendingPublicJoin] = useState<{
     listing: PublicRoomListing;
@@ -687,8 +691,12 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     }
     lastManualRetryAtRef.current = now;
     setIsRetryingQuota(true);
-    resetFirestoreQuotaCooldown();
     setErrorMsg(null);
+    setPublicRoomsError(null);
+    if (!currentRoom && entryMode === 'browse') {
+      skipNextAutoPublicLoadRef.current = true;
+    }
+    resetFirestoreQuotaCooldown();
     try {
       const targetCode = currentRoom?.code || roomCodeInput.trim().toUpperCase();
       if (targetCode) {
@@ -699,6 +707,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         } else if (!refreshed && currentRoom?.code) {
           connectToRoomStream(currentRoom.code);
         }
+      } else if (entryMode === 'browse' && loadPublicRoomsListRef.current) {
+        await loadPublicRoomsListRef.current({ force: true, bypassQuotaCooldown: true });
       }
     } catch (err) {
       if (isFirestoreQuotaExceededError(err)) {
@@ -707,7 +717,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     } finally {
       setIsRetryingQuota(false);
     }
-  }, [currentRoom?.code, roomCodeInput, isRetryingQuota, applyRoomMutationSuccess, connectToRoomStream]);
+  }, [currentRoom?.code, entryMode, roomCodeInput, isRetryingQuota, applyRoomMutationSuccess, connectToRoomStream]);
 
   // Sync online match record only on match start and match finish (never on every question/turn)
   useEffect(() => {
@@ -1204,7 +1214,6 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       lastOpenedQuestionMetaRef.current.set(`${currentRoom.code}__${aq.tileKey}`, {
         mediaType: inferQuestionMediaType(aq),
         imageUrl: aq.imageUrl || undefined,
-        answerImageUrl: aq.answerImageUrl || undefined,
       });
     }
     const isAudioQ = inferQuestionMediaType(aq) === 'audio';
@@ -2094,20 +2103,35 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   };
 
   const loadPublicRoomsList = useCallback(
-    async (opts?: { force?: boolean }) => {
+    async (opts?: { force?: boolean; bypassQuotaCooldown?: boolean }) => {
       if (!user || !isOnline) return;
-      const now = Date.now();
-      if (opts?.force && now - publicLastRefreshedAt < 3000) {
+      if (!opts?.bypassQuotaCooldown && isFirestoreQuotaPaused('online')) {
+        setPublicRoomsError(null);
         return;
+      }
+      const now = Date.now();
+      if (!opts?.bypassQuotaCooldown) {
+        if (opts?.force && publicLastRefreshedAt > 0 && now - publicLastRefreshedAt < 3_000) {
+          return;
+        }
+        if (!opts?.force && publicLastRefreshedAt > 0 && now - publicLastRefreshedAt < 15_000) {
+          return;
+        }
       }
       setPublicRoomsLoading(true);
       setPublicRoomsError(null);
       try {
-        const list = await fetchPublicOnlineRooms(user);
+        const list = await fetchPublicOnlineRooms(user, {
+          bypassQuotaCooldown: Boolean(opts?.bypassQuotaCooldown),
+        });
         setPublicRooms(list);
         setPublicLastRefreshedAt(Date.now());
       } catch (err: any) {
-        setPublicRoomsError(err?.message || 'تعذر تحميل الغرف العامة حالياً.');
+        if (isFirestoreQuotaExceededError(err)) {
+          setPublicRoomsError(null);
+        } else {
+          setPublicRoomsError(err?.message || 'تعذر تحميل الغرف العامة حالياً.');
+        }
       } finally {
         setPublicRoomsLoading(false);
       }
@@ -2115,11 +2139,22 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     [user, isOnline, publicLastRefreshedAt]
   );
 
+  loadPublicRoomsListRef.current = loadPublicRoomsList;
+
   useEffect(() => {
-    if (!currentRoom && entryMode === 'browse' && user && isOnline && !quotaState.paused) {
+    if (quotaState.paused) {
+      skipNextAutoPublicLoadRef.current = false;
+      setPublicRoomsError(null);
+      return;
+    }
+    if (!currentRoom && entryMode === 'browse' && user && isOnline) {
+      if (skipNextAutoPublicLoadRef.current) {
+        skipNextAutoPublicLoadRef.current = false;
+        return;
+      }
       void loadPublicRoomsList();
     }
-  }, [currentRoom, entryMode, user, isOnline, quotaState.paused]);
+  }, [currentRoom, entryMode, user, isOnline, quotaState.paused, loadPublicRoomsList]);
 
   const handleJoinPublicListing = async (
     listing: PublicRoomListing,
@@ -2174,7 +2209,9 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
       }
     } catch (err: any) {
       handleRoomActionError(err, 'تعذر الانضمام إلى الغرفة العامة.');
-      void loadPublicRoomsList();
+      if (!isFirestoreQuotaExceededError(err) && !isFirestoreQuotaPaused('online')) {
+        void loadPublicRoomsList({ force: true });
+      }
     } finally {
       setJoiningPublicCode(null);
       setLoading(false);
@@ -2741,8 +2778,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               تم تجاوز حصة قاعدة البيانات مؤقتاً (Quota Exceeded)
             </div>
             <p className="text-[11px] sm:text-xs opacity-90 leading-relaxed">
-              {quotaState.lastErrorMessage || FIRESTORE_QUOTA_EXCEEDED_MESSAGE}{' '}
-              تتجدد الحصة المجانية (Spark) تلقائياً في اليوم التالي، كما يمكنك اللعب المحلي بدون إنترنت أو ترقية الخطة في Firebase.
+              تم إيقاف المزامنة والطلبات المتكررة تلقائياً لحماية الحصة. يرجى الانتظار قليلاً ثم المحاولة مجدداً. تتجدد الحصة المجانية (Spark) تلقائياً في اليوم التالي، كما يمكنك اللعب المحلي بدون إنترنت أو ترقية الخطة في Firebase.
             </p>
             <div className="flex flex-wrap items-center gap-3 pt-0.5 text-[11px] font-bold">
               <a
@@ -3173,20 +3209,22 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               </div>
               <button
                 type="button"
-                disabled={publicRoomsLoading}
+                disabled={publicRoomsLoading || quotaState.paused}
                 onClick={() => void loadPublicRoomsList({ force: true })}
-                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 shrink-0"
+                className="min-h-[44px] px-4 py-2 rounded-xl bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#EAF2EE] dark:hover:bg-[#1B4232] border border-[#E5E8DD] dark:border-[#2B3830] text-xs font-bold text-[#14543D] dark:text-[#5CE0A4] flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed shrink-0"
               >
                 <RefreshCw className={`w-4 h-4 ${publicRoomsLoading ? 'animate-spin' : ''}`} />
                 <span>تحديث القائمة</span>
               </button>
             </div>
 
-            {publicRoomsError && (
-              <AlertBanner tone="error" onDismiss={() => setPublicRoomsError(null)}>
-                {publicRoomsError}
-              </AlertBanner>
-            )}
+            {publicRoomsError &&
+              !quotaState.paused &&
+              !isFirestoreQuotaExceededError(publicRoomsError) && (
+                <AlertBanner tone="error" onDismiss={() => setPublicRoomsError(null)}>
+                  {publicRoomsError}
+                </AlertBanner>
+              )}
 
             {pendingPublicJoin && (
               <div className="rounded-2xl bg-[#FFFFFF] dark:bg-[#171E1A] border-2 border-[#14543D] dark:border-[#5CE0A4]/50 p-4 space-y-3.5 shadow-sm">
@@ -3873,12 +3911,6 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                 </p>
               </div>
             </div>
-
-            {quotaState.paused && (
-              <AlertBanner tone="warning">
-                تم إيقاف المزامنة مؤقتاً بسبب تجاوز حد القراءة اليومي (Quota Exceeded). اضغط «إعادة المحاولة الآن» في الأعلى أو انتظر انتهاء المهلة.
-              </AlertBanner>
-            )}
 
             {amIConfirmed && (
               <AlertBanner tone="info">
@@ -5013,9 +5045,11 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               : activeResultModalTurn?.questionText || '';
             const modalMediaType = rawAq ? inferQuestionMediaType(rawAq) : cachedMeta?.mediaType;
             const modalImageUrl = rawAq ? rawAq.imageUrl : cachedMeta?.imageUrl;
-            const modalAnswerImageUrl = rawAq
-              ? rawAq.answerImageUrl
-              : cachedMeta?.answerImageUrl;
+            const modalAnswerImageUrl = isResolved
+              ? rawAq
+                ? rawAq.answerImageUrl
+                : activeResultModalTurn?.answerImageUrl || cachedMeta?.answerImageUrl
+              : undefined;
             const modalAudioUrl = rawAq ? rawAq.audioUrl : undefined;
             const modalAudioMaxPlays = rawAq ? rawAq.audioMaxPlays ?? null : null;
             const modalIsCorrect = rawAq

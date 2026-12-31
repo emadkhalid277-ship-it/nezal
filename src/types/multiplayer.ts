@@ -82,6 +82,7 @@ export interface RoomEventEntry {
   nextTurnRole?: TurnRole;
   nextTurnName?: string;
   explanation?: string;
+  answerImageUrl?: string;
   openedByName?: string;
   isTop10Summary?: boolean;
   top10WinnerTeamName?: string;

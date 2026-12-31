@@ -79,7 +79,7 @@ const PUBLIC_ROOMS_COLLECTION = 'publicRooms';
 const ROOM_DOC_PREFIX = 'room_';
 const VALID_POINTS = new Set<number>([100, 200, 300, 400, 500]);
 const MAX_EVENT_LOG_ITEMS = 80;
-const PUBLIC_ROOMS_CACHE_TTL_MS = 5_000;
+const PUBLIC_ROOMS_CACHE_TTL_MS = 30_000;
 const PUBLIC_ROOM_MAX_AGE_MS = 2 * 60 * 60 * 1000;
 const PUBLIC_ROOM_TTL_MS = 4 * 60 * 60 * 1000;
 const PUBLIC_ROOM_CREATE_WINDOW_MS = 5 * 60 * 1000;
@@ -96,6 +96,7 @@ interface CachedQuestionAnswer {
   correctAnswer: string;
   acceptedAnswers?: string[];
   explanation: string;
+  answerImageUrl?: string;
   source?: string;
   points: number;
   top10Entries?: Top10Entry[];
@@ -187,6 +188,7 @@ const reactionRateLimiter = new Map<
 const publicRoomCreateRateLimiter = new Map<string, number[]>();
 const publicJoinRateLimiter = new Map<string, number[]>();
 let publicRoomsCache: { items: PublicRoomListing[]; expiresAt: number } | null = null;
+const publicRoomListingFingerprints = new Map<string, string>();
 
 export function clearOnlineDuelCachesForTest(): void {
   firestoreQuestionCache.clear();
@@ -198,6 +200,7 @@ export function clearOnlineDuelCachesForTest(): void {
   publicRoomCreateRateLimiter.clear();
   publicJoinRateLimiter.clear();
   publicRoomsCache = null;
+  publicRoomListingFingerprints.clear();
   observedCatalogEpoch = getPublicCatalogEpoch();
 }
 
@@ -1237,24 +1240,44 @@ function invalidatePublicRoomsCache(): void {
   publicRoomsCache = null;
 }
 
+function buildPublicRoomListingFingerprint(payload: PublicRoomListing): string {
+  return [
+    payload.hostName,
+    payload.guestName || '',
+    payload.status,
+    payload.hasOpenPlayerSlot ? '1' : '0',
+    payload.playersCount,
+    payload.spectatorsCount,
+    payload.timerDuration,
+    payload.categoriesPickedCount,
+  ].join('|');
+}
+
 async function syncPublicRoomListing(room: OnlineGameRoom, idToken: string): Promise<void> {
   if (resolveRoomVisibility(room) !== 'public') {
     return;
   }
-  invalidatePublicRoomsCache();
   const isFinished = room.status === 'finished' || room.status === 'completed';
   try {
     if (isFinished) {
+      publicRoomListingFingerprints.delete(room.code);
+      invalidatePublicRoomsCache();
       await firestoreDeleteDoc(PUBLIC_ROOMS_COLLECTION, room.code, idToken);
       return;
     }
     const payload = buildPublicRoomListingPayload(room);
+    const fingerprint = buildPublicRoomListingFingerprint(payload);
+    if (publicRoomListingFingerprints.get(room.code) === fingerprint) {
+      return;
+    }
+    invalidatePublicRoomsCache();
     await firestoreSetDoc(
       PUBLIC_ROOMS_COLLECTION,
       room.code,
       payload as unknown as Record<string, unknown>,
       idToken
     );
+    publicRoomListingFingerprints.set(room.code, fingerprint);
   } catch (err) {
     if (err instanceof FirestoreHttpError && err.status === 429) {
       throw err;
@@ -1287,10 +1310,13 @@ export async function handleListPublicOnlineRooms(req: Request, res: Response): 
         { idToken, pageSize: 50, maxPages: 1 }
       );
     } catch (listErr) {
-      if (
+      const isNonRetryableFirestoreError =
         listErr instanceof FirestoreHttpError &&
-        (listErr.status === 429 || listErr.code === 'firestore/quota-exceeded')
-      ) {
+        (listErr.status === 401 ||
+          listErr.status === 403 ||
+          listErr.status === 429 ||
+          listErr.code === 'firestore/quota-exceeded');
+      if (isNonRetryableFirestoreError) {
         throw listErr;
       }
       docs = await firestoreRunStructuredQuery<Record<string, unknown>>(
@@ -1321,6 +1347,18 @@ export async function handleListPublicOnlineRooms(req: Request, res: Response): 
 
     res.json({ rooms: items, cached: false, serverNow: Date.now() });
   } catch (err) {
+    const isQuotaErr =
+      err instanceof FirestoreHttpError &&
+      (err.status === 429 || err.code === 'firestore/quota-exceeded');
+    if (isQuotaErr && publicRoomsCache) {
+      res.json({
+        rooms: publicRoomsCache.items,
+        cached: true,
+        stale: true,
+        serverNow: Date.now(),
+      });
+      return;
+    }
     handleEngineError(res, err, 'تعذر تحميل قائمة الغرف العامة.', {
       endpoint: '/api/online-rooms/public',
       actorRole: 'unknown',
@@ -2460,7 +2498,6 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
               : {}),
             ...(authQ.mediaType ? { mediaType: authQ.mediaType } : {}),
             ...(authQ.imageUrl ? { imageUrl: authQ.imageUrl } : {}),
-            ...(authQ.answerImageUrl ? { answerImageUrl: authQ.answerImageUrl } : {}),
             ...(authQ.audioUrl ? { audioUrl: authQ.audioUrl } : {}),
             ...(authQ.audioMaxPlays != null ? { audioMaxPlays: authQ.audioMaxPlays } : {}),
             isAnswerRevealed: false,
@@ -2483,6 +2520,7 @@ export async function handleSelectQuestion(req: Request, res: Response): Promise
             correctAnswer: authQ.correctAnswer,
             acceptedAnswers: authQ.acceptedAnswers,
             explanation: authQ.explanation,
+            ...(authQ.answerImageUrl ? { answerImageUrl: authQ.answerImageUrl } : {}),
             source: authQ.source,
             points: authQ.points,
             top10Entries: authQ.top10Entries,
@@ -2608,6 +2646,7 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
               correctAnswer: authQ.correctAnswer,
               acceptedAnswers: authQ.acceptedAnswers,
               explanation: authQ.explanation,
+              ...(authQ.answerImageUrl ? { answerImageUrl: authQ.answerImageUrl } : {}),
               source: authQ.source,
               points: authQ.points,
               top10Entries: authQ.top10Entries,
@@ -2862,6 +2901,7 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
           const lastResolvedTurnPayload: RoomEventEntry = {
             ...answerEvent,
             ...(secret.explanation ? { explanation: secret.explanation } : {}),
+            ...(secret.answerImageUrl ? { answerImageUrl: secret.answerImageUrl } : {}),
             ...(aq.openedByName ? { openedByName: aq.openedByName } : {}),
           };
 
@@ -2988,6 +3028,7 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
                   correctAnswer: authQ.correctAnswer,
                   acceptedAnswers: authQ.acceptedAnswers,
                   explanation: authQ.explanation,
+                  ...(authQ.answerImageUrl ? { answerImageUrl: authQ.answerImageUrl } : {}),
                   source: authQ.source,
                   points: authQ.points,
                   top10Entries: authQ.top10Entries,
@@ -3197,6 +3238,7 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
           const lastResolvedTurnPayload: RoomEventEntry = {
             ...timeoutEvent,
             ...(secret.explanation ? { explanation: secret.explanation } : {}),
+            ...(secret.answerImageUrl ? { answerImageUrl: secret.answerImageUrl } : {}),
             ...(aq.openedByName ? { openedByName: aq.openedByName } : {}),
           };
 

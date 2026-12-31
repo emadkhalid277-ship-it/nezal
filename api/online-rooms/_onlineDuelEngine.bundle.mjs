@@ -43621,7 +43621,7 @@ var PUBLIC_ROOMS_COLLECTION = "publicRooms";
 var ROOM_DOC_PREFIX = "room_";
 var VALID_POINTS = /* @__PURE__ */ new Set([100, 200, 300, 400, 500]);
 var MAX_EVENT_LOG_ITEMS = 80;
-var PUBLIC_ROOMS_CACHE_TTL_MS = 5e3;
+var PUBLIC_ROOMS_CACHE_TTL_MS = 3e4;
 var PUBLIC_ROOM_MAX_AGE_MS = 2 * 60 * 60 * 1e3;
 var PUBLIC_ROOM_TTL_MS = 4 * 60 * 60 * 1e3;
 var PUBLIC_ROOM_CREATE_WINDOW_MS = 5 * 60 * 1e3;
@@ -43668,6 +43668,7 @@ var reactionRateLimiter = /* @__PURE__ */ new Map();
 var publicRoomCreateRateLimiter = /* @__PURE__ */ new Map();
 var publicJoinRateLimiter = /* @__PURE__ */ new Map();
 var publicRoomsCache = null;
+var publicRoomListingFingerprints = /* @__PURE__ */ new Map();
 function clearOnlineDuelCachesForTest() {
   firestoreQuestionCache.clear();
   inFlightQuestionRequests.clear();
@@ -43678,6 +43679,7 @@ function clearOnlineDuelCachesForTest() {
   publicRoomCreateRateLimiter.clear();
   publicJoinRateLimiter.clear();
   publicRoomsCache = null;
+  publicRoomListingFingerprints.clear();
   observedCatalogEpoch = getPublicCatalogEpoch();
 }
 var builtinSubcategoriesCache = null;
@@ -44462,24 +44464,43 @@ function sanitizePublicRoomListingOutput(raw, docId) {
 function invalidatePublicRoomsCache() {
   publicRoomsCache = null;
 }
+function buildPublicRoomListingFingerprint(payload) {
+  return [
+    payload.hostName,
+    payload.guestName || "",
+    payload.status,
+    payload.hasOpenPlayerSlot ? "1" : "0",
+    payload.playersCount,
+    payload.spectatorsCount,
+    payload.timerDuration,
+    payload.categoriesPickedCount
+  ].join("|");
+}
 async function syncPublicRoomListing(room, idToken) {
   if (resolveRoomVisibility(room) !== "public") {
     return;
   }
-  invalidatePublicRoomsCache();
   const isFinished = room.status === "finished" || room.status === "completed";
   try {
     if (isFinished) {
+      publicRoomListingFingerprints.delete(room.code);
+      invalidatePublicRoomsCache();
       await firestoreDeleteDoc(PUBLIC_ROOMS_COLLECTION, room.code, idToken);
       return;
     }
     const payload = buildPublicRoomListingPayload(room);
+    const fingerprint = buildPublicRoomListingFingerprint(payload);
+    if (publicRoomListingFingerprints.get(room.code) === fingerprint) {
+      return;
+    }
+    invalidatePublicRoomsCache();
     await firestoreSetDoc(
       PUBLIC_ROOMS_COLLECTION,
       room.code,
       payload,
       idToken
     );
+    publicRoomListingFingerprints.set(room.code, fingerprint);
   } catch (err) {
     if (err instanceof FirestoreHttpError && err.status === 429) {
       throw err;
@@ -44506,7 +44527,8 @@ async function handleListPublicOnlineRooms(req, res) {
         { idToken, pageSize: 50, maxPages: 1 }
       );
     } catch (listErr) {
-      if (listErr instanceof FirestoreHttpError && (listErr.status === 429 || listErr.code === "firestore/quota-exceeded")) {
+      const isNonRetryableFirestoreError = listErr instanceof FirestoreHttpError && (listErr.status === 401 || listErr.status === 403 || listErr.status === 429 || listErr.code === "firestore/quota-exceeded");
+      if (isNonRetryableFirestoreError) {
         throw listErr;
       }
       docs = await firestoreRunStructuredQuery(
@@ -44530,6 +44552,16 @@ async function handleListPublicOnlineRooms(req, res) {
     };
     res.json({ rooms: items, cached: false, serverNow: Date.now() });
   } catch (err) {
+    const isQuotaErr = err instanceof FirestoreHttpError && (err.status === 429 || err.code === "firestore/quota-exceeded");
+    if (isQuotaErr && publicRoomsCache) {
+      res.json({
+        rooms: publicRoomsCache.items,
+        cached: true,
+        stale: true,
+        serverNow: Date.now()
+      });
+      return;
+    }
     handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u062A\u062D\u0645\u064A\u0644 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u063A\u0631\u0641 \u0627\u0644\u0639\u0627\u0645\u0629.", {
       endpoint: "/api/online-rooms/public",
       actorRole: "unknown"
@@ -45487,7 +45519,6 @@ async function handleSelectQuestion(req, res) {
             } : {},
             ...authQ.mediaType ? { mediaType: authQ.mediaType } : {},
             ...authQ.imageUrl ? { imageUrl: authQ.imageUrl } : {},
-            ...authQ.answerImageUrl ? { answerImageUrl: authQ.answerImageUrl } : {},
             ...authQ.audioUrl ? { audioUrl: authQ.audioUrl } : {},
             ...authQ.audioMaxPlays != null ? { audioMaxPlays: authQ.audioMaxPlays } : {},
             isAnswerRevealed: false,
@@ -45509,6 +45540,7 @@ async function handleSelectQuestion(req, res) {
             correctAnswer: authQ.correctAnswer,
             acceptedAnswers: authQ.acceptedAnswers,
             explanation: authQ.explanation,
+            ...authQ.answerImageUrl ? { answerImageUrl: authQ.answerImageUrl } : {},
             source: authQ.source,
             points: authQ.points,
             top10Entries: authQ.top10Entries,
@@ -45619,6 +45651,7 @@ async function handleSubmitAnswer(req, res) {
               correctAnswer: authQ.correctAnswer,
               acceptedAnswers: authQ.acceptedAnswers,
               explanation: authQ.explanation,
+              ...authQ.answerImageUrl ? { answerImageUrl: authQ.answerImageUrl } : {},
               source: authQ.source,
               points: authQ.points,
               top10Entries: authQ.top10Entries,
@@ -45827,6 +45860,7 @@ async function handleSubmitAnswer(req, res) {
           const lastResolvedTurnPayload = {
             ...answerEvent,
             ...secret.explanation ? { explanation: secret.explanation } : {},
+            ...secret.answerImageUrl ? { answerImageUrl: secret.answerImageUrl } : {},
             ...aq.openedByName ? { openedByName: aq.openedByName } : {}
           };
           let nextLog = resolveTurnInEventLog(room.eventLog, answerEvent);
@@ -45932,6 +45966,7 @@ async function handleTimeoutOrSkipQuestion(req, res) {
               correctAnswer: authQ.correctAnswer,
               acceptedAnswers: authQ.acceptedAnswers,
               explanation: authQ.explanation,
+              ...authQ.answerImageUrl ? { answerImageUrl: authQ.answerImageUrl } : {},
               source: authQ.source,
               points: authQ.points,
               top10Entries: authQ.top10Entries,
@@ -46105,6 +46140,7 @@ async function handleTimeoutOrSkipQuestion(req, res) {
           const lastResolvedTurnPayload = {
             ...timeoutEvent,
             ...secret.explanation ? { explanation: secret.explanation } : {},
+            ...secret.answerImageUrl ? { answerImageUrl: secret.answerImageUrl } : {},
             ...aq.openedByName ? { openedByName: aq.openedByName } : {}
           };
           let nextLog = resolveTurnInEventLog(room.eventLog, timeoutEvent);

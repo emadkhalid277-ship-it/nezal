@@ -322,7 +322,7 @@ async function callRoomApi<T>(
 
   let reqStartedAt = Date.now();
   let res = await doFetchWithToken(idToken);
-  if ((res.status === 401 || res.status === 403) && effectiveUser) {
+  if (res.status === 401 && effectiveUser) {
     try {
       idToken = await effectiveUser.getIdToken(true);
       reqStartedAt = Date.now();
@@ -463,25 +463,35 @@ function sanitizeClientPublicRoomListing(
   };
 }
 
-export async function fetchPublicOnlineRooms(user?: User | null): Promise<PublicRoomListing[]> {
+export async function fetchPublicOnlineRooms(
+  user?: User | null,
+  options?: { bypassQuotaCooldown?: boolean }
+): Promise<PublicRoomListing[]> {
   try {
     const res = await callRoomApi<{ rooms?: PublicRoomListing[] }>(
       '/api/online-rooms/public',
       {},
       user,
-      { method: 'GET', actorRole: 'unknown' }
+      {
+        method: 'GET',
+        actorRole: 'unknown',
+        bypassQuotaCooldown: Boolean(options?.bypassQuotaCooldown),
+      }
     );
     return Array.isArray(res.rooms) ? res.rooms : [];
   } catch (apiErr) {
     if (
       apiErr instanceof RoomApiError &&
-      (apiErr.status === 401 || apiErr.status === 429)
+      (apiErr.status === 401 || apiErr.status === 403 || apiErr.status === 429)
     ) {
       throw apiErr;
     }
 
     const effectiveUser = user || auth.currentUser;
-    if (!effectiveUser || isFirestoreQuotaPaused('online')) {
+    if (
+      !effectiveUser ||
+      (!options?.bypassQuotaCooldown && isFirestoreQuotaPaused('online'))
+    ) {
       throw apiErr;
     }
 
