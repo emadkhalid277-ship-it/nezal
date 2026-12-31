@@ -203,7 +203,7 @@ export interface OnlineGameRoom {
   guestName?: string | null;
   status: RoomStatus;
   maxPlayers: number;
-  allowPlayerTeamSelection: boolean;
+  allowPlayerTeamSelection?: boolean;
   timerDuration: number;
   teams: RoomTeam[];
   players: Record<string, RoomPlayer>;
@@ -219,13 +219,13 @@ export interface OnlineGameRoom {
   activeTeamIndex: number;
   usedTileKeys: string[];
   roundUsedQuestionIds: string[];
-  activeQuestion: ActiveQuestionState | null;
+  activeQuestion?: ActiveQuestionState | null;
   lastResolvedTurn?: RoomEventEntry | null;
   eventLog?: RoomEventEntry[];
   reactions?: RoomReactionEntry[];
-  winnerTeamId: string | null;
-  winnerTeamName: string | null;
-  winnerScore: number;
+  winnerTeamId?: string | null;
+  winnerTeamName?: string | null;
+  winnerScore?: number;
   lastActionMessage: string;
   lastActionAt: number;
   hostLastSeen: number;

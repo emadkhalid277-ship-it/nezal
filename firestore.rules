@@ -583,101 +583,61 @@ service cloud.firestore {
       return roomDocId.matches('^room_.*');
     }
 
-    function isValidOnlineDuelRoom(data, roomDocId) {
+    function isValidOptStr(val, maxLen) {
+      return val == null || (val is string && val.size() <= maxLen);
+    }
+
+    function isValidOptNum(val) {
+      return val == null || isNumberVal(val);
+    }
+
+    function isValidOptId(val) {
+      return val == null || isValidId(val);
+    }
+
+    function isValidOptMapSize(val, maxLen) {
+      return val == null || (val is map && val.size() <= maxLen);
+    }
+
+    function isValidOptListSize(val, maxLen) {
+      return val == null || (val is list && val.size() <= maxLen);
+    }
+
+    function isValidOnlineDuelRoomBase(data, roomDocId) {
       return data.keys().hasAll([
-          'id',
-          'code',
-          'mode',
-          'hostId',
-          'hostUid',
-          'hostName',
-          'status',
-          'maxPlayers',
-          'timerDuration',
-          'teams',
-          'players',
-          'selectedSubcategoryIds',
-          'teamSubcategoryIds',
-          'categoryConfirmations',
-          'activeTurnRole',
-          'turnNumber',
-          'activeTeamIndex',
-          'usedTileKeys',
-          'roundUsedQuestionIds',
-          'createdAt',
-          'updatedAt'
+          'id', 'code', 'mode', 'hostId', 'hostUid', 'hostName', 'status',
+          'maxPlayers', 'timerDuration', 'teams', 'players',
+          'selectedSubcategoryIds', 'teamSubcategoryIds', 'categoryConfirmations',
+          'activeTurnRole', 'turnNumber', 'activeTeamIndex',
+          'usedTileKeys', 'roundUsedQuestionIds', 'createdAt', 'updatedAt'
         ]) &&
         data.keys().hasOnly([
-          'id',
-          'code',
-          'mode',
-          'visibility',
-          'hostId',
-          'hostUid',
-          'hostName',
-          'guestId',
-          'guestUid',
-          'guestName',
-          'status',
-          'maxPlayers',
-          'allowPlayerTeamSelection',
-          'timerDuration',
-          'teams',
-          'players',
-          'spectators',
-          'selectedSubcategoryIds',
-          'teamSubcategoryIds',
-          'categoryConfirmations',
-          'activeTurnRole',
-          'turnNumber',
-          'activeTeamIndex',
-          'usedTileKeys',
-          'roundUsedQuestionIds',
-          'activeQuestion',
-          'lastResolvedTurn',
-          'eventLog',
-          'reactions',
-          'winnerTeamId',
-          'winnerTeamName',
-          'winnerScore',
-          'lastActionMessage',
-          'lastActionAt',
-          'hostLastSeen',
-          'playerRequests',
-          'lifelineUsage',
-          'teamLifelineIds',
-          'createdAt',
-          'updatedAt',
-          'expireAt'
+          'id', 'code', 'mode', 'visibility', 'hostId', 'hostUid', 'hostName',
+          'guestId', 'guestUid', 'guestName', 'status', 'maxPlayers',
+          'allowPlayerTeamSelection', 'timerDuration', 'teams', 'players',
+          'spectators', 'selectedSubcategoryIds', 'teamSubcategoryIds',
+          'categoryConfirmations', 'activeTurnRole', 'turnNumber',
+          'activeTeamIndex', 'usedTileKeys', 'roundUsedQuestionIds',
+          'activeQuestion', 'lastResolvedTurn', 'eventLog', 'reactions',
+          'winnerTeamId', 'winnerTeamName', 'winnerScore', 'lastActionMessage',
+          'lastActionAt', 'hostLastSeen', 'playerRequests', 'lifelineUsage',
+          'teamLifelineIds', 'createdAt', 'updatedAt', 'expireAt'
         ]) &&
         data.id is string && data.id.size() >= 4 && data.id.size() <= 16 &&
-        data.code is string && data.code == data.id &&
+        data.code == data.id &&
         roomDocId == 'room_' + data.code &&
         data.mode == 'host_vs_guest' &&
-        (!('visibility' in data) || data.visibility == null || (data.visibility is string && data.visibility in ['private', 'public'])) &&
         isValidId(data.hostId) &&
         data.hostUid == data.hostId &&
         data.hostName is string && data.hostName.size() >= 1 && data.hostName.size() <= 80 &&
-        (!('guestUid' in data) || data.guestUid == null || isValidId(data.guestUid)) &&
-        (!('guestId' in data) || data.guestId == null || isValidId(data.guestId)) &&
-        (!('guestName' in data) || data.guestName == null || (data.guestName is string && data.guestName.size() <= 80)) &&
         data.status in [
-          'waiting_for_opponent',
-          'selecting_categories',
-          'ready',
-          'playing',
-          'completed',
-          'finished',
-          'lobby',
-          'waiting',
-          'in_game'
+          'waiting_for_opponent', 'selecting_categories', 'ready',
+          'playing', 'completed', 'finished', 'lobby', 'waiting', 'in_game'
         ] &&
-        data.maxPlayers is int && data.maxPlayers == 2 &&
-        (!('allowPlayerTeamSelection' in data) || data.allowPlayerTeamSelection is bool) &&
+        data.maxPlayers == 2 &&
         data.timerDuration is int && data.timerDuration >= 15 && data.timerDuration <= 180 &&
         data.teams is list && data.teams.size() == 2 &&
         data.players is map && data.players.size() >= 1 && data.players.size() <= 2 &&
-        (!('spectators' in data) || data.spectators == null || (data.spectators is map && data.spectators.size() <= 50)) &&
         data.selectedSubcategoryIds is list && data.selectedSubcategoryIds.size() <= 6 &&
         data.teamSubcategoryIds is map && data.teamSubcategoryIds.size() <= 4 &&
         data.categoryConfirmations is map &&
@@ -685,26 +645,68 @@ service cloud.firestore {
         data.categoryConfirmations.guest is bool &&
         data.activeTurnRole in ['host', 'guest'] &&
         data.turnNumber is int && data.turnNumber >= 1 && data.turnNumber <= 1000 &&
-        data.activeTeamIndex is int && data.activeTeamIndex in [0, 1] &&
+        data.activeTeamIndex in [0, 1] &&
         data.usedTileKeys is list && data.usedTileKeys.size() <= 35 &&
         data.roundUsedQuestionIds is list && data.roundUsedQuestionIds.size() <= 60 &&
-        (!('activeQuestion' in data) || data.activeQuestion == null || data.activeQuestion is map) &&
-        (!('lastResolvedTurn' in data) || data.lastResolvedTurn == null || data.lastResolvedTurn is map) &&
-        (!('eventLog' in data) || data.eventLog == null || (data.eventLog is list && data.eventLog.size() <= 85)) &&
-        (!('reactions' in data) || data.reactions == null || (data.reactions is list && data.reactions.size() <= 12)) &&
-        (!('winnerTeamId' in data) || data.winnerTeamId == null || (data.winnerTeamId is string && data.winnerTeamId.size() <= 64)) &&
-        (!('winnerTeamName' in data) || data.winnerTeamName == null || (data.winnerTeamName is string && data.winnerTeamName.size() <= 80)) &&
-        (!('winnerScore' in data) || data.winnerScore == null || (isNumberVal(data.winnerScore) && data.winnerScore >= 0 && data.winnerScore <= 50000)) &&
-        (!('lastActionMessage' in data) || data.lastActionMessage == null || (data.lastActionMessage is string && data.lastActionMessage.size() <= 500)) &&
-        (!('lastActionAt' in data) || data.lastActionAt == null || isNumberVal(data.lastActionAt)) &&
-        (!('hostLastSeen' in data) || data.hostLastSeen == null || isNumberVal(data.hostLastSeen)) &&
-        (!('playerRequests' in data) || data.playerRequests == null || (data.playerRequests is map && data.playerRequests.size() <= 30)) &&
-        (!('lifelineUsage' in data) || data.lifelineUsage == null || (data.lifelineUsage is map && data.lifelineUsage.size() <= 4)) &&
-        (!('teamLifelineIds' in data) || data.teamLifelineIds == null || (data.teamLifelineIds is map && data.teamLifelineIds.size() <= 4)) &&
-        (!('expireAt' in data) || data.expireAt == null || data.expireAt is timestamp || (data.expireAt is string && data.expireAt.size() <= 64) || isNumberVal(data.expireAt)) &&
         isNumberVal(data.createdAt) &&
         isNumberVal(data.updatedAt) &&
         data.updatedAt >= data.createdAt;
+    }
+
+    function isValidExpireVal(val) {
+      return val == null || val is timestamp || (val is string && val.size() <= 64) || isNumberVal(val);
+    }
+
+    function isValidWinnerScoreVal(val) {
+      return val == null || (isNumberVal(val) && val >= 0 && val <= 50000);
+    }
+
+    function isValidOnlineDuelRoomOptionals(data) {
+      return (data.get('visibility', null) == null || data.get('visibility', null) in ['private', 'public']) &&
+        isValidOptId(data.get('guestUid', null)) &&
+        isValidOptId(data.get('guestId', null)) &&
+        isValidOptStr(data.get('guestName', null), 80) &&
+        (data.get('allowPlayerTeamSelection', null) == null || data.get('allowPlayerTeamSelection', null) is bool) &&
+        isValidOptMapSize(data.get('spectators', null), 50) &&
+        (data.get('activeQuestion', null) == null || data.get('activeQuestion', null) is map) &&
+        (data.get('lastResolvedTurn', null) == null || data.get('lastResolvedTurn', null) is map) &&
+        isValidOptListSize(data.get('eventLog', null), 85) &&
+        isValidOptListSize(data.get('reactions', null), 12) &&
+        isValidOptStr(data.get('winnerTeamId', null), 64) &&
+        isValidOptStr(data.get('winnerTeamName', null), 80) &&
+        isValidWinnerScoreVal(data.get('winnerScore', null)) &&
+        isValidOptStr(data.get('lastActionMessage', null), 500) &&
+        isValidOptNum(data.get('lastActionAt', null)) &&
+        isValidOptNum(data.get('hostLastSeen', null)) &&
+        isValidOptMapSize(data.get('playerRequests', null), 30) &&
+        isValidOptMapSize(data.get('lifelineUsage', null), 4) &&
+        isValidOptMapSize(data.get('teamLifelineIds', null), 4) &&
+        isValidExpireVal(data.get('expireAt', null));
+    }
+
+    function isValidTouchedRoomOptionals(data, diffKeys) {
+      return (!diffKeys.hasAny(['guestUid']) || isValidOptId(data.get('guestUid', null))) &&
+        (!diffKeys.hasAny(['guestId']) || isValidOptId(data.get('guestId', null))) &&
+        (!diffKeys.hasAny(['guestName']) || isValidOptStr(data.get('guestName', null), 80)) &&
+        (!diffKeys.hasAny(['spectators']) || isValidOptMapSize(data.get('spectators', null), 50)) &&
+        (!diffKeys.hasAny(['eventLog']) || isValidOptListSize(data.get('eventLog', null), 85)) &&
+        (!diffKeys.hasAny(['reactions']) || isValidOptListSize(data.get('reactions', null), 12)) &&
+        (!diffKeys.hasAny(['lastActionMessage']) || isValidOptStr(data.get('lastActionMessage', null), 500)) &&
+        (!diffKeys.hasAny(['lastActionAt']) || isValidOptNum(data.get('lastActionAt', null))) &&
+        (!diffKeys.hasAny(['hostLastSeen']) || isValidOptNum(data.get('hostLastSeen', null))) &&
+        (!diffKeys.hasAny(['activeQuestion']) || data.get('activeQuestion', null) == null || data.get('activeQuestion', null) is map) &&
+        (!diffKeys.hasAny(['lastResolvedTurn']) || data.get('lastResolvedTurn', null) == null || data.get('lastResolvedTurn', null) is map) &&
+        (!diffKeys.hasAny(['winnerTeamId']) || isValidOptStr(data.get('winnerTeamId', null), 64)) &&
+        (!diffKeys.hasAny(['winnerTeamName']) || isValidOptStr(data.get('winnerTeamName', null), 80)) &&
+        (!diffKeys.hasAny(['winnerScore']) || isValidWinnerScoreVal(data.get('winnerScore', null))) &&
+        (!diffKeys.hasAny(['lifelineUsage']) || isValidOptMapSize(data.get('lifelineUsage', null), 4)) &&
+        (!diffKeys.hasAny(['teamLifelineIds']) || isValidOptMapSize(data.get('teamLifelineIds', null), 4)) &&
+        (!diffKeys.hasAny(['expireAt']) || isValidExpireVal(data.get('expireAt', null)));
+    }
+
+    function isValidOnlineDuelRoom(data, roomDocId) {
+      return isValidOnlineDuelRoomBase(data, roomDocId) &&
+        isValidOnlineDuelRoomOptionals(data);
     }
 
     function existingHostUid(roomData) {
@@ -725,46 +727,22 @@ service cloud.firestore {
         : 0;
     }
 
-    function isJoinSpectatorUpdateValid(existingData, incomingData, uid) {
-      return (!('spectators' in existingData) || !(existingData.spectators is map))
-        ? (
-            !('spectators' in incomingData) ||
-            incomingData.spectators == null ||
-            (incomingData.spectators is map && incomingData.spectators.keys().hasOnly([uid]))
-          )
-        : (
-            ('spectators' in incomingData) &&
-            incomingData.spectators is map &&
-            (
-              incomingData.spectators == existingData.spectators ||
-              incomingData.spectators.diff(existingData.spectators).affectedKeys().hasOnly([uid])
-            )
-          );
+    function isJoinSpectatorUpdateValid(ex, inc, uid) {
+      return !(ex.get('spectators', null) is map)
+        ? (inc.get('spectators', null) == null || (inc.get('spectators', null) is map && inc.spectators.keys().hasOnly([uid])))
+        : (inc.get('spectators', null) is map && (inc.spectators == ex.spectators || inc.spectators.diff(ex.spectators).affectedKeys().hasOnly([uid])));
     }
 
-    function isLegacyConfirmationsMissing(existingData) {
-      return !('categoryConfirmations' in existingData) ||
-        !(existingData.categoryConfirmations is map) ||
-        !('host' in existingData.categoryConfirmations) ||
-        !(existingData.categoryConfirmations.host is bool) ||
-        !('guest' in existingData.categoryConfirmations) ||
-        !(existingData.categoryConfirmations.guest is bool);
+    function isLegacyConfirmationsMissing(ex) {
+      return !(ex.get('categoryConfirmations', null) is map) ||
+        !(ex.categoryConfirmations.get('host', null) is bool) ||
+        !(ex.categoryConfirmations.get('guest', null) is bool);
     }
 
-    function isRoomParticipant(roomData) {
-      return isSignedIn() && (
-        request.auth.uid == existingHostUid(roomData) ||
-        request.auth.uid == roomData.get('hostId', null) ||
-        (existingGuestUid(roomData) != null && request.auth.uid == existingGuestUid(roomData)) ||
-        (roomData.get('guestId', null) != null && roomData.get('guestId', '') != '' && request.auth.uid == roomData.get('guestId', null))
-      );
-    }
-
-    function isActiveTurnOwner(roomData) {
-      return isSignedIn() && (
-        (roomData.activeTurnRole == 'host' && request.auth.uid == existingHostUid(roomData)) ||
-        (roomData.activeTurnRole == 'guest' && existingGuestUid(roomData) != null && request.auth.uid == existingGuestUid(roomData))
-      );
+    function isTeamLifelineUnchanged(inc, ex, teamKey) {
+      return !(inc.get('teamLifelineIds', null) is map) ||
+        !(ex.get('teamLifelineIds', null) is map) ||
+        inc.teamLifelineIds.get(teamKey, []) == ex.teamLifelineIds.get(teamKey, []);
     }
 
     function hasValidLatestReaction(roomData, uid) {
@@ -782,299 +760,288 @@ service cloud.firestore {
         roomData.reactions[roomData.reactions.size() - 1].senderRole in ['host', 'guest', 'spectator'];
     }
 
+    function isTop10Open(q) {
+      return q != null &&
+        q.get('isTop10', false) == true &&
+        q.get('top10State', null) != null &&
+        q.top10State.phase in ['playing', 'tiebreaker'];
+    }
+
     function canCreateOnlineDuelRoom(roomDocId) {
       return isOnlineRoomDocId(roomDocId) &&
         isSignedIn() &&
         isValidOnlineDuelRoom(incoming(), roomDocId) &&
         incoming().hostUid == request.auth.uid &&
-        (!('guestUid' in incoming()) || incoming().guestUid == null) &&
+        incoming().get('guestUid', null) == null &&
         incoming().status == 'waiting_for_opponent' &&
         incoming().teams[0].score == 0 &&
         incoming().teams[1].score == 0 &&
         incoming().usedTileKeys.size() == 0;
     }
 
-    function canUpdateOnlineDuelRoom(roomDocId) {
-      return isOnlineRoomDocId(roomDocId) &&
-        isSignedIn() &&
-        isValidOnlineDuelRoom(incoming(), roomDocId) && (
-          isAdmin() ||
+    function canUpdateRoomSpectatorOrJoin(inc, ex, diffKeys, uid, exHost, exGuest) {
+      return (
+        // 1. Spectator join / heartbeat / leave
+        (
+          diffKeys.hasOnly(['spectators', 'updatedAt']) &&
+          inc.hostUid == exHost &&
+          inc.get('guestUid', null) == ex.get('guestUid', null) &&
+          ('spectators' in inc) &&
+          inc.spectators is map &&
+          isJoinSpectatorUpdateValid(ex, inc, uid)
+        ) ||
+        // 2. Guest joins open room or Host/Guest reconnects
+        (
+          inc.hostUid == exHost &&
+          inc.teams[0].score == existingTeamScore(ex, 0) &&
+          inc.teams[1].score == existingTeamScore(ex, 1) &&
+          (isLegacyConfirmationsMissing(ex) || inc.categoryConfirmations == ex.categoryConfirmations) &&
+          isJoinSpectatorUpdateValid(ex, inc, uid) &&
           (
-            incoming().id == existing().id &&
-            incoming().code == existing().code &&
-            incoming().mode == existing().get('mode', 'host_vs_guest') &&
-            incoming().createdAt == existing().createdAt && (
-              // 1. Spectator join / heartbeat / leave (only modifies spectators[uid] & updatedAt)
-              (
-                incoming().diff(existing()).affectedKeys().hasOnly(['spectators', 'updatedAt']) &&
-                incoming().hostUid == existingHostUid(existing()) &&
-                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
-                ('spectators' in incoming()) &&
-                incoming().spectators is map &&
-                (
-                  (!('spectators' in existing()) || !(existing().spectators is map))
-                    ? incoming().spectators.keys().hasOnly([request.auth.uid])
-                    : incoming().spectators.diff(existing().spectators).affectedKeys().hasOnly([request.auth.uid])
-                )
-              ) ||
-              // 2. Guest joins open room or Host/Guest reconnects
-              (
-                incoming().hostUid == existingHostUid(existing()) &&
-                incoming().teams[0].score == existingTeamScore(existing(), 0) &&
-                incoming().teams[1].score == existingTeamScore(existing(), 1) &&
-                (isLegacyConfirmationsMissing(existing()) || incoming().categoryConfirmations == existing().categoryConfirmations) &&
-                (
-                  // Open guest slot join (not finished)
-                  (
-                    !(existing().status in ['finished', 'completed']) &&
-                    (existingGuestUid(existing()) == null || existingGuestUid(existing()) == request.auth.uid) &&
-                    request.auth.uid != existingHostUid(existing()) &&
-                    incoming().get('guestUid', null) == request.auth.uid &&
-                    isJoinSpectatorUpdateValid(existing(), incoming(), request.auth.uid) &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'mode', 'hostId', 'hostUid', 'guestId', 'guestUid', 'guestName',
-                      'teams', 'players', 'spectators', 'status', 'categoryConfirmations',
-                      'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
-                    ])
-                  ) ||
-                  // Existing participant reconnect
-                  (
-                    isRoomParticipant(existing()) &&
-                    incoming().get('guestUid', null) == existingGuestUid(existing()) &&
-                    isJoinSpectatorUpdateValid(existing(), incoming(), request.auth.uid) &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'mode', 'hostId', 'hostUid', 'guestId', 'guestUid', 'guestName',
-                      'teams', 'players', 'spectators', 'status', 'categoryConfirmations',
-                      'eventLog', 'lastActionMessage', 'lastActionAt', 'hostLastSeen', 'updatedAt'
-                    ])
-                  )
-                )
-              ) ||
-              // 3. Participant heartbeat or lobby leave
-              (
-                isRoomParticipant(existing()) && (
-                  // Heartbeat (disabled on finished rooms)
-                  (
-                    !(existing().status in ['finished', 'completed']) &&
-                    incoming().hostUid == existingHostUid(existing()) &&
-                    incoming().get('guestUid', null) == existing().get('guestUid', null) &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'players', 'hostLastSeen', 'eventLog',
-                      'lastActionMessage', 'lastActionAt', 'updatedAt'
-                    ])
-                  ) ||
-                  // Guest leaving during lobby releases slot cleanly
-                  (
-                    !(existing().status in ['playing', 'in_game', 'finished', 'completed']) &&
-                    existingGuestUid(existing()) != null &&
-                    request.auth.uid == existingGuestUid(existing()) &&
-                    incoming().hostUid == existingHostUid(existing()) &&
-                    incoming().get('guestUid', null) == null &&
-                    incoming().status == 'waiting_for_opponent' &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'guestId', 'guestUid', 'guestName', 'players',
-                      'teamSubcategoryIds', 'categoryConfirmations', 'status',
-                      'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
-                    ])
-                  )
-                )
-              ) ||
-              // 4. Lobby category toggle & explicit confirmation (blocked once playing/finished)
-              (
-                !(existing().status in ['playing', 'in_game', 'finished', 'completed']) &&
-                isRoomParticipant(existing()) &&
-                incoming().hostUid == existingHostUid(existing()) &&
-                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'teamSubcategoryIds', 'teamLifelineIds', 'categoryConfirmations', 'status',
-                  'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
-                ]) &&
-                incoming().categoryConfirmations.keys().hasOnly(['host', 'guest']) &&
-                incoming().teamSubcategoryIds.keys().hasOnly(['team_1', 'team_2']) &&
-                (!('teamLifelineIds' in incoming()) || incoming().teamLifelineIds == null || (incoming().teamLifelineIds is map && incoming().teamLifelineIds.keys().hasOnly(['team_1', 'team_2']))) && (
-                  (
-                    request.auth.uid == existingHostUid(existing()) &&
-                    incoming().categoryConfirmations.guest == existing().categoryConfirmations.get('guest', false) &&
-                    incoming().teamSubcategoryIds.get('team_2', []) == existing().teamSubcategoryIds.get('team_2', []) &&
-                    (!('teamLifelineIds' in incoming()) || !(incoming().teamLifelineIds is map) || !('teamLifelineIds' in existing()) || !(existing().teamLifelineIds is map) || incoming().teamLifelineIds.get('team_2', []) == existing().teamLifelineIds.get('team_2', []))
-                  ) ||
-                  (
-                    existingGuestUid(existing()) != null &&
-                    request.auth.uid == existingGuestUid(existing()) &&
-                    incoming().categoryConfirmations.host == existing().categoryConfirmations.get('host', false) &&
-                    incoming().teamSubcategoryIds.get('team_1', []) == existing().teamSubcategoryIds.get('team_1', []) &&
-                    (!('teamLifelineIds' in incoming()) || !(incoming().teamLifelineIds is map) || !('teamLifelineIds' in existing()) || !(existing().teamLifelineIds is map) || incoming().teamLifelineIds.get('team_1', []) == existing().teamLifelineIds.get('team_1', []))
-                  )
-                )
-              ) ||
-              // 5. Host starts match (requires both confirmed & 6 unique categories)
-              (
-                !(existing().status in ['playing', 'in_game', 'finished', 'completed']) &&
-                request.auth.uid == existingHostUid(existing()) &&
-                existingGuestUid(existing()) != null &&
-                ('categoryConfirmations' in existing()) &&
-                existing().categoryConfirmations is map &&
-                existing().categoryConfirmations.get('host', false) == true &&
-                existing().categoryConfirmations.get('guest', false) == true &&
-                incoming().hostUid == existingHostUid(existing()) &&
-                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
-                incoming().status == 'playing' &&
-                incoming().selectedSubcategoryIds.size() == 6 &&
-                incoming().usedTileKeys.size() == 0 &&
-                incoming().activeTurnRole == 'host' &&
-                incoming().turnNumber == 1 &&
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'status', 'selectedSubcategoryIds', 'teamSubcategoryIds',
-                  'activeTurnRole', 'turnNumber', 'activeTeamIndex',
-                  'usedTileKeys', 'roundUsedQuestionIds', 'activeQuestion',
-                  'lastResolvedTurn', 'winnerTeamId', 'winnerTeamName',
-                  'winnerScore', 'lifelineUsage', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
-                ])
-              ) ||
-              // 6. Active Duel Gameplay (categories & confirmations are strictly immutable here)
-              (
-                existing().status in ['playing', 'in_game'] &&
-                incoming().hostUid == existingHostUid(existing()) &&
-                incoming().get('guestUid', null) == existing().get('guestUid', null) && (
-                  // 6a. Select Question, Activate Lifeline, or Wala Kalima Sync (Active Turn Owner ONLY)
-                  (
-                    isActiveTurnOwner(existing()) &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'activeQuestion', 'lifelineUsage', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
-                    ])
-                  ) ||
-                  // 6b. Submit Answer, Top 10 Resolution, or Wala Kalima Commit (atomic score + turn flip)
-                  (
-                    (
-                      isActiveTurnOwner(existing()) ||
-                      (
-                        existing().activeQuestion != null &&
-                        existing().activeQuestion.get('isTop10', false) == true &&
-                        existing().activeQuestion.get('top10State', null) != null &&
-                        existing().activeQuestion.top10State.phase in ['playing', 'tiebreaker'] &&
-                        isRoomParticipant(existing()) &&
-                        incoming().activeQuestion != null &&
-                        incoming().activeQuestion.get('isTop10', false) == true &&
-                        incoming().activeQuestion.get('top10State', null) != null &&
-                        incoming().activeQuestion.top10State.phase == 'completed' &&
-                        incoming().activeQuestion.submissionStatus == 'resolved'
-                      )
-                    ) &&
-                    incoming().activeTurnRole != existing().activeTurnRole &&
-                    incoming().turnNumber == existing().turnNumber + 1 &&
-                    incoming().usedTileKeys.size() == existing().usedTileKeys.size() + 1 &&
-                    incoming().teams[0].score >= existingTeamScore(existing(), 0) &&
-                    incoming().teams[0].score <= existingTeamScore(existing(), 0) + 2000 &&
-                    incoming().teams[1].score >= existingTeamScore(existing(), 1) &&
-                    incoming().teams[1].score <= existingTeamScore(existing(), 1) + 2000 &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'teams', 'usedTileKeys', 'roundUsedQuestionIds', 'activeQuestion',
-                      'activeTurnRole', 'activeTeamIndex', 'turnNumber', 'lastResolvedTurn',
-                      'eventLog', 'status', 'winnerTeamId', 'winnerTeamName', 'winnerScore',
-                      'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
-                    ])
-                  ) ||
-                  // 6f. Top 10 Mid-Round Alternating Turn (either participant during open Top 10 / tiebreaker, zero main-score or tile mutation)
-                  (
-                    existing().activeQuestion != null &&
-                    existing().activeQuestion.get('isTop10', false) == true &&
-                    existing().activeQuestion.get('top10State', null) != null &&
-                    existing().activeQuestion.top10State.phase in ['playing', 'tiebreaker'] &&
-                    isRoomParticipant(existing()) &&
-                    incoming().activeQuestion != null &&
-                    incoming().activeQuestion.get('isTop10', false) == true &&
-                    incoming().activeQuestion.get('top10State', null) != null &&
-                    incoming().activeQuestion.top10State.phase in ['playing', 'tiebreaker'] &&
-                    incoming().activeQuestion.tileKey == existing().activeQuestion.tileKey &&
-                    incoming().activeQuestion.questionId == existing().activeQuestion.questionId &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'activeQuestion', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
-                    ])
-                  ) ||
-                  // 6c. Timeout / Skip Question (Either participant if timer expired or active player skipping, 0 score change)
-                  (
-                    isRoomParticipant(existing()) &&
-                    incoming().activeTurnRole != existing().activeTurnRole &&
-                    incoming().turnNumber == existing().turnNumber + 1 &&
-                    incoming().usedTileKeys.size() == existing().usedTileKeys.size() + 1 &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'usedTileKeys', 'roundUsedQuestionIds', 'activeQuestion',
-                      'activeTurnRole', 'activeTeamIndex', 'turnNumber', 'lastResolvedTurn',
-                      'eventLog', 'status', 'winnerTeamId', 'winnerTeamName', 'winnerScore',
-                      'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
-                    ])
-                  ) ||
-                  // 6d. Host Early Finish Match
-                  (
-                    request.auth.uid == existingHostUid(existing()) &&
-                    incoming().status == 'finished' &&
-                    incoming().activeQuestion == null &&
-                    incoming().diff(existing()).affectedKeys().hasOnly([
-                      'status', 'activeQuestion', 'winnerTeamId', 'winnerTeamName',
-                      'winnerScore', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
-                    ])
-                  )
-                )
-              ) ||
-              // 6e. Dismiss Resolved Question Modal (allowed in playing AND right after 30th tile sets status = finished)
-              (
-                existing().status in ['playing', 'in_game', 'finished', 'completed'] &&
-                isRoomParticipant(existing()) &&
-                incoming().hostUid == existingHostUid(existing()) &&
-                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
-                existing().activeQuestion != null &&
-                incoming().activeQuestion == null &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['activeQuestion', 'updatedAt'])
-              ) ||
-              // 7. Host Restart Match (from finished/playing/ready -> clean 0-score lobby)
-              (
-                request.auth.uid == existingHostUid(existing()) &&
-                incoming().hostUid == existingHostUid(existing()) &&
-                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
-                incoming().teams[0].score == 0 &&
-                incoming().teams[1].score == 0 &&
-                incoming().usedTileKeys.size() == 0 &&
-                incoming().categoryConfirmations.host == false &&
-                incoming().categoryConfirmations.guest == false &&
-                incoming().activeTurnRole == 'host' &&
-                incoming().turnNumber == 1 &&
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'status', 'teams', 'usedTileKeys', 'roundUsedQuestionIds',
-                  'selectedSubcategoryIds', 'teamSubcategoryIds', 'categoryConfirmations', 'activeQuestion',
-                  'lastResolvedTurn', 'reactions', 'activeTurnRole', 'activeTeamIndex', 'turnNumber',
-                  'winnerTeamId', 'winnerTeamName', 'winnerScore', 'lifelineUsage', 'eventLog',
-                  'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
-                ])
-              ) ||
-              // 8. Guest Claim Host Role when host goes offline/stale (blocked on finished rooms)
-              (
-                !(existing().status in ['finished', 'completed']) &&
-                existingGuestUid(existing()) != null &&
-                request.auth.uid == existingGuestUid(existing()) &&
-                incoming().hostUid == request.auth.uid &&
-                incoming().get('guestUid', null) == existingHostUid(existing()) &&
-                incoming().diff(existing()).affectedKeys().hasOnly([
-                  'hostId', 'hostUid', 'hostName', 'guestId', 'guestUid', 'guestName',
-                  'teams', 'teamSubcategoryIds', 'teamLifelineIds', 'lifelineUsage', 'categoryConfirmations',
-                  'activeTurnRole', 'activeTeamIndex', 'hostLastSeen', 'players',
-                  'lastActionMessage', 'lastActionAt', 'updatedAt'
-                ])
-              ) ||
-              // 9. Predefined Match Reactions (Participant or joined Spectator, non-finished room)
-              (
-                !(existing().status in ['finished', 'completed']) &&
-                (
-                  isRoomParticipant(existing()) ||
-                  ('spectators' in existing() && existing().spectators is map && request.auth.uid in existing().spectators)
-                ) &&
-                incoming().hostUid == existingHostUid(existing()) &&
-                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
-                incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'updatedAt']) &&
-                hasValidLatestReaction(incoming(), request.auth.uid)
-              )
+            (
+              !(ex.status in ['finished', 'completed']) &&
+              uid != exHost &&
+              (exGuest == null || exGuest == uid) &&
+              inc.get('guestUid', null) == uid &&
+              (inc.get('guestId', null) == null || inc.get('guestId', null) == uid || inc.get('guestId', null) == exGuest) &&
+              diffKeys.hasOnly([
+                'mode', 'hostId', 'hostUid', 'guestId', 'guestUid', 'guestName',
+                'teams', 'players', 'spectators', 'status', 'categoryConfirmations',
+                'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
+              ])
+            ) ||
+            (
+              (uid == exHost || (exGuest != null && uid == exGuest)) &&
+              inc.get('guestUid', null) == exGuest &&
+              diffKeys.hasOnly([
+                'mode', 'hostId', 'hostUid', 'guestId', 'guestUid', 'guestName',
+                'teams', 'players', 'spectators', 'status', 'categoryConfirmations',
+                'eventLog', 'lastActionMessage', 'lastActionAt', 'hostLastSeen', 'updatedAt'
+              ])
             )
           )
+        )
+      );
+    }
+
+    function canUpdateRoomLobby(inc, ex, diffKeys, uid, exHost, exGuest) {
+      return (uid == exHost || (exGuest != null && uid == exGuest)) && (
+        // 3a. Heartbeat (non-finished rooms)
+        (
+          !(ex.status in ['finished', 'completed']) &&
+          inc.hostUid == exHost &&
+          inc.get('guestUid', null) == ex.get('guestUid', null) &&
+          diffKeys.hasOnly(['players', 'hostLastSeen', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'])
+        ) ||
+        // 3b. Guest leaving during lobby releases slot cleanly
+        (
+          !(ex.status in ['playing', 'in_game', 'finished', 'completed']) &&
+          exGuest != null && uid == exGuest &&
+          inc.hostUid == exHost &&
+          inc.get('guestUid', null) == null &&
+          inc.status == 'waiting_for_opponent' &&
+          diffKeys.hasOnly([
+            'guestId', 'guestUid', 'guestName', 'players',
+            'teamSubcategoryIds', 'categoryConfirmations', 'status',
+            'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
+          ])
+        ) ||
+        // 4. Lobby category toggle & explicit confirmation
+        (
+          !(ex.status in ['playing', 'in_game', 'finished', 'completed']) &&
+          inc.hostUid == exHost &&
+          inc.get('guestUid', null) == ex.get('guestUid', null) &&
+          diffKeys.hasOnly([
+            'teamSubcategoryIds', 'teamLifelineIds', 'categoryConfirmations', 'status',
+            'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
+          ]) &&
+          inc.categoryConfirmations.keys().hasOnly(['host', 'guest']) &&
+          inc.teamSubcategoryIds.keys().hasOnly(['team_1', 'team_2']) &&
+          (inc.get('teamLifelineIds', null) == null || (inc.teamLifelineIds is map && inc.teamLifelineIds.keys().hasOnly(['team_1', 'team_2']))) &&
+          (
+            (
+              uid == exHost &&
+              inc.categoryConfirmations.guest == ex.categoryConfirmations.get('guest', false) &&
+              inc.teamSubcategoryIds.get('team_2', []) == ex.teamSubcategoryIds.get('team_2', []) &&
+              isTeamLifelineUnchanged(inc, ex, 'team_2')
+            ) ||
+            (
+              exGuest != null && uid == exGuest &&
+              inc.categoryConfirmations.host == ex.categoryConfirmations.get('host', false) &&
+              inc.teamSubcategoryIds.get('team_1', []) == ex.teamSubcategoryIds.get('team_1', []) &&
+              isTeamLifelineUnchanged(inc, ex, 'team_1')
+            )
+          )
+        ) ||
+        // 5. Host starts match (requires both confirmed & 6 unique categories)
+        (
+          !(ex.status in ['playing', 'in_game', 'finished', 'completed']) &&
+          uid == exHost && exGuest != null &&
+          inc.hostUid == exHost &&
+          inc.get('guestUid', null) == ex.get('guestUid', null) &&
+          ex.categoryConfirmations.get('host', false) == true &&
+          ex.categoryConfirmations.get('guest', false) == true &&
+          inc.status == 'playing' &&
+          inc.selectedSubcategoryIds.size() == 6 &&
+          inc.usedTileKeys.size() == 0 &&
+          inc.activeTurnRole == 'host' &&
+          inc.turnNumber == 1 &&
+          diffKeys.hasOnly([
+            'status', 'selectedSubcategoryIds', 'teamSubcategoryIds',
+            'activeTurnRole', 'turnNumber', 'activeTeamIndex',
+            'usedTileKeys', 'roundUsedQuestionIds', 'activeQuestion',
+            'lastResolvedTurn', 'winnerTeamId', 'winnerTeamName',
+            'winnerScore', 'lifelineUsage', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
+          ])
+        )
+      );
+    }
+
+    function canUpdateRoomGameplay(inc, ex, diffKeys, uid, exHost, exGuest) {
+      return (uid == exHost || (exGuest != null && uid == exGuest)) &&
+        inc.hostUid == exHost &&
+        inc.get('guestUid', null) == ex.get('guestUid', null) && (
+        // 6. Active Duel Gameplay
+        (
+          ex.status in ['playing', 'in_game'] && (
+            // 6a. Select Question, Activate Lifeline, or Wala Kalima Sync
+            (
+              ((ex.activeTurnRole == 'host' && uid == exHost) || (ex.activeTurnRole == 'guest' && exGuest != null && uid == exGuest)) &&
+              diffKeys.hasOnly(['activeQuestion', 'lifelineUsage', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'])
+            ) ||
+            // 6b. Submit Answer, Top 10 Resolution, or Wala Kalima Commit
+            (
+              (
+                ((ex.activeTurnRole == 'host' && uid == exHost) || (ex.activeTurnRole == 'guest' && exGuest != null && uid == exGuest)) ||
+                (isTop10Open(ex.get('activeQuestion', null)) && inc.get('activeQuestion', null) != null && inc.activeQuestion.get('isTop10', false) == true && inc.activeQuestion.get('top10State', null) != null && inc.activeQuestion.top10State.phase == 'completed' && inc.activeQuestion.submissionStatus == 'resolved')
+              ) &&
+              inc.activeTurnRole != ex.activeTurnRole &&
+              inc.turnNumber == ex.turnNumber + 1 &&
+              inc.usedTileKeys.size() == ex.usedTileKeys.size() + 1 &&
+              inc.teams[0].score >= existingTeamScore(ex, 0) &&
+              inc.teams[0].score <= existingTeamScore(ex, 0) + 2000 &&
+              inc.teams[1].score >= existingTeamScore(ex, 1) &&
+              inc.teams[1].score <= existingTeamScore(ex, 1) + 2000 &&
+              diffKeys.hasOnly([
+                'teams', 'usedTileKeys', 'roundUsedQuestionIds', 'activeQuestion',
+                'activeTurnRole', 'activeTeamIndex', 'turnNumber', 'lastResolvedTurn',
+                'eventLog', 'status', 'winnerTeamId', 'winnerTeamName', 'winnerScore',
+                'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
+              ])
+            ) ||
+            // 6f. Top 10 Mid-Round Alternating Turn
+            (
+              isTop10Open(ex.get('activeQuestion', null)) &&
+              isTop10Open(inc.get('activeQuestion', null)) &&
+              inc.activeQuestion.tileKey == ex.activeQuestion.tileKey &&
+              inc.activeQuestion.questionId == ex.activeQuestion.questionId &&
+              diffKeys.hasOnly(['activeQuestion', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'])
+            ) ||
+            // 6c. Timeout / Skip Question
+            (
+              inc.activeTurnRole != ex.activeTurnRole &&
+              inc.turnNumber == ex.turnNumber + 1 &&
+              inc.usedTileKeys.size() == ex.usedTileKeys.size() + 1 &&
+              diffKeys.hasOnly([
+                'usedTileKeys', 'roundUsedQuestionIds', 'activeQuestion',
+                'activeTurnRole', 'activeTeamIndex', 'turnNumber', 'lastResolvedTurn',
+                'eventLog', 'status', 'winnerTeamId', 'winnerTeamName', 'winnerScore',
+                'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
+              ])
+            ) ||
+            // 6d. Host Early Finish Match
+            (
+              uid == exHost && inc.status == 'finished' && inc.get('activeQuestion', null) == null &&
+              diffKeys.hasOnly([
+                'status', 'activeQuestion', 'winnerTeamId', 'winnerTeamName',
+                'winnerScore', 'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
+              ])
+            )
+          )
+        ) ||
+        // 6e. Dismiss Resolved Question Modal
+        (
+          ex.status in ['playing', 'in_game', 'finished', 'completed'] &&
+          ex.get('activeQuestion', null) != null && inc.get('activeQuestion', null) == null &&
+          diffKeys.hasOnly(['activeQuestion', 'updatedAt'])
+        )
+      );
+    }
+
+    function canUpdateRoomMeta(inc, ex, diffKeys, uid, exHost, exGuest) {
+      return (
+        // 7. Host Restart Match
+        (
+          uid == exHost &&
+          inc.hostUid == exHost &&
+          inc.get('guestUid', null) == ex.get('guestUid', null) &&
+          inc.teams[0].score == 0 && inc.teams[1].score == 0 &&
+          inc.usedTileKeys.size() == 0 &&
+          inc.categoryConfirmations.host == false &&
+          inc.categoryConfirmations.guest == false &&
+          inc.activeTurnRole == 'host' && inc.turnNumber == 1 &&
+          diffKeys.hasOnly([
+            'status', 'teams', 'usedTileKeys', 'roundUsedQuestionIds',
+            'selectedSubcategoryIds', 'teamSubcategoryIds', 'categoryConfirmations', 'activeQuestion',
+            'lastResolvedTurn', 'reactions', 'activeTurnRole', 'activeTeamIndex', 'turnNumber',
+            'winnerTeamId', 'winnerTeamName', 'winnerScore', 'lifelineUsage', 'eventLog',
+            'lastActionMessage', 'lastActionAt', 'updatedAt', 'expireAt'
+          ])
+        ) ||
+        // 8. Guest Claim Host Role when host goes offline/stale
+        (
+          !(ex.status in ['finished', 'completed']) &&
+          exGuest != null && uid == exGuest &&
+          inc.hostUid == uid &&
+          inc.get('guestUid', null) == exHost &&
+          diffKeys.hasOnly([
+            'hostId', 'hostUid', 'hostName', 'guestId', 'guestUid', 'guestName',
+            'teams', 'teamSubcategoryIds', 'teamLifelineIds', 'lifelineUsage', 'categoryConfirmations',
+            'activeTurnRole', 'activeTeamIndex', 'hostLastSeen', 'players',
+            'lastActionMessage', 'lastActionAt', 'updatedAt'
+          ])
+        ) ||
+        // 9. Predefined Match Reactions
+        (
+          !(ex.status in ['finished', 'completed']) &&
+          (uid == exHost || (exGuest != null && uid == exGuest) || (ex.get('spectators', null) is map && uid in ex.spectators)) &&
+          inc.hostUid == exHost &&
+          inc.get('guestUid', null) == ex.get('guestUid', null) &&
+          diffKeys.hasOnly(['reactions', 'updatedAt']) &&
+          hasValidLatestReaction(inc, uid)
+        )
+      );
+    }
+
+    function canUpdateRoomDispatch(inc, ex, diffKeys, uid, exHost, exGuest) {
+      return inc.id == ex.id &&
+        inc.code == ex.code &&
+        inc.mode == ex.get('mode', 'host_vs_guest') &&
+        inc.createdAt == ex.createdAt &&
+        (
+          canUpdateRoomSpectatorOrJoin(inc, ex, diffKeys, uid, exHost, exGuest) ||
+          canUpdateRoomLobby(inc, ex, diffKeys, uid, exHost, exGuest) ||
+          canUpdateRoomGameplay(inc, ex, diffKeys, uid, exHost, exGuest) ||
+          canUpdateRoomMeta(inc, ex, diffKeys, uid, exHost, exGuest)
         );
+    }
+
+    function canUpdateOnlineDuelRoomWithDiff(roomDocId, diffKeys) {
+      return isOnlineRoomDocId(roomDocId) &&
+        isSignedIn() &&
+        isValidOnlineDuelRoomBase(incoming(), roomDocId) &&
+        isValidTouchedRoomOptionals(incoming(), diffKeys) &&
+        (
+          canUpdateRoomDispatch(
+            incoming(), existing(), diffKeys, request.auth.uid,
+            existingHostUid(existing()), existingGuestUid(existing())
+          ) ||
+          isAdmin()
+        );
+    }
+
+    function canUpdateOnlineDuelRoom(roomDocId) {
+      return canUpdateOnlineDuelRoomWithDiff(roomDocId, incoming().diff(existing()).affectedKeys());
     }
 
     // GameSessions collection (Local history `session-*`, social fallback `soc_*`, legacy `room_*`)
