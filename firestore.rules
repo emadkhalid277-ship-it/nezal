@@ -468,6 +468,8 @@ service cloud.firestore {
           'imageUrl',
           'imageStoragePath',
           'imageDescription',
+          'answerImageUrl',
+          'answerImageStoragePath',
           'audioUrl',
           'audioStoragePath',
           'audioMaxPlays',
@@ -504,7 +506,7 @@ service cloud.firestore {
         (!('imageUrl' in data) || (
           data.imageUrl is string &&
           data.imageUrl.size() <= 2000 &&
-          (data.imageUrl.size() == 0 || data.imageUrl.matches('^https?://.*'))
+          (data.imageUrl.size() == 0 || data.imageUrl.matches('^https?://.*') || (data.imageUrl.matches('^/assets/.*') && !data.imageUrl.matches('.*\\.\\..*')))
         )) &&
         (!('imageStoragePath' in data) || (
           data.imageStoragePath is string &&
@@ -513,6 +515,15 @@ service cloud.firestore {
         (!('imageDescription' in data) || (
           data.imageDescription is string &&
           data.imageDescription.size() <= 300
+        )) &&
+        (!('answerImageUrl' in data) || (
+          data.answerImageUrl is string &&
+          data.answerImageUrl.size() <= 2000 &&
+          (data.answerImageUrl.size() == 0 || data.answerImageUrl.matches('^https?://.*') || (data.answerImageUrl.matches('^/assets/.*') && !data.answerImageUrl.matches('.*\\.\\..*')))
+        )) &&
+        (!('answerImageStoragePath' in data) || (
+          data.answerImageStoragePath is string &&
+          data.answerImageStoragePath.size() <= 500
         )) &&
         (!('audioUrl' in data) || (
           data.audioUrl is string &&
@@ -696,19 +707,63 @@ service cloud.firestore {
         data.updatedAt >= data.createdAt;
     }
 
+    function existingHostUid(roomData) {
+      return roomData.get('hostUid', roomData.get('hostId', null));
+    }
+
+    function existingGuestUid(roomData) {
+      return (roomData.get('guestUid', null) is string && roomData.get('guestUid', '') != '')
+        ? roomData.get('guestUid', null)
+        : ((roomData.get('guestId', null) is string && roomData.get('guestId', '') != '')
+          ? roomData.get('guestId', null)
+          : null);
+    }
+
+    function existingTeamScore(roomData, idx) {
+      return ('teams' in roomData && roomData.teams is list && roomData.teams.size() > idx && roomData.teams[idx] is map && 'score' in roomData.teams[idx] && isNumberVal(roomData.teams[idx].score))
+        ? roomData.teams[idx].score
+        : 0;
+    }
+
+    function isJoinSpectatorUpdateValid(existingData, incomingData, uid) {
+      return (!('spectators' in existingData) || !(existingData.spectators is map))
+        ? (
+            !('spectators' in incomingData) ||
+            incomingData.spectators == null ||
+            (incomingData.spectators is map && incomingData.spectators.keys().hasOnly([uid]))
+          )
+        : (
+            ('spectators' in incomingData) &&
+            incomingData.spectators is map &&
+            (
+              incomingData.spectators == existingData.spectators ||
+              incomingData.spectators.diff(existingData.spectators).affectedKeys().hasOnly([uid])
+            )
+          );
+    }
+
+    function isLegacyConfirmationsMissing(existingData) {
+      return !('categoryConfirmations' in existingData) ||
+        !(existingData.categoryConfirmations is map) ||
+        !('host' in existingData.categoryConfirmations) ||
+        !(existingData.categoryConfirmations.host is bool) ||
+        !('guest' in existingData.categoryConfirmations) ||
+        !(existingData.categoryConfirmations.guest is bool);
+    }
+
     function isRoomParticipant(roomData) {
       return isSignedIn() && (
-        request.auth.uid == roomData.hostUid ||
-        ('hostId' in roomData && request.auth.uid == roomData.hostId) ||
-        ('guestUid' in roomData && roomData.guestUid != null && request.auth.uid == roomData.guestUid) ||
-        ('guestId' in roomData && roomData.guestId != null && request.auth.uid == roomData.guestId)
+        request.auth.uid == existingHostUid(roomData) ||
+        request.auth.uid == roomData.get('hostId', null) ||
+        (existingGuestUid(roomData) != null && request.auth.uid == existingGuestUid(roomData)) ||
+        (roomData.get('guestId', null) != null && roomData.get('guestId', '') != '' && request.auth.uid == roomData.get('guestId', null))
       );
     }
 
     function isActiveTurnOwner(roomData) {
       return isSignedIn() && (
-        (roomData.activeTurnRole == 'host' && request.auth.uid == roomData.hostUid) ||
-        (roomData.activeTurnRole == 'guest' && roomData.guestUid != null && request.auth.uid == roomData.guestUid)
+        (roomData.activeTurnRole == 'host' && request.auth.uid == existingHostUid(roomData)) ||
+        (roomData.activeTurnRole == 'guest' && existingGuestUid(roomData) != null && request.auth.uid == existingGuestUid(roomData))
       );
     }
 
@@ -747,13 +802,15 @@ service cloud.firestore {
           (
             incoming().id == existing().id &&
             incoming().code == existing().code &&
-            incoming().mode == existing().mode &&
+            incoming().mode == existing().get('mode', 'host_vs_guest') &&
             incoming().createdAt == existing().createdAt && (
               // 1. Spectator join / heartbeat / leave (only modifies spectators[uid] & updatedAt)
               (
                 incoming().diff(existing()).affectedKeys().hasOnly(['spectators', 'updatedAt']) &&
-                incoming().hostUid == existing().hostUid &&
-                incoming().guestUid == existing().guestUid &&
+                incoming().hostUid == existingHostUid(existing()) &&
+                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
+                ('spectators' in incoming()) &&
+                incoming().spectators is map &&
                 (
                   (!('spectators' in existing()) || !(existing().spectators is map))
                     ? incoming().spectators.keys().hasOnly([request.auth.uid])
@@ -762,40 +819,33 @@ service cloud.firestore {
               ) ||
               // 2. Guest joins open room or Host/Guest reconnects
               (
-                incoming().hostUid == existing().hostUid &&
-                incoming().teams[0].score == existing().teams[0].score &&
-                incoming().teams[1].score == existing().teams[1].score &&
+                incoming().hostUid == existingHostUid(existing()) &&
+                incoming().teams[0].score == existingTeamScore(existing(), 0) &&
+                incoming().teams[1].score == existingTeamScore(existing(), 1) &&
+                (isLegacyConfirmationsMissing(existing()) || incoming().categoryConfirmations == existing().categoryConfirmations) &&
                 (
                   // Open guest slot join (not finished)
                   (
                     !(existing().status in ['finished', 'completed']) &&
-                    (!('guestUid' in existing()) || existing().guestUid == null || existing().guestUid == request.auth.uid) &&
-                    request.auth.uid != existing().hostUid &&
-                    incoming().guestUid == request.auth.uid &&
-                    (
-                      (!('spectators' in existing()) || !(existing().spectators is map)) ||
-                      incoming().spectators == existing().spectators ||
-                      incoming().spectators.diff(existing().spectators).affectedKeys().hasOnly([request.auth.uid])
-                    ) &&
+                    (existingGuestUid(existing()) == null || existingGuestUid(existing()) == request.auth.uid) &&
+                    request.auth.uid != existingHostUid(existing()) &&
+                    incoming().get('guestUid', null) == request.auth.uid &&
+                    isJoinSpectatorUpdateValid(existing(), incoming(), request.auth.uid) &&
                     incoming().diff(existing()).affectedKeys().hasOnly([
-                      'mode', 'hostUid', 'guestId', 'guestUid', 'guestName',
-                      'teams', 'players', 'spectators', 'status', 'eventLog',
-                      'lastActionMessage', 'lastActionAt', 'updatedAt'
+                      'mode', 'hostId', 'hostUid', 'guestId', 'guestUid', 'guestName',
+                      'teams', 'players', 'spectators', 'status', 'categoryConfirmations',
+                      'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
                     ])
                   ) ||
                   // Existing participant reconnect
                   (
                     isRoomParticipant(existing()) &&
-                    incoming().guestUid == existing().guestUid &&
-                    (
-                      (!('spectators' in existing()) || !(existing().spectators is map)) ||
-                      incoming().spectators == existing().spectators ||
-                      incoming().spectators.diff(existing().spectators).affectedKeys().hasOnly([request.auth.uid])
-                    ) &&
+                    incoming().get('guestUid', null) == existingGuestUid(existing()) &&
+                    isJoinSpectatorUpdateValid(existing(), incoming(), request.auth.uid) &&
                     incoming().diff(existing()).affectedKeys().hasOnly([
-                      'mode', 'hostUid', 'guestId', 'guestUid', 'guestName',
-                      'teams', 'players', 'spectators', 'status', 'eventLog',
-                      'lastActionMessage', 'lastActionAt', 'hostLastSeen', 'updatedAt'
+                      'mode', 'hostId', 'hostUid', 'guestId', 'guestUid', 'guestName',
+                      'teams', 'players', 'spectators', 'status', 'categoryConfirmations',
+                      'eventLog', 'lastActionMessage', 'lastActionAt', 'hostLastSeen', 'updatedAt'
                     ])
                   )
                 )
@@ -806,8 +856,8 @@ service cloud.firestore {
                   // Heartbeat (disabled on finished rooms)
                   (
                     !(existing().status in ['finished', 'completed']) &&
-                    incoming().hostUid == existing().hostUid &&
-                    incoming().guestUid == existing().guestUid &&
+                    incoming().hostUid == existingHostUid(existing()) &&
+                    incoming().get('guestUid', null) == existing().get('guestUid', null) &&
                     incoming().diff(existing()).affectedKeys().hasOnly([
                       'players', 'hostLastSeen', 'eventLog',
                       'lastActionMessage', 'lastActionAt', 'updatedAt'
@@ -816,10 +866,10 @@ service cloud.firestore {
                   // Guest leaving during lobby releases slot cleanly
                   (
                     !(existing().status in ['playing', 'in_game', 'finished', 'completed']) &&
-                    existing().guestUid != null &&
-                    request.auth.uid == existing().guestUid &&
-                    incoming().hostUid == existing().hostUid &&
-                    incoming().guestUid == null &&
+                    existingGuestUid(existing()) != null &&
+                    request.auth.uid == existingGuestUid(existing()) &&
+                    incoming().hostUid == existingHostUid(existing()) &&
+                    incoming().get('guestUid', null) == null &&
                     incoming().status == 'waiting_for_opponent' &&
                     incoming().diff(existing()).affectedKeys().hasOnly([
                       'guestId', 'guestUid', 'guestName', 'players',
@@ -833,8 +883,8 @@ service cloud.firestore {
               (
                 !(existing().status in ['playing', 'in_game', 'finished', 'completed']) &&
                 isRoomParticipant(existing()) &&
-                incoming().hostUid == existing().hostUid &&
-                incoming().guestUid == existing().guestUid &&
+                incoming().hostUid == existingHostUid(existing()) &&
+                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'teamSubcategoryIds', 'teamLifelineIds', 'categoryConfirmations', 'status',
                   'eventLog', 'lastActionMessage', 'lastActionAt', 'updatedAt'
@@ -843,29 +893,31 @@ service cloud.firestore {
                 incoming().teamSubcategoryIds.keys().hasOnly(['team_1', 'team_2']) &&
                 (!('teamLifelineIds' in incoming()) || incoming().teamLifelineIds == null || (incoming().teamLifelineIds is map && incoming().teamLifelineIds.keys().hasOnly(['team_1', 'team_2']))) && (
                   (
-                    request.auth.uid == existing().hostUid &&
+                    request.auth.uid == existingHostUid(existing()) &&
                     incoming().categoryConfirmations.guest == existing().categoryConfirmations.get('guest', false) &&
                     incoming().teamSubcategoryIds.get('team_2', []) == existing().teamSubcategoryIds.get('team_2', []) &&
-                    (!('teamLifelineIds' in incoming()) || !('teamLifelineIds' in existing()) || !(existing().teamLifelineIds is map) || incoming().teamLifelineIds.get('team_2', []) == existing().teamLifelineIds.get('team_2', []))
+                    (!('teamLifelineIds' in incoming()) || !(incoming().teamLifelineIds is map) || !('teamLifelineIds' in existing()) || !(existing().teamLifelineIds is map) || incoming().teamLifelineIds.get('team_2', []) == existing().teamLifelineIds.get('team_2', []))
                   ) ||
                   (
-                    existing().guestUid != null &&
-                    request.auth.uid == existing().guestUid &&
+                    existingGuestUid(existing()) != null &&
+                    request.auth.uid == existingGuestUid(existing()) &&
                     incoming().categoryConfirmations.host == existing().categoryConfirmations.get('host', false) &&
                     incoming().teamSubcategoryIds.get('team_1', []) == existing().teamSubcategoryIds.get('team_1', []) &&
-                    (!('teamLifelineIds' in incoming()) || !('teamLifelineIds' in existing()) || !(existing().teamLifelineIds is map) || incoming().teamLifelineIds.get('team_1', []) == existing().teamLifelineIds.get('team_1', []))
+                    (!('teamLifelineIds' in incoming()) || !(incoming().teamLifelineIds is map) || !('teamLifelineIds' in existing()) || !(existing().teamLifelineIds is map) || incoming().teamLifelineIds.get('team_1', []) == existing().teamLifelineIds.get('team_1', []))
                   )
                 )
               ) ||
               // 5. Host starts match (requires both confirmed & 6 unique categories)
               (
                 !(existing().status in ['playing', 'in_game', 'finished', 'completed']) &&
-                request.auth.uid == existing().hostUid &&
-                existing().guestUid != null &&
-                existing().categoryConfirmations.host == true &&
-                existing().categoryConfirmations.guest == true &&
-                incoming().hostUid == existing().hostUid &&
-                incoming().guestUid == existing().guestUid &&
+                request.auth.uid == existingHostUid(existing()) &&
+                existingGuestUid(existing()) != null &&
+                ('categoryConfirmations' in existing()) &&
+                existing().categoryConfirmations is map &&
+                existing().categoryConfirmations.get('host', false) == true &&
+                existing().categoryConfirmations.get('guest', false) == true &&
+                incoming().hostUid == existingHostUid(existing()) &&
+                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
                 incoming().status == 'playing' &&
                 incoming().selectedSubcategoryIds.size() == 6 &&
                 incoming().usedTileKeys.size() == 0 &&
@@ -882,8 +934,8 @@ service cloud.firestore {
               // 6. Active Duel Gameplay (categories & confirmations are strictly immutable here)
               (
                 existing().status in ['playing', 'in_game'] &&
-                incoming().hostUid == existing().hostUid &&
-                incoming().guestUid == existing().guestUid && (
+                incoming().hostUid == existingHostUid(existing()) &&
+                incoming().get('guestUid', null) == existing().get('guestUid', null) && (
                   // 6a. Select Question, Activate Lifeline, or Wala Kalima Sync (Active Turn Owner ONLY)
                   (
                     isActiveTurnOwner(existing()) &&
@@ -898,12 +950,12 @@ service cloud.firestore {
                       (
                         existing().activeQuestion != null &&
                         existing().activeQuestion.get('isTop10', false) == true &&
-                        existing().activeQuestion.top10State != null &&
+                        existing().activeQuestion.get('top10State', null) != null &&
                         existing().activeQuestion.top10State.phase in ['playing', 'tiebreaker'] &&
                         isRoomParticipant(existing()) &&
                         incoming().activeQuestion != null &&
                         incoming().activeQuestion.get('isTop10', false) == true &&
-                        incoming().activeQuestion.top10State != null &&
+                        incoming().activeQuestion.get('top10State', null) != null &&
                         incoming().activeQuestion.top10State.phase == 'completed' &&
                         incoming().activeQuestion.submissionStatus == 'resolved'
                       )
@@ -911,10 +963,10 @@ service cloud.firestore {
                     incoming().activeTurnRole != existing().activeTurnRole &&
                     incoming().turnNumber == existing().turnNumber + 1 &&
                     incoming().usedTileKeys.size() == existing().usedTileKeys.size() + 1 &&
-                    incoming().teams[0].score >= existing().teams[0].score &&
-                    incoming().teams[0].score <= existing().teams[0].score + 2000 &&
-                    incoming().teams[1].score >= existing().teams[1].score &&
-                    incoming().teams[1].score <= existing().teams[1].score + 2000 &&
+                    incoming().teams[0].score >= existingTeamScore(existing(), 0) &&
+                    incoming().teams[0].score <= existingTeamScore(existing(), 0) + 2000 &&
+                    incoming().teams[1].score >= existingTeamScore(existing(), 1) &&
+                    incoming().teams[1].score <= existingTeamScore(existing(), 1) + 2000 &&
                     incoming().diff(existing()).affectedKeys().hasOnly([
                       'teams', 'usedTileKeys', 'roundUsedQuestionIds', 'activeQuestion',
                       'activeTurnRole', 'activeTeamIndex', 'turnNumber', 'lastResolvedTurn',
@@ -926,12 +978,12 @@ service cloud.firestore {
                   (
                     existing().activeQuestion != null &&
                     existing().activeQuestion.get('isTop10', false) == true &&
-                    existing().activeQuestion.top10State != null &&
+                    existing().activeQuestion.get('top10State', null) != null &&
                     existing().activeQuestion.top10State.phase in ['playing', 'tiebreaker'] &&
                     isRoomParticipant(existing()) &&
                     incoming().activeQuestion != null &&
                     incoming().activeQuestion.get('isTop10', false) == true &&
-                    incoming().activeQuestion.top10State != null &&
+                    incoming().activeQuestion.get('top10State', null) != null &&
                     incoming().activeQuestion.top10State.phase in ['playing', 'tiebreaker'] &&
                     incoming().activeQuestion.tileKey == existing().activeQuestion.tileKey &&
                     incoming().activeQuestion.questionId == existing().activeQuestion.questionId &&
@@ -954,7 +1006,7 @@ service cloud.firestore {
                   ) ||
                   // 6d. Host Early Finish Match
                   (
-                    request.auth.uid == existing().hostUid &&
+                    request.auth.uid == existingHostUid(existing()) &&
                     incoming().status == 'finished' &&
                     incoming().activeQuestion == null &&
                     incoming().diff(existing()).affectedKeys().hasOnly([
@@ -968,17 +1020,17 @@ service cloud.firestore {
               (
                 existing().status in ['playing', 'in_game', 'finished', 'completed'] &&
                 isRoomParticipant(existing()) &&
-                incoming().hostUid == existing().hostUid &&
-                incoming().guestUid == existing().guestUid &&
+                incoming().hostUid == existingHostUid(existing()) &&
+                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
                 existing().activeQuestion != null &&
                 incoming().activeQuestion == null &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['activeQuestion', 'updatedAt'])
               ) ||
               // 7. Host Restart Match (from finished/playing/ready -> clean 0-score lobby)
               (
-                request.auth.uid == existing().hostUid &&
-                incoming().hostUid == existing().hostUid &&
-                incoming().guestUid == existing().guestUid &&
+                request.auth.uid == existingHostUid(existing()) &&
+                incoming().hostUid == existingHostUid(existing()) &&
+                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
                 incoming().teams[0].score == 0 &&
                 incoming().teams[1].score == 0 &&
                 incoming().usedTileKeys.size() == 0 &&
@@ -997,13 +1049,13 @@ service cloud.firestore {
               // 8. Guest Claim Host Role when host goes offline/stale (blocked on finished rooms)
               (
                 !(existing().status in ['finished', 'completed']) &&
-                existing().guestUid != null &&
-                request.auth.uid == existing().guestUid &&
+                existingGuestUid(existing()) != null &&
+                request.auth.uid == existingGuestUid(existing()) &&
                 incoming().hostUid == request.auth.uid &&
-                incoming().guestUid == existing().hostUid &&
+                incoming().get('guestUid', null) == existingHostUid(existing()) &&
                 incoming().diff(existing()).affectedKeys().hasOnly([
                   'hostId', 'hostUid', 'hostName', 'guestId', 'guestUid', 'guestName',
-                  'teams', 'teamSubcategoryIds', 'categoryConfirmations',
+                  'teams', 'teamSubcategoryIds', 'teamLifelineIds', 'lifelineUsage', 'categoryConfirmations',
                   'activeTurnRole', 'activeTeamIndex', 'hostLastSeen', 'players',
                   'lastActionMessage', 'lastActionAt', 'updatedAt'
                 ])
@@ -1015,8 +1067,8 @@ service cloud.firestore {
                   isRoomParticipant(existing()) ||
                   ('spectators' in existing() && existing().spectators is map && request.auth.uid in existing().spectators)
                 ) &&
-                incoming().hostUid == existing().hostUid &&
-                incoming().guestUid == existing().guestUid &&
+                incoming().hostUid == existingHostUid(existing()) &&
+                incoming().get('guestUid', null) == existing().get('guestUid', null) &&
                 incoming().diff(existing()).affectedKeys().hasOnly(['reactions', 'updatedAt']) &&
                 hasValidLatestReaction(incoming(), request.auth.uid)
               )
@@ -1039,9 +1091,9 @@ service cloud.firestore {
 
       allow list: if isAdmin() || (
         isSignedIn() && (
-          resource.data.hostUid == request.auth.uid ||
-          resource.data.guestUid == request.auth.uid ||
-          resource.data.userId == request.auth.uid ||
+          resource.data.get('hostUid', null) == request.auth.uid ||
+          resource.data.get('guestUid', null) == request.auth.uid ||
+          resource.data.get('userId', null) == request.auth.uid ||
           ('socialDocType' in resource.data && resource.data.socialDocType == 'playerProfile') ||
           ('socialReqToUid' in resource.data && (resource.data.socialReqToUid == request.auth.uid || resource.data.socialReqFromUid == request.auth.uid)) ||
           ('socialInvToUid' in resource.data && (resource.data.socialInvToUid == request.auth.uid || resource.data.socialInvFromUid == request.auth.uid)) ||
@@ -1270,8 +1322,8 @@ service cloud.firestore {
 
       allow list: if isAdmin() || (
         isSignedIn() && (
-          resource.data.hostUid == request.auth.uid ||
-          resource.data.guestUid == request.auth.uid
+          resource.data.get('hostUid', null) == request.auth.uid ||
+          resource.data.get('guestUid', null) == request.auth.uid
         )
       );
 
@@ -1369,7 +1421,7 @@ service cloud.firestore {
           !exists(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)) ||
           get(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)).data.status in ['finished', 'completed'] ||
           get(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)).data.get('visibility', 'private') != 'public' ||
-          get(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)).data.hostUid == request.auth.uid
+          existingHostUid(get(/databases/$(database)/documents/gameRooms/$('room_' + roomCode)).data) == request.auth.uid
         )
       );
     }

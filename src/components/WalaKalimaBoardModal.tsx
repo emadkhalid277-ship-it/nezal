@@ -35,6 +35,7 @@ import {
 import { soundFX } from '../services/soundEffects';
 import { CircularCountdownTimer } from './CircularCountdownTimer';
 import { WhoAnsweredCorrectlyPanel } from './WhoAnsweredCorrectlyPanel';
+import { EndGameConfirmModal } from './EndGameConfirmModal';
 
 interface WalaKalimaBoardModalProps {
   matchId: string;
@@ -137,6 +138,7 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
   const [hostBusy, setHostBusy] = useState(false);
   const [committing, setCommitting] = useState(false);
   const [pendingCommitChoice, setPendingCommitChoice] = useState<number | 'none' | null>(null);
+  const [showEndRoundConfirm, setShowEndRoundConfirm] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
   const [hostSession, setHostSession] = useState<WalaKalimaCreateSessionResponse | null>(null);
@@ -795,7 +797,7 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
                   <button
                     type="button"
                     disabled={hostBusy}
-                    onClick={() => void handleHostAction('finish')}
+                    onClick={() => setShowEndRoundConfirm(true)}
                     className="min-h-[48px] px-4 py-3 rounded-xl bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 border border-rose-200 dark:border-rose-800/60 text-rose-700 dark:text-rose-300 font-bold text-sm cursor-pointer transition-colors disabled:opacity-60"
                   >
                     إنهاء الجولة (0 نقطة)
@@ -886,6 +888,22 @@ export const WalaKalimaBoardModal: React.FC<WalaKalimaBoardModalProps> = ({
           )}
         </div>
       </div>
+      <EndGameConfirmModal
+        isOpen={showEndRoundConfirm}
+        onClose={() => {
+          if (!hostBusy) setShowEndRoundConfirm(false);
+        }}
+        title="إنهاء الجولة"
+        message="هل أنت متأكد من إنهاء هذه الجولة بدون نقاط؟"
+        confirmLabel="إنهاء"
+        cancelLabel="إلغاء"
+        loading={hostBusy}
+        zIndexClass="z-[80]"
+        onConfirm={() => {
+          setShowEndRoundConfirm(false);
+          void handleHostAction('finish');
+        }}
+      />
     </div>
   );
 };

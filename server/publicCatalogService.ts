@@ -79,7 +79,68 @@ let fullCache: CachedBucket<PublicCatalogFullPayload> | null = null;
 let inFlightLitePromise: Promise<CachedBucket<PublicCatalogLitePayload>> | null = null;
 let inFlightFullPromise: Promise<CachedBucket<PublicCatalogFullPayload>> | null = null;
 let catalogEpoch = 1;
+let catalogRevisionToken = 0;
 let diskPersistenceEnabled = process.env.NODE_ENV !== 'test';
+
+interface DiskCatalogRevision {
+  epoch: number;
+  updatedAt: number;
+}
+
+function getDiskRevisionPath(): string {
+  return path.join(os.tmpdir(), 'nizal-public-catalog-revision-v1.json');
+}
+
+function readDiskCatalogRevision(): DiskCatalogRevision | null {
+  if (!diskPersistenceEnabled) return null;
+  try {
+    const filePath = getDiskRevisionPath();
+    if (!fs.existsSync(filePath)) return null;
+    const raw = fs.readFileSync(filePath, 'utf8');
+    const parsed = JSON.parse(raw) as Partial<DiskCatalogRevision>;
+    if (
+      !parsed ||
+      typeof parsed.epoch !== 'number' ||
+      !Number.isFinite(parsed.epoch) ||
+      typeof parsed.updatedAt !== 'number' ||
+      !Number.isFinite(parsed.updatedAt)
+    ) {
+      return null;
+    }
+    return { epoch: parsed.epoch, updatedAt: parsed.updatedAt };
+  } catch {
+    return null;
+  }
+}
+
+function writeDiskCatalogRevision(epoch: number, updatedAt: number): void {
+  if (!diskPersistenceEnabled) return;
+  try {
+    fs.writeFileSync(
+      getDiskRevisionPath(),
+      JSON.stringify({ epoch, updatedAt }),
+      'utf8'
+    );
+  } catch {
+    // ignore readonly/tmp errors
+  }
+}
+
+function syncCatalogRevisionFromDisk(): void {
+  const diskRev = readDiskCatalogRevision();
+  if (!diskRev) return;
+  if (
+    diskRev.epoch > catalogEpoch ||
+    (diskRev.epoch === catalogEpoch && diskRev.updatedAt > catalogRevisionToken)
+  ) {
+    catalogEpoch = diskRev.epoch;
+    catalogRevisionToken = diskRev.updatedAt;
+    liteCache = null;
+    fullCache = null;
+    warmFullQuestionIndex = null;
+    warmCategoryMetaIndex = null;
+  }
+}
 
 function getDiskCatalogPath(scope: PublicCatalogScope): string {
   return path.join(os.tmpdir(), `nizal-public-catalog-${scope}-v1.json`);
@@ -145,7 +206,8 @@ function computePayloadEtag(payload: PublicCatalogLitePayload): string {
     .update(JSON.stringify({ ...payload, generatedAt: 0, stale: false }))
     .digest('hex')
     .slice(0, 16);
-  return `"nizal-${payload.scope}-v${catalogEpoch}-${digest}"`;
+  const revSuffix = catalogRevisionToken > 0 ? `-${catalogRevisionToken}` : '';
+  return `"nizal-${payload.scope}-v${catalogEpoch}${revSuffix}-${digest}"`;
 }
 
 async function fetchPublicLiteFromFirestore(): Promise<CachedBucket<PublicCatalogLitePayload>> {
@@ -277,6 +339,7 @@ async function fetchPublicFullFromFirestore(): Promise<CachedBucket<PublicCatalo
 async function getOrLoadLiteBucket(
   forceRefresh = false
 ): Promise<CachedBucket<PublicCatalogLitePayload>> {
+  syncCatalogRevisionFromDisk();
   const now = Date.now();
   if (!liteCache) {
     liteCache = readDiskCatalogBucket<PublicCatalogLitePayload>('lite');
@@ -346,6 +409,7 @@ async function getOrLoadLiteBucket(
 async function getOrLoadFullBucket(
   forceRefresh = false
 ): Promise<CachedBucket<PublicCatalogFullPayload>> {
+  syncCatalogRevisionFromDisk();
   const now = Date.now();
   if (!fullCache) {
     fullCache = readDiskCatalogBucket<PublicCatalogFullPayload>('full');
@@ -472,7 +536,12 @@ export function peekWarmPublicCategoryMeta(): {
 registerWalaKalimaCatalogReader(peekWarmPublicCategoryMeta);
 
 export function invalidatePublicCatalogCache(): void {
+  syncCatalogRevisionFromDisk();
   catalogEpoch += 1;
+  const now = Date.now();
+  catalogRevisionToken =
+    now > catalogRevisionToken ? now : catalogRevisionToken + 1;
+  writeDiskCatalogRevision(catalogEpoch, catalogRevisionToken);
   liteCache = null;
   fullCache = null;
   warmFullQuestionIndex = null;
@@ -483,6 +552,7 @@ export function invalidatePublicCatalogCache(): void {
 export function resetPublicCatalogCacheForTest(): void {
   diskPersistenceEnabled = false;
   catalogEpoch = 1;
+  catalogRevisionToken = 0;
   liteCache = null;
   fullCache = null;
   inFlightLitePromise = null;

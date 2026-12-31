@@ -1016,7 +1016,35 @@ interface EngineTraceContext {
   actorRole?: 'host' | 'guest' | 'spectator' | 'unknown';
 }
 
-function mapFirestoreHttpMessage(err: FirestoreHttpError, fallbackMsg: string): string {
+const ONLINE_ENDPOINT_LABELS: Record<string, string> = {
+  '/api/online-rooms/public': 'جلب الغرف العامة',
+  '/api/online-rooms': 'إنشاء الغرفة',
+  '/api/online-rooms/:code/join': 'الانضمام إلى الغرفة',
+  '/api/online-rooms/:code/presence': 'تحديث حالة الاتصال',
+  '/api/online-rooms/:code/leave': 'مغادرة الغرفة',
+  '/api/online-rooms/:code/categories/toggle': 'اختيار الفئات',
+  '/api/online-rooms/:code/categories/confirm': 'تأكيد الفئات',
+  '/api/online-rooms/:code/select-lifelines': 'اختيار المساعدات',
+  '/api/online-rooms/:code/start': 'بدء المباراة',
+  '/api/online-rooms/:code/select-question': 'فتح السؤال',
+  '/api/online-rooms/:code/submit-answer': 'إرسال الإجابة',
+  '/api/online-rooms/:code/timeout-question': 'إغلاق أو تخطي السؤال',
+  '/api/online-rooms/:code/end-top10': 'إنهاء جولة Top 10',
+  '/api/online-rooms/:code/dismiss-result': 'إغلاق نتيجة السؤال',
+  '/api/online-rooms/:code/wala-kalima-sync': 'مزامنة ولا كلمة',
+  '/api/online-rooms/:code/wala-kalima-commit': 'اعتماد نتيجة ولا كلمة',
+  '/api/online-rooms/:code/use-lifeline': 'تفعيل المساعدة',
+  '/api/online-rooms/:code/react': 'إرسال التفاعل',
+  '/api/online-rooms/:code/finish': 'إنهاء المباراة',
+  '/api/online-rooms/:code/restart': 'إعادة بدء المباراة',
+  '/api/online-rooms/:code/claim-host': 'نقل صلاحية المضيف',
+};
+
+function mapFirestoreHttpMessage(
+  err: FirestoreHttpError,
+  fallbackMsg: string,
+  context?: EngineTraceContext
+): string {
   const lowerCode = String(err.code || '').toLowerCase();
   const lowerMsg = String(err.message || '').toLowerCase();
 
@@ -1036,7 +1064,10 @@ function mapFirestoreHttpMessage(err: FirestoreHttpError, fallbackMsg: string): 
     lowerCode.includes('permission-denied') ||
     lowerMsg.includes('missing or insufficient permissions')
   ) {
-    return 'تعذر تنفيذ الإجراء بسبب قيود الصلاحيات في قاعدة البيانات (Permission Denied). يرجى التحقق من عضويتك في الغرفة أو إعادة الدخول.';
+    const actionLabel = context?.endpoint ? ONLINE_ENDPOINT_LABELS[context.endpoint] : undefined;
+    return actionLabel
+      ? `تعذر تنفيذ إجراء «${actionLabel}» بسبب قيود الصلاحيات في قاعدة البيانات. يرجى تحديث الصفحة أو إعادة تسجيل الدخول.`
+      : 'تعذر تنفيذ الإجراء بسبب قيود الصلاحيات في قاعدة البيانات. يرجى التحقق من عضويتك في الغرفة أو إعادة الدخول.';
   }
   if (err.status >= 500 || lowerCode.includes('unavailable') || lowerCode.includes('deadline')) {
     return 'تعذر الاتصال بخادم قاعدة البيانات حالياً. يرجى المحاولة مجدداً بعد لحظات.';
@@ -1072,7 +1103,7 @@ function handleEngineError(
     return;
   }
   if (err instanceof FirestoreHttpError) {
-    const friendlyError = mapFirestoreHttpMessage(err, fallbackMsg);
+    const friendlyError = mapFirestoreHttpMessage(err, fallbackMsg, context);
     const normalizedStatus = err.status === 429 ? 429 : err.status || 500;
     console.warn('[NIZAL OnlineDuelEngine Trace]', {
       endpoint,
@@ -1499,8 +1530,24 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
           }
           const playerName = nameCheck.normalized;
           const now = nextMonotonicTimestamp(room);
-          const hostUid = room.hostUid || room.hostId;
-          const guestUid = room.guestUid || room.guestId || null;
+          const hostUid = String(room.hostUid || room.hostId || '').trim();
+          if (!hostUid) {
+            throw new ApiError(
+              409,
+              'room/invalid-state',
+              'بيانات هذه الغرفة غير مكتملة. يرجى إنشاء غرفة جديدة.'
+            );
+          }
+          const rawGuestId = typeof room.guestUid === 'string' && room.guestUid.trim()
+            ? room.guestUid.trim()
+            : typeof room.guestId === 'string' && room.guestId.trim()
+            ? room.guestId.trim()
+            : null;
+          const guestUid = rawGuestId;
+          const currentSpectators =
+            room.spectators && typeof room.spectators === 'object' && !Array.isArray(room.spectators)
+              ? room.spectators
+              : {};
 
           if (joinSource === 'public_browser') {
             if (resolveRoomVisibility(room) !== 'public') {
@@ -1513,7 +1560,7 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
             const alreadyInRoom =
               user.uid === hostUid ||
               (Boolean(guestUid) && user.uid === guestUid) ||
-              Boolean(room.spectators?.[user.uid]);
+              Boolean(currentSpectators[user.uid]);
             if (alreadyInRoom) {
               throw new ApiError(
                 409,
@@ -1527,7 +1574,7 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
             if (room.status === 'finished' || room.status === 'completed') {
               throw new ApiError(400, 'room/finished', 'المباراة في هذه الغرفة قد انتهت بالفعل.');
             }
-            const existingSpec = room.spectators?.[user.uid];
+            const existingSpec = currentSpectators[user.uid];
             const spectator: RoomSpectator = {
               id: user.uid,
               name: playerName,
@@ -1539,7 +1586,7 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
             return {
               ...room,
               spectators: {
-                ...(room.spectators || {}),
+                ...currentSpectators,
                 [user.uid]: spectator,
               },
               updatedAt: now,
@@ -1565,8 +1612,21 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
             );
           }
 
-          const team1Id = room.teams?.[0]?.id || 'team_1';
-          const team2Id = room.teams?.[1]?.id || 'team_2';
+          const rawTeams = Array.isArray(room.teams) && room.teams.length >= 2
+            ? room.teams.slice(0, 2)
+            : [
+                { id: 'team_1', name: room.hostName || 'المضيف', color: '#14543D', score: 0 },
+                { id: 'team_2', name: 'الضيف', color: '#F07842', score: 0 },
+              ];
+          const normalizedTeams: RoomTeam[] = rawTeams.map((t, idx) => ({
+            id: typeof t?.id === 'string' && t.id.trim() ? t.id : idx === 0 ? 'team_1' : 'team_2',
+            name: typeof t?.name === 'string' && t.name.trim() ? t.name : idx === 0 ? room.hostName || 'المضيف' : 'الضيف',
+            color: typeof t?.color === 'string' && t.color.startsWith('#') ? t.color : idx === 0 ? '#14543D' : '#F07842',
+            score: typeof t?.score === 'number' && Number.isFinite(t.score) ? t.score : 0,
+          }));
+
+          const team1Id = normalizedTeams[0].id;
+          const team2Id = normalizedTeams[1].id;
           const assignedRole: TurnRole = isHostReconnect ? 'host' : 'guest';
           const assignedTeamId = assignedRole === 'host' ? team1Id : team2Id;
           const existingPlayer = room.players?.[user.uid];
@@ -1594,13 +1654,13 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
           }
           nextPlayers[user.uid] = nextPlayer;
 
-          const wasSpectator = Boolean(room.spectators?.[user.uid]);
-          const nextSpectators = wasSpectator ? { ...(room.spectators || {}) } : undefined;
+          const wasSpectator = Boolean(currentSpectators[user.uid]);
+          const nextSpectators = wasSpectator ? { ...currentSpectators } : undefined;
           if (nextSpectators) {
             delete nextSpectators[user.uid];
           }
 
-          const nextTeams = (room.teams || []).map((t, idx) => {
+          const nextTeams = normalizedTeams.map((t, idx) => {
             if (
               idx === 1 &&
               assignedRole === 'guest' &&
@@ -1616,6 +1676,17 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
             return t;
           });
 
+          const rawConfirmations = room.categoryConfirmations as { host?: unknown; guest?: unknown } | undefined;
+          const needsConfirmationRepair =
+            !rawConfirmations ||
+            typeof rawConfirmations !== 'object' ||
+            typeof rawConfirmations.host !== 'boolean' ||
+            typeof rawConfirmations.guest !== 'boolean';
+          const normalizedConfirmations = {
+            host: Boolean(rawConfirmations?.host),
+            guest: Boolean(rawConfirmations?.guest),
+          };
+
           const isReconnect = isHostReconnect || isGuestReconnect;
 
           const isLiveOrEnded =
@@ -1630,7 +1701,7 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
                 players: nextPlayers,
                 teamSubcategoryIds: room.teamSubcategoryIds || {},
                 teams: nextTeams,
-                categoryConfirmations: room.categoryConfirmations,
+                categoryConfirmations: normalizedConfirmations,
                 guestUid: nextGuestUid,
               });
 
@@ -1652,12 +1723,14 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
           return {
             ...room,
             mode: 'host_vs_guest',
+            ...(room.hostId !== hostUid ? { hostId: hostUid } : {}),
             hostUid,
             guestId: nextGuestUid,
             guestUid: nextGuestUid,
             guestName: nextGuestName,
             teams: nextTeams,
             players: nextPlayers,
+            ...(needsConfirmationRepair ? { categoryConfirmations: normalizedConfirmations } : {}),
             ...(nextSpectators ? { spectators: nextSpectators } : {}),
             status: nextStatus,
             eventLog: appendEventLog(room.eventLog, evt),
@@ -1674,6 +1747,13 @@ export async function handleJoinOnlineRoom(req: Request, res: Response): Promise
     await syncPublicRoomListing(updatedRoom, idToken);
     res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
+    if (err instanceof FirestoreHttpError && err.status === 403) {
+      console.warn('[NIZAL JoinRoom 403 Diagnostic]', {
+        actorRole: traceActorRole,
+        code: err.code,
+        detail: String(err.message || '').slice(0, 220),
+      });
+    }
     handleEngineError(res, err, 'تعذر الانضمام إلى الغرفة.', {
       endpoint: '/api/online-rooms/:code/join',
       actorRole: traceActorRole,
@@ -1796,6 +1876,7 @@ export async function handleLeaveOnlineRoom(req: Request, res: Response): Promis
 
           const player = room.players?.[user.uid];
           if (!player) return null;
+          if (room.status === 'finished' || room.status === 'completed') return null;
 
           const role = resolveActorRole(room, user.uid);
           const isLobby =
@@ -2215,6 +2296,7 @@ export async function handleStartOnlineMatch(req: Request, res: Response): Promi
             winnerTeamId: null,
             winnerTeamName: null,
             winnerScore: 0,
+            lifelineUsage: {},
             eventLog: appendEventLog(room.eventLog, {
               id: makeEventId('evt_start'),
               type: 'match_started',
@@ -3859,6 +3941,7 @@ export async function handleRestartOnlineMatch(req: Request, res: Response): Pro
             winnerTeamId: null,
             winnerTeamName: null,
             winnerScore: 0,
+            lifelineUsage: {},
             expireAt: null,
             eventLog: appendEventLog([], {
               id: makeEventId('evt_restart'),
@@ -3941,6 +4024,28 @@ export async function handleClaimHostRole(req: Request, res: Response): Promise<
             team_2: prevSubs.team_1 || [],
           };
 
+          const prevLifelineIds =
+            room.teamLifelineIds && typeof room.teamLifelineIds === 'object'
+              ? room.teamLifelineIds
+              : undefined;
+          const swappedLifelineIds = prevLifelineIds
+            ? {
+                team_1: prevLifelineIds.team_2 || [],
+                team_2: prevLifelineIds.team_1 || [],
+              }
+            : undefined;
+
+          const prevLifelineUsage =
+            room.lifelineUsage && typeof room.lifelineUsage === 'object'
+              ? room.lifelineUsage
+              : undefined;
+          const swappedLifelineUsage = prevLifelineUsage
+            ? {
+                ...(prevLifelineUsage.team_2 ? { team_1: prevLifelineUsage.team_2 } : {}),
+                ...(prevLifelineUsage.team_1 ? { team_2: prevLifelineUsage.team_1 } : {}),
+              }
+            : undefined;
+
           const swappedConfirmations = {
             host: Boolean(room.categoryConfirmations?.guest),
             guest: Boolean(room.categoryConfirmations?.host),
@@ -3978,6 +4083,8 @@ export async function handleClaimHostRole(req: Request, res: Response): Promise<
             guestName: currentHost?.name || room.hostName,
             teams: swappedTeams,
             teamSubcategoryIds: swappedSubs,
+            ...(swappedLifelineIds ? { teamLifelineIds: swappedLifelineIds } : {}),
+            ...(swappedLifelineUsage ? { lifelineUsage: swappedLifelineUsage } : {}),
             categoryConfirmations: swappedConfirmations,
             activeTurnRole: nextRole,
             activeTeamIndex: nextRole === 'host' ? 0 : 1,

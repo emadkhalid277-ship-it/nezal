@@ -73,6 +73,14 @@ import {
 import { Navbar } from './components/Navbar';
 import { AuthModal } from './components/AuthModal';
 import { Footer } from './components/Footer';
+import { EndGameConfirmModal } from './components/EndGameConfirmModal';
+import { NewCategoriesModal } from './components/NewCategoriesModal';
+import {
+  buildNewAndUpdatedCategoriesFeed,
+  computeNewCategoriesFeedSignature,
+  markNewCategoriesSignatureSeen,
+  readSeenNewCategoriesSignature,
+} from './utils/newCategoriesFeed';
 import { HomePage } from './pages/HomePage';
 import { CategorySelectionPage } from './pages/CategorySelectionPage';
 import { GameBoardPage } from './pages/GameBoardPage';
@@ -381,6 +389,8 @@ export default function App() {
   const [isAdmin, setIsAdmin] = useState(false);
   const [authLoading, setAuthLoading] = useState(true);
   const [isAuthModalOpen, setIsAuthModalOpen] = useState(false);
+  const [pendingExitTarget, setPendingExitTarget] = useState<PageView | null>(null);
+  const [isNewCategoriesModalOpen, setIsNewCategoriesModalOpen] = useState(false);
   const [myPlayerProfile, setMyPlayerProfile] = useState<PlayerProfile | null>(null);
   const [viewingProfileUid, setViewingProfileUid] = useState<string | null>(null);
 
@@ -679,6 +689,53 @@ export default function App() {
         !comingSoonMainNames.has(s.mainCategory)
     );
   }, [activeSubcategories, mainCategories]);
+
+  // Automatically surface the latest newly added & updated categories whenever the catalog changes
+  const newCategoriesFeed = useMemo(
+    () => buildNewAndUpdatedCategoriesFeed(playableSubcategories, 9),
+    [playableSubcategories]
+  );
+  const newCategoriesFeedSignature = useMemo(
+    () => computeNewCategoriesFeedSignature(newCategoriesFeed),
+    [newCategoriesFeed]
+  );
+
+  useEffect(() => {
+    if (
+      wkQrParams ||
+      activePage !== 'home' ||
+      !categoriesLoaded ||
+      !initialMinSplashDone ||
+      isAuthModalOpen ||
+      isResumeModalOpen ||
+      offlineModalMode !== null ||
+      pendingExitTarget !== null ||
+      newCategoriesFeed.length === 0 ||
+      !newCategoriesFeedSignature
+    ) {
+      return;
+    }
+
+    if (readSeenNewCategoriesSignature() === newCategoriesFeedSignature) {
+      return;
+    }
+
+    const timer = window.setTimeout(() => {
+      setIsNewCategoriesModalOpen(true);
+    }, 280);
+    return () => window.clearTimeout(timer);
+  }, [
+    wkQrParams,
+    activePage,
+    categoriesLoaded,
+    initialMinSplashDone,
+    isAuthModalOpen,
+    isResumeModalOpen,
+    offlineModalMode,
+    pendingExitTarget,
+    newCategoriesFeed.length,
+    newCategoriesFeedSignature,
+  ]);
 
   // Keep teamSubcategoryIds synchronized and deduplicated whenever teams or playableSubcategories change (never mutate ongoing locked matches)
   useEffect(() => {
@@ -1591,9 +1648,18 @@ export default function App() {
       if (invalidateQuestions && !isGameLockedRef.current) {
         publicQuestionsLoadedRef.current = false;
         markQuestionsCacheInvalidatedByAdmin();
+        if (
+          isOnlineRef.current &&
+          playModeRef.current !== 'offline_local' &&
+          !isFirestoreQuotaPaused() &&
+          pageRequiresFullQuestions(activePageRef.current) &&
+          !(isAdminRef.current && activePageRef.current === 'admin')
+        ) {
+          void loadQuestions(isAdminRef.current, true);
+        }
       }
     },
-    []
+    [loadQuestions]
   );
 
   const checkCatalogUpdates = useCallback(
@@ -2140,7 +2206,8 @@ export default function App() {
         setSubcategories(snapshot.subcategories);
         setAllQuestions(resolvedQuestions);
         setCategoriesLoaded(true);
-        publicQuestionsLoadedRef.current = true;
+        publicQuestionsLoadedRef.current =
+          !isOnline || !isQuestionsCacheInvalidatedSince(snapshot.syncedAt);
       }
 
       setPlayMode('offline_local');
@@ -2160,7 +2227,20 @@ export default function App() {
     ]
   );
 
-  const handleNavigate = (page: PageView) => {
+  const handleNavigate = (page: PageView, skipExitConfirm = false) => {
+    if (
+      !skipExitConfirm &&
+      activePage === 'board' &&
+      isGameLocked &&
+      page !== 'board' &&
+      page !== 'categories' &&
+      page !== 'setup' &&
+      page !== 'results'
+    ) {
+      setPendingExitTarget(page);
+      return;
+    }
+
     // Online Multiplayer requires active internet connection
     if (page === 'online_multiplayer') {
       if (!isOnline || (typeof navigator !== 'undefined' && navigator.onLine === false)) {
@@ -2870,6 +2950,11 @@ export default function App() {
                 visualEffectsSettings={visualEffectsSettings}
                 matchId={currentMatchId || 'local_match'}
                 walaKalimaSettings={walaKalimaSettings}
+                onRefreshQuestions={
+                  isOnline && playMode !== 'offline_local'
+                    ? () => loadQuestions(isAdmin, true)
+                    : undefined
+                }
               />
             )}
 
@@ -3190,6 +3275,39 @@ export default function App() {
             setPendingPlayTarget(null);
             handleNavigate(target);
           }
+        }}
+      />
+      <EndGameConfirmModal
+        isOpen={pendingExitTarget !== null}
+        onClose={() => setPendingExitTarget(null)}
+        title="الخروج من اللعبة"
+        message="هل أنت متأكد من الخروج من هذه اللعبة؟ سيتم حفظ تقدمك."
+        confirmLabel="خروج"
+        cancelLabel="إلغاء"
+        onConfirm={() => {
+          const target = pendingExitTarget;
+          setPendingExitTarget(null);
+          if (target) handleNavigate(target, true);
+        }}
+      />
+      <NewCategoriesModal
+        isOpen={isNewCategoriesModalOpen && activePage === 'home' && !wkQrParams}
+        items={newCategoriesFeed}
+        onClose={() => {
+          markNewCategoriesSignatureSeen(newCategoriesFeedSignature);
+          setIsNewCategoriesModalOpen(false);
+        }}
+        onPlayNow={() => {
+          markNewCategoriesSignatureSeen(newCategoriesFeedSignature);
+          setIsNewCategoriesModalOpen(false);
+          setInitialMainCategoryId(null);
+          void handleStartOfflineLocalPlay('categories');
+        }}
+        onSelectCategory={(sub) => {
+          markNewCategoriesSignatureSeen(newCategoriesFeedSignature);
+          setIsNewCategoriesModalOpen(false);
+          setInitialMainCategoryId(sub.mainCategoryId || null);
+          void handleStartOfflineLocalPlay('categories');
         }}
       />
     </div>

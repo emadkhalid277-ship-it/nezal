@@ -322,10 +322,7 @@ async function callRoomApi<T>(
 
   let reqStartedAt = Date.now();
   let res = await doFetchWithToken(idToken);
-  if (
-    (res.status === 401 || (res.status === 403 && endpoint === '/api/online-rooms/public')) &&
-    effectiveUser
-  ) {
+  if ((res.status === 401 || res.status === 403) && effectiveUser) {
     try {
       idToken = await effectiveUser.getIdToken(true);
       reqStartedAt = Date.now();
@@ -559,6 +556,16 @@ export async function fetchPublicOnlineRooms(user?: User | null): Promise<Public
   }
 }
 
+function isClientPermissionDeniedError(err: unknown): boolean {
+  const code = String((err as { code?: unknown })?.code || '').toLowerCase();
+  const msg = String((err as { message?: unknown })?.message || '').toLowerCase();
+  return (
+    code.includes('permission-denied') ||
+    code.includes('permission_denied') ||
+    msg.includes('missing or insufficient permissions')
+  );
+}
+
 export async function fetchOnlineRoom(
   code: string,
   options?: { bypassQuotaCooldown?: boolean }
@@ -583,6 +590,22 @@ export async function fetchOnlineRoom(
   } catch (err) {
     if (isFirestoreQuotaExceededError(err)) {
       triggerFirestoreQuotaCooldown('online_room_fetch', err);
+      throw err;
+    }
+    if (isClientPermissionDeniedError(err) && auth.currentUser) {
+      try {
+        await auth.currentUser.getIdToken(true);
+        const retrySnap = await getDoc(getRoomDoc(cleanCode));
+        if (!retrySnap.exists()) {
+          return null;
+        }
+        return retrySnap.data() as OnlineGameRoom;
+      } catch (retryErr) {
+        if (isFirestoreQuotaExceededError(retryErr)) {
+          triggerFirestoreQuotaCooldown('online_room_fetch', retryErr);
+        }
+        throw retryErr;
+      }
     }
     throw err;
   }
@@ -595,26 +618,61 @@ export function subscribeToOnlineRoom(
 ): () => void {
   const cleanCode = code.trim().toUpperCase();
   const roomRef = getRoomDoc(cleanCode);
-  trackFirestoreOp('online_room_stream', 'listener_attach', 1, cleanCode);
+  let activeUnsub: (() => void) | null = null;
+  let disposed = false;
+  let refreshedOnce = false;
 
-  return onSnapshot(
-    roomRef,
-    (snap) => {
-      trackFirestoreOp('online_room_stream', 'listener_snapshot', 1, cleanCode);
-      if (!snap.exists()) {
-        onUpdate(null);
-      } else {
-        onUpdate(snap.data() as OnlineGameRoom);
+  const attach = () => {
+    if (disposed) return;
+    trackFirestoreOp('online_room_stream', 'listener_attach', 1, cleanCode);
+    activeUnsub = onSnapshot(
+      roomRef,
+      (snap) => {
+        trackFirestoreOp('online_room_stream', 'listener_snapshot', 1, cleanCode);
+        if (!snap.exists()) {
+          onUpdate(null);
+        } else {
+          onUpdate(snap.data() as OnlineGameRoom);
+        }
+      },
+      (err) => {
+        if (isFirestoreQuotaExceededError(err)) {
+          console.error('Room realtime subscription error:', err);
+          triggerFirestoreQuotaCooldown('online_room_stream', err);
+          if (onError) onError(err);
+          return;
+        }
+        if (isClientPermissionDeniedError(err) && !refreshedOnce && auth.currentUser) {
+          refreshedOnce = true;
+          auth.currentUser
+            .getIdToken(true)
+            .then(() => {
+              if (disposed) return;
+              if (activeUnsub) {
+                activeUnsub();
+                activeUnsub = null;
+              }
+              attach();
+            })
+            .catch(() => {
+              if (!disposed && onError) onError(err);
+            });
+          return;
+        }
+        console.error('Room realtime subscription error:', err);
+        if (onError) onError(err);
       }
-    },
-    (err) => {
-      console.error('Room realtime subscription error:', err);
-      if (isFirestoreQuotaExceededError(err)) {
-        triggerFirestoreQuotaCooldown('online_room_stream', err);
-      }
-      if (onError) onError(err);
+    );
+  };
+
+  attach();
+  return () => {
+    disposed = true;
+    if (activeUnsub) {
+      activeUnsub();
+      activeUnsub = null;
     }
-  );
+  };
 }
 
 export async function joinOnlineRoom(params: {

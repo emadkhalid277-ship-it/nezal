@@ -64,6 +64,7 @@ import {
 } from '../types/walaKalima';
 import { WalaKalimaBoardModal } from '../components/WalaKalimaBoardModal';
 import { WhoAnsweredCorrectlyPanel } from '../components/WhoAnsweredCorrectlyPanel';
+import { EndGameConfirmModal } from '../components/EndGameConfirmModal';
 import { POINT_TO_DIFFICULTY } from '../types/game';
 import {
   AnswerVerificationResult,
@@ -158,6 +159,7 @@ interface GameBoardPageProps {
   visualEffectsSettings?: VisualEffectsSettings;
   matchId?: string;
   walaKalimaSettings?: WalaKalimaSettings;
+  onRefreshQuestions?: () => Promise<unknown> | void;
 }
 
 const POINT_TIERS: PointValue[] = [100, 200, 300, 400, 500];
@@ -205,7 +207,9 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
   onActiveQuestionChange,
   matchId = 'local_match',
   walaKalimaSettings = DEFAULT_WALA_KALIMA_SETTINGS,
+  onRefreshQuestions,
 }) => {
+  const autoRefreshedEmptyColsRef = useRef<Set<string>>(new Set());
   const { isDark } = useThemeMode();
   const LIFELINE_USAGE_STORAGE_KEY = `nizal_local_lifeline_usage_${matchId}`;
   const [lifelinesSettings, setLifelinesSettings] = useState<LifelinesSettings>(() =>
@@ -267,6 +271,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     points: PointValue;
   } | null>(null);
   const [showMobileBoardMenu, setShowMobileBoardMenu] = useState(false);
+  const [confirmBoardAction, setConfirmBoardAction] = useState<'finish' | 'reset' | null>(null);
   // Pinned question IDs per tileKey for the current round so closing & reopening a tile keeps the same question
   const [pinnedTileQuestions, setPinnedTileQuestions] = useState<
     Record<string, string>
@@ -803,62 +808,91 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     });
   };
 
-  // Count how many tiles on this board are actually playable and detect exhausted categories
-  const { playableTilesCount, exhaustedColumnNames, exhaustedSubKeySet } =
-    useMemo(() => {
-      let count = 0;
-      const exhaustedNames: string[] = [];
-      const exhaustedKeys = new Set<string>();
+  // Count how many tiles on this board are actually playable and detect exhausted or empty columns
+  const {
+    playableTilesCount,
+    exhaustedColumnNames,
+    exhaustedSubKeySet,
+    emptyBankColumnKeys,
+  } = useMemo(() => {
+    let count = 0;
+    const exhaustedNames: string[] = [];
+    const exhaustedKeys = new Set<string>();
+    const emptyKeys: string[] = [];
 
-      for (const col of boardColumns) {
-        let colPlayableUnused = 0;
-        let colHasExhaustedUnused = false;
-        const colKey = col.subId || col.subName;
-        const isWkCol = isWalaKalimaCategory({
-          subcategoryId: col.subId,
-          subcategoryName: col.subName,
-          mainCategoryName: col.mainCategoryName,
-        });
+    for (const col of boardColumns) {
+      let colPlayableUnused = 0;
+      let colHasExhaustedUnused = false;
+      let colHasUnusedTile = false;
+      let colHasAnyBankQuestions = false;
+      const colKey = col.subId || col.subName;
+      const isWkCol = isWalaKalimaCategory({
+        subcategoryId: col.subId,
+        subcategoryName: col.subName,
+        mainCategoryName: col.mainCategoryName,
+      });
 
-        for (const pts of POINT_TIERS) {
-          const tileKey = `${col.subName}__${pts}`;
-          if (usedTileKeys.includes(tileKey)) {
-            count++;
-          } else if (isWkCol) {
+      for (const pts of POINT_TIERS) {
+        const tileKey = `${col.subName}__${pts}`;
+        if (usedTileKeys.includes(tileKey)) {
+          count++;
+        } else if (isWkCol) {
+          count++;
+          colPlayableUnused++;
+          colHasUnusedTile = true;
+          colHasAnyBankQuestions = true;
+        } else {
+          colHasUnusedTile = true;
+          const slot = getSlotSelection(col.subName, pts, col.subId);
+          if (slot.hasAnyBankQuestions) {
+            colHasAnyBankQuestions = true;
+          }
+          if (slot.question) {
             count++;
             colPlayableUnused++;
-          } else {
-            const slot = getSlotSelection(col.subName, pts, col.subId);
-            if (slot.question) {
-              count++;
-              colPlayableUnused++;
-            } else if (slot.isExhausted) {
-              colHasExhaustedUnused = true;
-            }
+          } else if (slot.isExhausted) {
+            colHasExhaustedUnused = true;
           }
-        }
-
-        if (colPlayableUnused === 0 && colHasExhaustedUnused) {
-          exhaustedNames.push(col.subName);
-          exhaustedKeys.add(colKey);
         }
       }
 
-      return {
-        playableTilesCount: count,
-        exhaustedColumnNames: exhaustedNames,
-        exhaustedSubKeySet: exhaustedKeys,
-      };
-    }, [
-      boardColumns,
-      usedTileKeys,
-      approvedQuestions,
-      roundUsedQuestionIds,
-      usedQuestionIds,
-      pinnedTileQuestions,
-      seenQuestionIds,
-      activeSelection?.tileKey,
-    ]);
+      if (colPlayableUnused === 0 && colHasExhaustedUnused) {
+        exhaustedNames.push(col.subName);
+        exhaustedKeys.add(colKey);
+      }
+      if (!isWkCol && colHasUnusedTile && !colHasAnyBankQuestions) {
+        emptyKeys.push(colKey);
+      }
+    }
+
+    return {
+      playableTilesCount: count,
+      exhaustedColumnNames: exhaustedNames,
+      exhaustedSubKeySet: exhaustedKeys,
+      emptyBankColumnKeys: emptyKeys,
+    };
+  }, [
+    boardColumns,
+    usedTileKeys,
+    approvedQuestions,
+    roundUsedQuestionIds,
+    usedQuestionIds,
+    pinnedTileQuestions,
+    seenQuestionIds,
+    activeSelection?.tileKey,
+  ]);
+
+  useEffect(() => {
+    if (!onRefreshQuestions || emptyBankColumnKeys.length === 0) return;
+    const unretried = emptyBankColumnKeys.filter(
+      (key) => !autoRefreshedEmptyColsRef.current.has(key)
+    );
+    if (unretried.length === 0) return;
+    for (const key of unretried) {
+      autoRefreshedEmptyColsRef.current.add(key);
+    }
+    void onRefreshQuestions();
+  }, [emptyBankColumnKeys, onRefreshQuestions]);
 
   const handleTileClick = (
     subcategoryName: string,
@@ -1606,10 +1640,8 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                 <button
                   type="button"
                   onClick={() => {
-                    setPinnedTileQuestions({});
-                    setActiveSelection(null);
                     setShowMobileBoardMenu(false);
-                    onResetBoard();
+                    setConfirmBoardAction('reset');
                   }}
                   className="min-h-[44px] md:min-h-[40px] px-2.5 sm:px-3 py-1.5 text-[11px] sm:text-xs font-semibold text-[#52574E] dark:text-[#B5BFB7] hover:text-[#1B1F1C] dark:hover:text-[#F1F4EE] bg-[#F7F8F1] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] border border-[#E5E8DD] dark:border-[#2B3830] rounded-xl transition-colors flex items-center justify-center gap-1.5 cursor-pointer"
                 >
@@ -1620,7 +1652,10 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
 
               <button
                 type="button"
-                onClick={onFinishGame}
+                onClick={() => {
+                  setShowMobileBoardMenu(false);
+                  setConfirmBoardAction('finish');
+                }}
                 className="min-h-[44px] sm:min-h-[40px] px-3.5 sm:px-4 py-1.5 text-xs font-bold text-white bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2F3530] rounded-xl transition-colors flex items-center gap-1.5 cursor-pointer shadow-xs shrink-0"
               >
                 <Trophy className="w-3.5 h-3.5 text-[#F07842] shrink-0" />
@@ -2626,6 +2661,29 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
           }}
         />
       )}
+      <EndGameConfirmModal
+        isOpen={confirmBoardAction !== null}
+        onClose={() => setConfirmBoardAction(null)}
+        title={confirmBoardAction === 'reset' ? 'تصفير اللوحة' : 'إنهاء اللعبة'}
+        message={
+          confirmBoardAction === 'reset'
+            ? 'هل أنت متأكد من تصفير اللوحة وإعادة بدء النقاط؟'
+            : 'هل أنت متأكد من إنهاء هذه اللعبة؟'
+        }
+        confirmLabel={confirmBoardAction === 'reset' ? 'تصفير' : 'إنهاء'}
+        cancelLabel="إلغاء"
+        onConfirm={() => {
+          const action = confirmBoardAction;
+          setConfirmBoardAction(null);
+          if (action === 'reset') {
+            setPinnedTileQuestions({});
+            setActiveSelection(null);
+            onResetBoard();
+          } else if (action === 'finish') {
+            onFinishGame();
+          }
+        }}
+      />
       </div>
     </MotionConfig>
   );

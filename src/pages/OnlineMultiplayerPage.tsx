@@ -54,6 +54,7 @@ import {
   RoomVisibility,
   TurnRole,
 } from '../types/multiplayer';
+import { EndGameConfirmModal } from '../components/EndGameConfirmModal';
 import {
   MainCategoryMeta,
   PageView,
@@ -378,6 +379,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   const [isConfirmingBusy, setIsConfirmingBusy] = useState<boolean>(false);
   const [isClaimingHost, setIsClaimingHost] = useState<boolean>(false);
   const [isFinishingGame, setIsFinishingGame] = useState<boolean>(false);
+  const [isLeavingRoom, setIsLeavingRoom] = useState<boolean>(false);
+  const [confirmRoomAction, setConfirmRoomAction] = useState<
+    'finish' | 'leave_match' | 'leave_lobby' | null
+  >(null);
   const [isRestartingGame, setIsRestartingGame] = useState<boolean>(false);
   const [isInviteModalOpen, setIsInviteModalOpen] = useState<boolean>(false);
 
@@ -2242,6 +2247,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
   const handleLeaveRoom = async () => {
     if (!currentRoom) return;
+    setIsLeavingRoom(true);
     if (user?.uid) {
       flushPendingSeenQuestions(user.uid).catch(() => {});
     }
@@ -2251,9 +2257,76 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     } catch {
       clearActiveOnlineRoomCode();
     } finally {
+      setIsLeavingRoom(false);
+      setConfirmRoomAction(null);
       setCurrentRoom(null);
       if (onPresenceActivityChange) onPresenceActivityChange('online', null);
     }
+  };
+
+  const renderExitConfirmModal = () => {
+    const isSpectatorView = isSpectator;
+    const isFinish = confirmRoomAction === 'finish';
+    const isLeaveMatch = confirmRoomAction === 'leave_match';
+    const title = isFinish
+      ? 'إنهاء اللعبة'
+      : isLeaveMatch
+      ? isSpectatorView
+        ? 'مغادرة المشاهدة'
+        : 'إنهاء اللعبة'
+      : isSpectatorView
+      ? 'مغادرة المشاهدة'
+      : 'مغادرة الغرفة';
+    const message = isFinish
+      ? 'هل أنت متأكد من إنهاء هذه اللعبة؟'
+      : isLeaveMatch
+      ? isSpectatorView
+        ? 'هل أنت متأكد من مغادرة مشاهدة هذه اللعبة؟'
+        : 'هل أنت متأكد من الخروج من هذه اللعبة؟'
+      : isSpectatorView
+      ? 'هل أنت متأكد من مغادرة مشاهدة هذه الغرفة؟'
+      : 'هل أنت متأكد من مغادرة الغرفة؟';
+    const confirmLabel = isFinish
+      ? 'إنهاء'
+      : isLeaveMatch
+      ? isSpectatorView
+        ? 'مغادرة'
+        : 'خروج'
+      : 'مغادرة';
+
+    return (
+      <EndGameConfirmModal
+        isOpen={confirmRoomAction !== null}
+        onClose={() => {
+          if (!isFinishingGame && !isLeavingRoom) setConfirmRoomAction(null);
+        }}
+        title={title}
+        message={message}
+        confirmLabel={confirmLabel}
+        cancelLabel="إلغاء"
+        loading={isFinish ? isFinishingGame : isLeavingRoom}
+        onConfirm={() => {
+          if (!currentRoom) return;
+          if (isFinish) {
+            if (isFinishingGame) return;
+            setIsFinishingGame(true);
+            setErrorMsg(null);
+            void hostFinishGame(currentRoom.code)
+              .then((updated) => {
+                setConfirmRoomAction(null);
+                applyRoomMutationSuccess(updated);
+              })
+              .catch((e) => {
+                setConfirmRoomAction(null);
+                handleRoomActionError(e, 'تعذر إنهاء المباراة.');
+              })
+              .finally(() => setIsFinishingGame(false));
+          } else {
+            void handleLeaveRoom();
+          }
+        }}
+      />
+    );
   };
 
   const handleCopyCode = () => {
@@ -3430,7 +3503,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
               )}
               <button
                 type="button"
-                onClick={handleLeaveRoom}
+                onClick={() => setConfirmRoomAction('leave_lobby')}
                 className="min-h-[44px] px-3.5 py-2 text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 rounded-xl cursor-pointer flex items-center gap-1.5"
               >
                 <LogOut className="w-4 h-4" />
@@ -4088,6 +4161,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
         />
 
         {renderOpponentProfileModal()}
+        {renderExitConfirmModal()}
       </div>
     );
   }
@@ -4216,12 +4290,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                     disabled={isFinishingGame}
                     onClick={() => {
                       if (isFinishingGame) return;
-                      setIsFinishingGame(true);
-                      setErrorMsg(null);
-                      void hostFinishGame(currentRoom.code)
-                        .then((updated) => applyRoomMutationSuccess(updated))
-                        .catch((e) => handleRoomActionError(e, 'تعذر إنهاء المباراة.'))
-                        .finally(() => setIsFinishingGame(false));
+                      setConfirmRoomAction('finish');
                     }}
                     className="min-h-[44px] sm:min-h-[40px] px-3.5 py-1.5 text-xs font-bold text-white bg-[#1B1F1C] dark:bg-[#26322B] hover:bg-[#2F3530] disabled:opacity-60 rounded-xl cursor-pointer flex items-center gap-1.5"
                   >
@@ -4232,7 +4301,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
                 <button
                   type="button"
-                  onClick={handleLeaveRoom}
+                  onClick={() => setConfirmRoomAction('leave_match')}
                   className="min-h-[44px] sm:min-h-[40px] px-3 py-1.5 text-xs font-bold text-rose-700 dark:text-rose-300 bg-rose-50 dark:bg-rose-950/50 hover:bg-rose-100 rounded-xl cursor-pointer flex items-center gap-1"
                 >
                   <LogOut className="w-3.5 h-3.5" />
@@ -5341,6 +5410,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
           />
 
           {renderOpponentProfileModal()}
+          {renderExitConfirmModal()}
         </div>
       </MotionConfig>
     );

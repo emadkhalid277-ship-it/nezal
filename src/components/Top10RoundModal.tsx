@@ -21,6 +21,7 @@ import {
 } from 'lucide-react';
 import type { PointValue } from '../types/game';
 import type { Top10RoundState, Top10TeamRef } from '../types/top10';
+import { EndGameConfirmModal } from './EndGameConfirmModal';
 
 export interface Top10RoundModalProps {
   mode: 'local' | 'online';
@@ -726,52 +727,19 @@ export const Top10RoundModal: React.FC<Top10RoundModalProps> = ({
         </div>
 
         {/* Early End Confirmation Dialog */}
-        {showEndConfirm && showEndQuestionButton && (
-          <div
-            className="fixed inset-0 z-[60] flex items-center justify-center p-4 bg-[#1B1F1C]/65 backdrop-blur-xs"
-            role="alertdialog"
-            aria-modal="true"
-            aria-labelledby="top10-early-end-title"
-          >
-            <div className="w-full max-w-md bg-[#FFFFFF] dark:bg-[#171E1A] border border-[#E5E8DD] dark:border-[#2B3830] rounded-3xl p-5 sm:p-6 shadow-2xl space-y-4">
-              <div className="flex items-start gap-3">
-                <div className="w-10 h-10 rounded-2xl bg-[#FEF2EC] dark:bg-[#2F1D16] border border-[#F07842]/35 text-[#F07842] flex items-center justify-center shrink-0">
-                  <Flag className="w-5 h-5" />
-                </div>
-                <div className="space-y-1.5 min-w-0">
-                  <h4
-                    id="top10-early-end-title"
-                    className="font-display text-base sm:text-lg font-extrabold text-[#1B1F1C] dark:text-[#F1F4EE]"
-                  >
-                    إنهاء السؤال
-                  </h4>
-                  <p className="text-xs sm:text-sm text-[#52574E] dark:text-[#B5BFB7] leading-relaxed font-medium">
-                    هل أنت متأكد من إنهاء السؤال؟ سيتم كشف الإجابات المتبقية وتحديد الفريق الفائز.
-                  </p>
-                </div>
-              </div>
-
-              <div className="flex flex-col-reverse sm:flex-row items-stretch sm:items-center justify-end gap-2.5 pt-1">
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => setShowEndConfirm(false)}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#F3F5E9] dark:bg-[#1E2722] hover:bg-[#E5E8DD] dark:hover:bg-[#2B3830] disabled:opacity-50 text-[#1B1F1C] dark:text-[#F1F4EE] border border-[#E5E8DD] dark:border-[#2B3830] text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors"
-                >
-                  العودة للعب
-                </button>
-                <button
-                  type="button"
-                  disabled={isSubmitting}
-                  onClick={() => void handleConfirmEarlyEnd()}
-                  className="min-h-[44px] px-5 py-2.5 rounded-xl bg-[#F07842] hover:bg-[#D9632E] disabled:opacity-50 text-white text-xs sm:text-sm font-bold whitespace-nowrap cursor-pointer transition-colors shadow-xs"
-                >
-                  {isSubmitting ? 'جاري الإنهاء...' : 'نعم، إنهاء السؤال'}
-                </button>
-              </div>
-            </div>
-          </div>
-        )}
+        <EndGameConfirmModal
+          isOpen={showEndConfirm && showEndQuestionButton}
+          onClose={() => {
+            if (!isSubmitting) setShowEndConfirm(false);
+          }}
+          title="إنهاء السؤال"
+          message="هل أنت متأكد من إنهاء السؤال؟ سيتم كشف الإجابات المتبقية وتحديد الفريق الفائز."
+          confirmLabel="إنهاء"
+          cancelLabel="إلغاء"
+          loading={isSubmitting}
+          zIndexClass="z-[80]"
+          onConfirm={() => void handleConfirmEarlyEnd()}
+        />
       </div>
     </div>
   );

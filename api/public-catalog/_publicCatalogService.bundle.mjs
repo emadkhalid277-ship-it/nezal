@@ -2153,7 +2153,49 @@ var fullCache = null;
 var inFlightLitePromise = null;
 var inFlightFullPromise = null;
 var catalogEpoch = 1;
+var catalogRevisionToken = 0;
 var diskPersistenceEnabled = process.env.NODE_ENV !== "test";
+function getDiskRevisionPath() {
+  return path3.join(os.tmpdir(), "nizal-public-catalog-revision-v1.json");
+}
+function readDiskCatalogRevision() {
+  if (!diskPersistenceEnabled) return null;
+  try {
+    const filePath = getDiskRevisionPath();
+    if (!fs3.existsSync(filePath)) return null;
+    const raw = fs3.readFileSync(filePath, "utf8");
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed.epoch !== "number" || !Number.isFinite(parsed.epoch) || typeof parsed.updatedAt !== "number" || !Number.isFinite(parsed.updatedAt)) {
+      return null;
+    }
+    return { epoch: parsed.epoch, updatedAt: parsed.updatedAt };
+  } catch {
+    return null;
+  }
+}
+function writeDiskCatalogRevision(epoch, updatedAt) {
+  if (!diskPersistenceEnabled) return;
+  try {
+    fs3.writeFileSync(
+      getDiskRevisionPath(),
+      JSON.stringify({ epoch, updatedAt }),
+      "utf8"
+    );
+  } catch {
+  }
+}
+function syncCatalogRevisionFromDisk() {
+  const diskRev = readDiskCatalogRevision();
+  if (!diskRev) return;
+  if (diskRev.epoch > catalogEpoch || diskRev.epoch === catalogEpoch && diskRev.updatedAt > catalogRevisionToken) {
+    catalogEpoch = diskRev.epoch;
+    catalogRevisionToken = diskRev.updatedAt;
+    liteCache = null;
+    fullCache = null;
+    warmFullQuestionIndex = null;
+    warmCategoryMetaIndex = null;
+  }
+}
 function getDiskCatalogPath(scope) {
   return path3.join(os.tmpdir(), `nizal-public-catalog-${scope}-v1.json`);
 }
@@ -2197,7 +2239,8 @@ function markDiskCatalogBucketsInvalidated() {
 }
 function computePayloadEtag(payload) {
   const digest = crypto2.createHash("sha1").update(JSON.stringify({ ...payload, generatedAt: 0, stale: false })).digest("hex").slice(0, 16);
-  return `"nizal-${payload.scope}-v${catalogEpoch}-${digest}"`;
+  const revSuffix = catalogRevisionToken > 0 ? `-${catalogRevisionToken}` : "";
+  return `"nizal-${payload.scope}-v${catalogEpoch}${revSuffix}-${digest}"`;
 }
 async function fetchPublicLiteFromFirestore() {
   const [mainDocs, subDocs, singleDocs] = await Promise.all([
@@ -2306,6 +2349,7 @@ async function fetchPublicFullFromFirestore() {
   };
 }
 async function getOrLoadLiteBucket(forceRefresh = false) {
+  syncCatalogRevisionFromDisk();
   const now = Date.now();
   if (!liteCache) {
     liteCache = readDiskCatalogBucket("lite");
@@ -2360,6 +2404,7 @@ async function getOrLoadLiteBucket(forceRefresh = false) {
   return run;
 }
 async function getOrLoadFullBucket(forceRefresh = false) {
+  syncCatalogRevisionFromDisk();
   const now = Date.now();
   if (!fullCache) {
     fullCache = readDiskCatalogBucket("full");
@@ -2456,7 +2501,11 @@ function peekWarmPublicCategoryMeta() {
 }
 registerWalaKalimaCatalogReader(peekWarmPublicCategoryMeta);
 function invalidatePublicCatalogCache() {
+  syncCatalogRevisionFromDisk();
   catalogEpoch += 1;
+  const now = Date.now();
+  catalogRevisionToken = now > catalogRevisionToken ? now : catalogRevisionToken + 1;
+  writeDiskCatalogRevision(catalogEpoch, catalogRevisionToken);
   liteCache = null;
   fullCache = null;
   warmFullQuestionIndex = null;
@@ -2466,6 +2515,7 @@ function invalidatePublicCatalogCache() {
 function resetPublicCatalogCacheForTest() {
   diskPersistenceEnabled = false;
   catalogEpoch = 1;
+  catalogRevisionToken = 0;
   liteCache = null;
   fullCache = null;
   inFlightLitePromise = null;

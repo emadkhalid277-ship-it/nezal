@@ -44301,14 +44301,38 @@ async function requireAuthenticatedUser(req) {
     );
   }
 }
-function mapFirestoreHttpMessage(err, fallbackMsg) {
+var ONLINE_ENDPOINT_LABELS = {
+  "/api/online-rooms/public": "\u062C\u0644\u0628 \u0627\u0644\u063A\u0631\u0641 \u0627\u0644\u0639\u0627\u0645\u0629",
+  "/api/online-rooms": "\u0625\u0646\u0634\u0627\u0621 \u0627\u0644\u063A\u0631\u0641\u0629",
+  "/api/online-rooms/:code/join": "\u0627\u0644\u0627\u0646\u0636\u0645\u0627\u0645 \u0625\u0644\u0649 \u0627\u0644\u063A\u0631\u0641\u0629",
+  "/api/online-rooms/:code/presence": "\u062A\u062D\u062F\u064A\u062B \u062D\u0627\u0644\u0629 \u0627\u0644\u0627\u062A\u0635\u0627\u0644",
+  "/api/online-rooms/:code/leave": "\u0645\u063A\u0627\u062F\u0631\u0629 \u0627\u0644\u063A\u0631\u0641\u0629",
+  "/api/online-rooms/:code/categories/toggle": "\u0627\u062E\u062A\u064A\u0627\u0631 \u0627\u0644\u0641\u0626\u0627\u062A",
+  "/api/online-rooms/:code/categories/confirm": "\u062A\u0623\u0643\u064A\u062F \u0627\u0644\u0641\u0626\u0627\u062A",
+  "/api/online-rooms/:code/select-lifelines": "\u0627\u062E\u062A\u064A\u0627\u0631 \u0627\u0644\u0645\u0633\u0627\u0639\u062F\u0627\u062A",
+  "/api/online-rooms/:code/start": "\u0628\u062F\u0621 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629",
+  "/api/online-rooms/:code/select-question": "\u0641\u062A\u062D \u0627\u0644\u0633\u0624\u0627\u0644",
+  "/api/online-rooms/:code/submit-answer": "\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u0625\u062C\u0627\u0628\u0629",
+  "/api/online-rooms/:code/timeout-question": "\u0625\u063A\u0644\u0627\u0642 \u0623\u0648 \u062A\u062E\u0637\u064A \u0627\u0644\u0633\u0624\u0627\u0644",
+  "/api/online-rooms/:code/end-top10": "\u0625\u0646\u0647\u0627\u0621 \u062C\u0648\u0644\u0629 Top 10",
+  "/api/online-rooms/:code/dismiss-result": "\u0625\u063A\u0644\u0627\u0642 \u0646\u062A\u064A\u062C\u0629 \u0627\u0644\u0633\u0624\u0627\u0644",
+  "/api/online-rooms/:code/wala-kalima-sync": "\u0645\u0632\u0627\u0645\u0646\u0629 \u0648\u0644\u0627 \u0643\u0644\u0645\u0629",
+  "/api/online-rooms/:code/wala-kalima-commit": "\u0627\u0639\u062A\u0645\u0627\u062F \u0646\u062A\u064A\u062C\u0629 \u0648\u0644\u0627 \u0643\u0644\u0645\u0629",
+  "/api/online-rooms/:code/use-lifeline": "\u062A\u0641\u0639\u064A\u0644 \u0627\u0644\u0645\u0633\u0627\u0639\u062F\u0629",
+  "/api/online-rooms/:code/react": "\u0625\u0631\u0633\u0627\u0644 \u0627\u0644\u062A\u0641\u0627\u0639\u0644",
+  "/api/online-rooms/:code/finish": "\u0625\u0646\u0647\u0627\u0621 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629",
+  "/api/online-rooms/:code/restart": "\u0625\u0639\u0627\u062F\u0629 \u0628\u062F\u0621 \u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629",
+  "/api/online-rooms/:code/claim-host": "\u0646\u0642\u0644 \u0635\u0644\u0627\u062D\u064A\u0629 \u0627\u0644\u0645\u0636\u064A\u0641"
+};
+function mapFirestoreHttpMessage(err, fallbackMsg, context) {
   const lowerCode = String(err.code || "").toLowerCase();
   const lowerMsg = String(err.message || "").toLowerCase();
   if (err.status === 429 || lowerCode.includes("quota-exceeded") || lowerCode.includes("resource_exhausted") || lowerMsg.includes("quota exceeded")) {
     return err.message && /[\u0600-\u06FF]/.test(err.message) ? err.message : "\u062A\u0645 \u062A\u062C\u0627\u0648\u0632 \u062D\u0635\u0629 \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A (Firestore Quota Exceeded) \u0645\u0624\u0642\u062A\u0627\u064B. \u062A\u0645 \u0625\u064A\u0642\u0627\u0641 \u0627\u0644\u0637\u0644\u0628\u0627\u062A \u0627\u0644\u0645\u062A\u0643\u0631\u0631\u0629 \u0644\u062D\u0645\u0627\u064A\u0629 \u0627\u0644\u062D\u0635\u0629\u060C \u064A\u0631\u062C\u0649 \u0627\u0644\u0627\u0646\u062A\u0638\u0627\u0631 \u0642\u0644\u064A\u0644\u0627\u064B \u0648\u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u062C\u062F\u062F\u0627\u064B.";
   }
   if (err.status === 403 || lowerCode.includes("permission_denied") || lowerCode.includes("permission-denied") || lowerMsg.includes("missing or insufficient permissions")) {
-    return "\u062A\u0639\u0630\u0631 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0625\u062C\u0631\u0627\u0621 \u0628\u0633\u0628\u0628 \u0642\u064A\u0648\u062F \u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0627\u062A \u0641\u064A \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A (Permission Denied). \u064A\u0631\u062C\u0649 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u0639\u0636\u0648\u064A\u062A\u0643 \u0641\u064A \u0627\u0644\u063A\u0631\u0641\u0629 \u0623\u0648 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u062F\u062E\u0648\u0644.";
+    const actionLabel = context?.endpoint ? ONLINE_ENDPOINT_LABELS[context.endpoint] : void 0;
+    return actionLabel ? `\u062A\u0639\u0630\u0631 \u062A\u0646\u0641\u064A\u0630 \u0625\u062C\u0631\u0627\u0621 \xAB${actionLabel}\xBB \u0628\u0633\u0628\u0628 \u0642\u064A\u0648\u062F \u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0627\u062A \u0641\u064A \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A. \u064A\u0631\u062C\u0649 \u062A\u062D\u062F\u064A\u062B \u0627\u0644\u0635\u0641\u062D\u0629 \u0623\u0648 \u0625\u0639\u0627\u062F\u0629 \u062A\u0633\u062C\u064A\u0644 \u0627\u0644\u062F\u062E\u0648\u0644.` : "\u062A\u0639\u0630\u0631 \u062A\u0646\u0641\u064A\u0630 \u0627\u0644\u0625\u062C\u0631\u0627\u0621 \u0628\u0633\u0628\u0628 \u0642\u064A\u0648\u062F \u0627\u0644\u0635\u0644\u0627\u062D\u064A\u0627\u062A \u0641\u064A \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A. \u064A\u0631\u062C\u0649 \u0627\u0644\u062A\u062D\u0642\u0642 \u0645\u0646 \u0639\u0636\u0648\u064A\u062A\u0643 \u0641\u064A \u0627\u0644\u063A\u0631\u0641\u0629 \u0623\u0648 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u062F\u062E\u0648\u0644.";
   }
   if (err.status >= 500 || lowerCode.includes("unavailable") || lowerCode.includes("deadline")) {
     return "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u062A\u0635\u0627\u0644 \u0628\u062E\u0627\u062F\u0645 \u0642\u0627\u0639\u062F\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u062D\u0627\u0644\u064A\u0627\u064B. \u064A\u0631\u062C\u0649 \u0627\u0644\u0645\u062D\u0627\u0648\u0644\u0629 \u0645\u062C\u062F\u062F\u0627\u064B \u0628\u0639\u062F \u0644\u062D\u0638\u0627\u062A.";
@@ -44337,7 +44361,7 @@ function handleEngineError(res, err, fallbackMsg, context) {
     return;
   }
   if (err instanceof FirestoreHttpError) {
-    const friendlyError = mapFirestoreHttpMessage(err, fallbackMsg);
+    const friendlyError = mapFirestoreHttpMessage(err, fallbackMsg, context);
     const normalizedStatus = err.status === 429 ? 429 : err.status || 500;
     console.warn("[NIZAL OnlineDuelEngine Trace]", {
       endpoint,
@@ -44691,8 +44715,17 @@ async function handleJoinOnlineRoom(req, res) {
           }
           const playerName = nameCheck.normalized;
           const now = nextMonotonicTimestamp(room);
-          const hostUid = room.hostUid || room.hostId;
-          const guestUid = room.guestUid || room.guestId || null;
+          const hostUid = String(room.hostUid || room.hostId || "").trim();
+          if (!hostUid) {
+            throw new ApiError(
+              409,
+              "room/invalid-state",
+              "\u0628\u064A\u0627\u0646\u0627\u062A \u0647\u0630\u0647 \u0627\u0644\u063A\u0631\u0641\u0629 \u063A\u064A\u0631 \u0645\u0643\u062A\u0645\u0644\u0629. \u064A\u0631\u062C\u0649 \u0625\u0646\u0634\u0627\u0621 \u063A\u0631\u0641\u0629 \u062C\u062F\u064A\u062F\u0629."
+            );
+          }
+          const rawGuestId = typeof room.guestUid === "string" && room.guestUid.trim() ? room.guestUid.trim() : typeof room.guestId === "string" && room.guestId.trim() ? room.guestId.trim() : null;
+          const guestUid = rawGuestId;
+          const currentSpectators = room.spectators && typeof room.spectators === "object" && !Array.isArray(room.spectators) ? room.spectators : {};
           if (joinSource === "public_browser") {
             if (resolveRoomVisibility(room) !== "public") {
               throw new ApiError(
@@ -44701,7 +44734,7 @@ async function handleJoinOnlineRoom(req, res) {
                 "\u0647\u0630\u0647 \u0627\u0644\u063A\u0631\u0641\u0629 \u062E\u0627\u0635\u0629 \u0648\u0644\u0627 \u064A\u0645\u0643\u0646 \u0627\u0644\u0627\u0646\u0636\u0645\u0627\u0645 \u0625\u0644\u064A\u0647\u0627 \u0645\u0646 \u0642\u0627\u0626\u0645\u0629 \u0627\u0644\u063A\u0631\u0641 \u0627\u0644\u0639\u0627\u0645\u0629."
               );
             }
-            const alreadyInRoom = user.uid === hostUid || Boolean(guestUid) && user.uid === guestUid || Boolean(room.spectators?.[user.uid]);
+            const alreadyInRoom = user.uid === hostUid || Boolean(guestUid) && user.uid === guestUid || Boolean(currentSpectators[user.uid]);
             if (alreadyInRoom) {
               throw new ApiError(
                 409,
@@ -44714,7 +44747,7 @@ async function handleJoinOnlineRoom(req, res) {
             if (room.status === "finished" || room.status === "completed") {
               throw new ApiError(400, "room/finished", "\u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u063A\u0631\u0641\u0629 \u0642\u062F \u0627\u0646\u062A\u0647\u062A \u0628\u0627\u0644\u0641\u0639\u0644.");
             }
-            const existingSpec = room.spectators?.[user.uid];
+            const existingSpec = currentSpectators[user.uid];
             const spectator = {
               id: user.uid,
               name: playerName,
@@ -44726,7 +44759,7 @@ async function handleJoinOnlineRoom(req, res) {
             return {
               ...room,
               spectators: {
-                ...room.spectators || {},
+                ...currentSpectators,
                 [user.uid]: spectator
               },
               updatedAt: now
@@ -44748,8 +44781,18 @@ async function handleJoinOnlineRoom(req, res) {
               "\u0627\u0644\u0645\u0628\u0627\u0631\u0627\u0629 \u0641\u064A \u0647\u0630\u0647 \u0627\u0644\u063A\u0631\u0641\u0629 \u0627\u0646\u062A\u0647\u062A \u0628\u0627\u0644\u0641\u0639\u0644. \u064A\u0631\u062C\u0649 \u0625\u0646\u0634\u0627\u0621 \u063A\u0631\u0641\u0629 \u062C\u062F\u064A\u062F\u0629."
             );
           }
-          const team1Id = room.teams?.[0]?.id || "team_1";
-          const team2Id = room.teams?.[1]?.id || "team_2";
+          const rawTeams = Array.isArray(room.teams) && room.teams.length >= 2 ? room.teams.slice(0, 2) : [
+            { id: "team_1", name: room.hostName || "\u0627\u0644\u0645\u0636\u064A\u0641", color: "#14543D", score: 0 },
+            { id: "team_2", name: "\u0627\u0644\u0636\u064A\u0641", color: "#F07842", score: 0 }
+          ];
+          const normalizedTeams = rawTeams.map((t, idx) => ({
+            id: typeof t?.id === "string" && t.id.trim() ? t.id : idx === 0 ? "team_1" : "team_2",
+            name: typeof t?.name === "string" && t.name.trim() ? t.name : idx === 0 ? room.hostName || "\u0627\u0644\u0645\u0636\u064A\u0641" : "\u0627\u0644\u0636\u064A\u0641",
+            color: typeof t?.color === "string" && t.color.startsWith("#") ? t.color : idx === 0 ? "#14543D" : "#F07842",
+            score: typeof t?.score === "number" && Number.isFinite(t.score) ? t.score : 0
+          }));
+          const team1Id = normalizedTeams[0].id;
+          const team2Id = normalizedTeams[1].id;
           const assignedRole = isHostReconnect ? "host" : "guest";
           const assignedTeamId = assignedRole === "host" ? team1Id : team2Id;
           const existingPlayer = room.players?.[user.uid];
@@ -44773,12 +44816,12 @@ async function handleJoinOnlineRoom(req, res) {
             nextPlayers[nextGuestUid] = room.players[nextGuestUid];
           }
           nextPlayers[user.uid] = nextPlayer;
-          const wasSpectator = Boolean(room.spectators?.[user.uid]);
-          const nextSpectators = wasSpectator ? { ...room.spectators || {} } : void 0;
+          const wasSpectator = Boolean(currentSpectators[user.uid]);
+          const nextSpectators = wasSpectator ? { ...currentSpectators } : void 0;
           if (nextSpectators) {
             delete nextSpectators[user.uid];
           }
-          const nextTeams = (room.teams || []).map((t, idx) => {
+          const nextTeams = normalizedTeams.map((t, idx) => {
             if (idx === 1 && assignedRole === "guest" && (t.name === "\u0627\u0644\u0636\u064A\u0641" || t.name === "\u0641\u0631\u064A\u0642 \u0627\u0644\u0635\u0642\u0648\u0631" || room.guestName && t.name === room.guestName)) {
               return { ...t, name: playerName };
             }
@@ -44787,13 +44830,19 @@ async function handleJoinOnlineRoom(req, res) {
             }
             return t;
           });
+          const rawConfirmations = room.categoryConfirmations;
+          const needsConfirmationRepair = !rawConfirmations || typeof rawConfirmations !== "object" || typeof rawConfirmations.host !== "boolean" || typeof rawConfirmations.guest !== "boolean";
+          const normalizedConfirmations = {
+            host: Boolean(rawConfirmations?.host),
+            guest: Boolean(rawConfirmations?.guest)
+          };
           const isReconnect = isHostReconnect || isGuestReconnect;
           const isLiveOrEnded = room.status === "playing" || room.status === "in_game" || room.status === "finished" || room.status === "completed";
           const nextStatus = isLiveOrEnded ? room.status : computeLobbyStatus({
             players: nextPlayers,
             teamSubcategoryIds: room.teamSubcategoryIds || {},
             teams: nextTeams,
-            categoryConfirmations: room.categoryConfirmations,
+            categoryConfirmations: normalizedConfirmations,
             guestUid: nextGuestUid
           });
           const eventMsg = clampActionMessage(
@@ -44810,12 +44859,14 @@ async function handleJoinOnlineRoom(req, res) {
           return {
             ...room,
             mode: "host_vs_guest",
+            ...room.hostId !== hostUid ? { hostId: hostUid } : {},
             hostUid,
             guestId: nextGuestUid,
             guestUid: nextGuestUid,
             guestName: nextGuestName,
             teams: nextTeams,
             players: nextPlayers,
+            ...needsConfirmationRepair ? { categoryConfirmations: normalizedConfirmations } : {},
             ...nextSpectators ? { spectators: nextSpectators } : {},
             status: nextStatus,
             eventLog: appendEventLog(room.eventLog, evt),
@@ -44831,6 +44882,13 @@ async function handleJoinOnlineRoom(req, res) {
     await syncPublicRoomListing(updatedRoom, idToken);
     res.json({ room: updatedRoom, serverNow: Date.now() });
   } catch (err) {
+    if (err instanceof FirestoreHttpError && err.status === 403) {
+      console.warn("[NIZAL JoinRoom 403 Diagnostic]", {
+        actorRole: traceActorRole,
+        code: err.code,
+        detail: String(err.message || "").slice(0, 220)
+      });
+    }
     handleEngineError(res, err, "\u062A\u0639\u0630\u0631 \u0627\u0644\u0627\u0646\u0636\u0645\u0627\u0645 \u0625\u0644\u0649 \u0627\u0644\u063A\u0631\u0641\u0629.", {
       endpoint: "/api/online-rooms/:code/join",
       actorRole: traceActorRole
@@ -44932,6 +44990,7 @@ async function handleLeaveOnlineRoom(req, res) {
           }
           const player = room.players?.[user.uid];
           if (!player) return null;
+          if (room.status === "finished" || room.status === "completed") return null;
           const role = resolveActorRole(room, user.uid);
           const isLobby = room.status === "waiting_for_opponent" || room.status === "selecting_categories" || room.status === "ready" || room.status === "lobby" || room.status === "waiting";
           if (isLobby && role === "guest") {
@@ -45290,6 +45349,7 @@ async function handleStartOnlineMatch(req, res) {
             winnerTeamId: null,
             winnerTeamName: null,
             winnerScore: 0,
+            lifelineUsage: {},
             eventLog: appendEventLog(room.eventLog, {
               id: makeEventId("evt_start"),
               type: "match_started",
@@ -46674,6 +46734,7 @@ async function handleRestartOnlineMatch(req, res) {
             winnerTeamId: null,
             winnerTeamName: null,
             winnerScore: 0,
+            lifelineUsage: {},
             expireAt: null,
             eventLog: appendEventLog([], {
               id: makeEventId("evt_restart"),
@@ -46742,6 +46803,16 @@ async function handleClaimHostRole(req, res) {
             team_1: prevSubs.team_2 || [],
             team_2: prevSubs.team_1 || []
           };
+          const prevLifelineIds = room.teamLifelineIds && typeof room.teamLifelineIds === "object" ? room.teamLifelineIds : void 0;
+          const swappedLifelineIds = prevLifelineIds ? {
+            team_1: prevLifelineIds.team_2 || [],
+            team_2: prevLifelineIds.team_1 || []
+          } : void 0;
+          const prevLifelineUsage = room.lifelineUsage && typeof room.lifelineUsage === "object" ? room.lifelineUsage : void 0;
+          const swappedLifelineUsage = prevLifelineUsage ? {
+            ...prevLifelineUsage.team_2 ? { team_1: prevLifelineUsage.team_2 } : {},
+            ...prevLifelineUsage.team_1 ? { team_2: prevLifelineUsage.team_1 } : {}
+          } : void 0;
           const swappedConfirmations = {
             host: Boolean(room.categoryConfirmations?.guest),
             guest: Boolean(room.categoryConfirmations?.host)
@@ -46776,6 +46847,8 @@ async function handleClaimHostRole(req, res) {
             guestName: currentHost?.name || room.hostName,
             teams: swappedTeams,
             teamSubcategoryIds: swappedSubs,
+            ...swappedLifelineIds ? { teamLifelineIds: swappedLifelineIds } : {},
+            ...swappedLifelineUsage ? { lifelineUsage: swappedLifelineUsage } : {},
             categoryConfirmations: swappedConfirmations,
             activeTurnRole: nextRole,
             activeTeamIndex: nextRole === "host" ? 0 : 1,
