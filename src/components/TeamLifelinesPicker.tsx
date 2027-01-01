@@ -27,6 +27,9 @@ function getLifelineBadgeLabel(item: LifelineDefinition): string {
     switch_question: 'تبديل',
     call_friend: `${item.effectValue || 30}ث`,
     shield: 'تخطي',
+    block: 'حظر',
+    trap: 'فخ',
+    rest: 'إيقاف',
     custom: 'خاص',
   };
   return effectBadges[item.effectType] || 'خاص';
@@ -188,6 +191,11 @@ export const TeamLifelinesPicker: React.FC<TeamLifelinesPickerProps> = ({
               }
             >
               {/* Top Row: Icon + Value Tag / Check */}
+              {item.isNew && (
+                <span className="absolute -top-1.5 -left-1.5 px-1.5 py-0.5 rounded-md bg-red-600 text-white text-[9px] font-extrabold shadow-xs pointer-events-none z-10">
+                  جديد
+                </span>
+              )}
               <div className="flex items-start justify-between gap-1.5">
                 <span
                   className="w-8 h-8 rounded-lg flex items-center justify-center text-white shrink-0 shadow-2xs"

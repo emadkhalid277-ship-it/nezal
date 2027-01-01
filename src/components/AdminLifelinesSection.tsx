@@ -39,6 +39,9 @@ const ICON_OPTIONS: Array<{ key: LifelineIconKey; label: string }> = [
   { key: 'refresh', label: 'تبديل' },
   { key: 'phone', label: 'اتصال' },
   { key: 'shield', label: 'درع' },
+  { key: 'ban', label: 'بلوك / منع' },
+  { key: 'bomb', label: 'فخ / قنبلة' },
+  { key: 'hand', label: 'استريح / توقف' },
   { key: 'sparkles', label: 'بريق' },
   { key: 'star', label: 'نجمة' },
   { key: 'flame', label: 'لهب' },
@@ -54,6 +57,9 @@ const COLOR_SWATCHES = [
   '#0284C7',
   '#7C3AED',
   '#0F766E',
+  '#991B1B',
+  '#D9A726',
+  '#E0483E',
   '#BE123C',
 ];
 

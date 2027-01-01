@@ -39,6 +39,7 @@ import {
   UserCheck,
   UserCircle,
   Award,
+  ChevronRight,
 } from 'lucide-react';
 import { useOnlineStatus } from '../hooks/useOnlineStatus';
 import {
@@ -426,6 +427,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
   const [optimisticSentFriendUids, setOptimisticSentFriendUids] = useState<string[]>([]);
   const [optimisticAcceptedFriendUids, setOptimisticAcceptedFriendUids] = useState<string[]>([]);
   const [inspectingOpponentOpen, setInspectingOpponentOpen] = useState<boolean>(false);
+  const [peekResolvedQuestion, setPeekResolvedQuestion] = useState<boolean>(false);
 
   const unsubscribeRef = useRef<(() => void) | null>(null);
   const subscribedRoomCodeRef = useRef<string | null>(null);
@@ -1209,6 +1211,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
     setOnlineImageLoadFailed(false);
     setOnlineImageRetryNonce(0);
     setOnlineZoomedImageUrl(null);
+    setPeekResolvedQuestion(false);
     const aq = currentRoom?.activeQuestion;
     if (aq && currentRoom?.code && !aq.isWalaKalima) {
       lastOpenedQuestionMetaRef.current.set(`${currentRoom.code}__${aq.tileKey}`, {
@@ -5159,7 +5162,8 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                   })()}
 
                   <div className="p-4 sm:p-6 md:p-7 overflow-y-auto space-y-4 sm:space-y-5 flex-1">
-                    {/* Question Text & Media */}
+                    {/* Question Text & Media — Hidden while viewing the revealed answer; restored on «ارجع للسؤال» */}
+                    {(!isResolved || peekResolvedQuestion) && (
                     <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-6 space-y-4 text-center">
                       <h3 className="font-display text-base sm:text-xl md:text-2xl font-bold text-[#1B1F1C] dark:text-[#F1F4EE] leading-relaxed">
                         {modalQuestionText}
@@ -5174,7 +5178,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         </div>
                       )}
 
-                      {!isResolved && modalMediaType === 'image' && modalImageUrl && (
+                      {(!isResolved || peekResolvedQuestion) && modalMediaType === 'image' && modalImageUrl && (
                         onlineImageLoadFailed ? (
                           <div className="bg-[#FFFFFF] dark:bg-[#171E1A] border border-rose-200 dark:border-rose-800/60 rounded-2xl p-4 flex items-center justify-between gap-3">
                             <span className="text-xs font-bold text-rose-800 dark:text-rose-200">تعذر تحميل صورة السؤال</span>
@@ -5232,6 +5236,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                         />
                       )}
                     </div>
+                    )}
 
                     {/* Tactical Lifelines Bar (Online Multiplayer — Active Turn Owner Controls, Others View Live) */}
                     {rawAq && !isResolved && !rawAq.isTop10 && !rawAq.isWalaKalima && (() => {
@@ -5261,7 +5266,43 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
                     {/* ANSWER SUBMISSION OR RESOLVED VERIFICATION RESULT */}
                     {isResolved ? (
+                      peekResolvedQuestion ? (
+                        <div className="flex flex-col sm:flex-row items-center justify-between gap-3 pt-1">
+                          <button
+                            type="button"
+                            onClick={() => setPeekResolvedQuestion(false)}
+                            className="w-full sm:w-auto min-h-[48px] px-7 py-3 rounded-xl bg-[#F07842] hover:bg-[#D9632E] text-white text-sm font-bold cursor-pointer flex items-center justify-center gap-2 shadow-sm"
+                          >
+                            <Eye className="w-4 h-4" />
+                            <span>العودة إلى الإجابة</span>
+                          </button>
+
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setPeekResolvedQuestion(false);
+                              handleDismissResult();
+                            }}
+                            className="w-full sm:w-auto min-h-[48px] px-7 py-3 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] text-white text-sm font-bold cursor-pointer flex items-center justify-center gap-2"
+                          >
+                            <Check className="w-4 h-4" />
+                            <span>متابعة إلى اللوحة</span>
+                          </button>
+                        </div>
+                      ) : (
                       <div className="space-y-4">
+                        <div className="flex justify-start">
+                          <button
+                            type="button"
+                            onClick={() => setPeekResolvedQuestion(true)}
+                            className="min-h-[44px] pl-5 pr-2.5 py-2 rounded-full bg-[#C81010] hover:bg-[#A50D0D] active:scale-[0.98] text-white font-display text-sm sm:text-base font-extrabold inline-flex items-center gap-2.5 shadow-sm transition-all cursor-pointer"
+                          >
+                            <span className="w-7 h-7 rounded-full bg-white text-[#C81010] flex items-center justify-center shrink-0">
+                              <ChevronRight className="w-4 h-4 stroke-[3]" />
+                            </span>
+                            <span>ارجع للسؤال</span>
+                          </button>
+                        </div>
                         <div
                           className={`p-4 sm:p-5 rounded-2xl border-2 text-center space-y-2.5 ${
                             modalIsCorrect
@@ -5341,7 +5382,10 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
 
                           <button
                             type="button"
-                            onClick={handleDismissResult}
+                            onClick={() => {
+                              setPeekResolvedQuestion(false);
+                              handleDismissResult();
+                            }}
                             className="w-full sm:w-auto min-h-[48px] px-7 py-3 rounded-xl bg-[#14543D] hover:bg-[#0E3F2D] text-white text-sm font-bold cursor-pointer flex items-center justify-center gap-2"
                           >
                             <Check className="w-4 h-4" />
@@ -5349,6 +5393,7 @@ export const OnlineMultiplayerPage: React.FC<OnlineMultiplayerPageProps> = ({
                           </button>
                         </div>
                       </div>
+                      )
                     ) : amIOwnerWhoOpened ? (
                       <form onSubmit={handleSubmitPlayerAnswer} className="space-y-3">
                         <label className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]">

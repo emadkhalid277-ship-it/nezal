@@ -20,9 +20,9 @@ import {
   ShieldAlert,
   RefreshCw,
   SlidersHorizontal,
-  Send,
   Smartphone,
   Sliders,
+  ChevronRight,
 } from 'lucide-react';
 import {
   MainCategoryMeta,
@@ -66,10 +66,6 @@ import { WalaKalimaBoardModal } from '../components/WalaKalimaBoardModal';
 import { WhoAnsweredCorrectlyPanel } from '../components/WhoAnsweredCorrectlyPanel';
 import { EndGameConfirmModal } from '../components/EndGameConfirmModal';
 import { POINT_TO_DIFFICULTY } from '../types/game';
-import {
-  AnswerVerificationResult,
-  verifySubmittedAnswer,
-} from '../utils/answerVerification';
 import { normalizeQuestionTimerDuration } from '../utils/timerDuration';
 import type { Top10RoundState } from '../types/top10';
 import { Top10RoundModal } from '../components/Top10RoundModal';
@@ -437,11 +433,6 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
   const [pendingJudgmentChoice, setPendingJudgmentChoice] = useState<
     number | 'none' | null
   >(null);
-  const [localTypedAnswer, setLocalTypedAnswer] = useState<string>('');
-  const [localVerificationResult, setLocalVerificationResult] = useState<{
-    submitted: string;
-    result: AnswerVerificationResult;
-  } | null>(null);
 
   const isSubmittingRef = useRef(false);
   const top10TimeoutHandledTurnRef = useRef<string | null>(null);
@@ -972,8 +963,6 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     setMediaAudioReady(inferQuestionMediaType(q) !== 'audio');
     setFeedbackBanner(null);
     setPendingJudgmentChoice(null);
-    setLocalTypedAnswer('');
-    setLocalVerificationResult(null);
     setActiveLifelines([]);
     setLifelineNotice(null);
   };
@@ -1274,8 +1263,6 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
         prevTimeLeftRef.current = safeTimerDuration;
         setTimerPaused(false);
         setAnswerRevealed(false);
-        setLocalTypedAnswer('');
-        setLocalVerificationResult(null);
         setLifelineNotice('تم تبديل السؤال بسؤال جديد!');
       } else {
         setLifelineNotice('لا يوجد سؤال بديل متاح في نفس الفئة والقيمة حالياً.');
@@ -1303,35 +1290,51 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
       setLifelineNotice(`تم تفعيل مضاعفة النقاط ×${lifeline.effectValue}!`);
     } else if (lifeline.effectType === 'call_friend') {
       setLifelineNotice(`بدأت استشارة لمدة ${lifeline.effectValue || 30} ثانية!`);
+    } else if (lifeline.effectType === 'block') {
+      const oppTeam = teams.find((_, idx) => idx !== safeTeamIndex);
+      setLifelineNotice(
+        `تم تفعيل بلوك! السؤال محصور لفريق ${activeTeam.name || `الفريق ${safeTeamIndex + 1}`} فقط.`
+      );
+      setActiveLifelines((prev) => [
+        ...prev,
+        { ...baseEffect, targetTeamId: oppTeam?.id },
+      ]);
+      return;
+    } else if (lifeline.effectType === 'trap') {
+      const oppTeam = teams.find((_, idx) => idx !== safeTeamIndex);
+      setTimeLeft(safeTimerDuration);
+      prevTimeLeftRef.current = safeTimerDuration;
+      setTimerPaused(false);
+      setLifelineNotice(
+        `تم نصب الفخ! انتقل السؤال إلى فريق ${oppTeam?.name || 'المنافس'} — إذا أخطأ تذهب النقاط لك!`
+      );
+      setActiveLifelines((prev) => [
+        ...prev,
+        { ...baseEffect, targetTeamId: oppTeam?.id },
+      ]);
+      return;
+    } else if (lifeline.effectType === 'rest') {
+      const oppTeam = teams.find((_, idx) => idx !== safeTeamIndex);
+      const firstOppPlayer =
+        oppTeam?.players && oppTeam.players.length > 0 ? oppTeam.players[0] : undefined;
+      setLifelineNotice(
+        firstOppPlayer
+          ? `تم تفعيل «استريح»! «${firstOppPlayer}» من فريق ${oppTeam?.name || 'المنافس'} يأخذ استراحة في هذا السؤال.`
+          : `تم تفعيل «استريح»! أكثر لاعب مثقف في فريق ${oppTeam?.name || 'المنافس'} يأخذ استراحة في هذا السؤال.`
+      );
+      setActiveLifelines((prev) => [
+        ...prev,
+        {
+          ...baseEffect,
+          targetTeamId: oppTeam?.id,
+          ...(firstOppPlayer ? { targetPlayerName: firstOppPlayer } : {}),
+        },
+      ]);
+      return;
     } else {
       setLifelineNotice(`تم تفعيل «${lifeline.name}»!`);
     }
     setActiveLifelines((prev) => [...prev, baseEffect]);
-  };
-
-  const handleVerifyTypedAnswer = (e?: React.FormEvent) => {
-    if (e) e.preventDefault();
-    if (!activeSelection || answerRevealed || isSubmittingRef.current) return;
-    const trimmed = localTypedAnswer.trim();
-    if (!trimmed) return;
-
-    const result = verifySubmittedAnswer({
-      submittedAnswer: trimmed,
-      correctAnswer: activeSelection.question.correctAnswer,
-      acceptedAnswers: activeSelection.question.acceptedAnswers,
-      questionText: activeSelection.question.questionText,
-    });
-
-    setLocalVerificationResult({
-      submitted: trimmed,
-      result,
-    });
-    setAnswerRevealed(true);
-    if (result.isCorrect) {
-      soundFX.playCorrect();
-    } else {
-      soundFX.playWrong();
-    }
   };
 
   const handleNoTeamAnswered = () => {
@@ -1418,8 +1421,6 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
     setTop10State(null);
     setFeedbackBanner(null);
     setPendingJudgmentChoice(null);
-    setLocalTypedAnswer('');
-    setLocalVerificationResult(null);
   };
 
   useEffect(() => {
@@ -2293,6 +2294,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
 
               {/* Scrollable Question Body */}
               <div className="p-3.5 sm:p-6 md:p-8 space-y-3.5 sm:space-y-5 overflow-y-auto flex-1">
+                {!answerRevealed && (
                 <div className="bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-4 sm:p-8 text-center">
                   <h3
                     id="active-question-heading"
@@ -2313,9 +2315,10 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     </div>
                   )}
                 </div>
+                )}
 
                 {/* Tactical Lifelines Bar */}
-                {activeTeam && (() => {
+                {!answerRevealed && activeTeam && (() => {
                   const activeTeamLifelines = getTeamSelectedLifelines(
                     localLifelines,
                     activeTeam.selectedLifelineIds
@@ -2331,6 +2334,21 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                         activeEffects={activeLifelines}
                         maxPerQuestion={lifelinesSettings.maxPerQuestion || 2}
                         disabled={Boolean(feedbackBanner) || answerRevealed}
+                        restPlayerOptions={
+                          teams.find((_, idx) => idx !== safeTeamIndex)?.players || []
+                        }
+                        onSelectRestPlayer={(playerName) => {
+                          setActiveLifelines((prev) =>
+                            prev.map((eff) =>
+                              eff.effectType === 'rest'
+                                ? { ...eff, targetPlayerName: playerName }
+                                : eff
+                            )
+                          );
+                          setLifelineNotice(
+                            `تم اختيار «${playerName}» للاستراحة في هذا السؤال!`
+                          );
+                        }}
                         onActivate={handleActivateLocalLifeline}
                       />
                       {lifelineNotice && (
@@ -2401,7 +2419,7 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                 )}
 
                 {/* Question Audio Player (for Audio Questions) */}
-                {activeMediaType === 'audio' && activeSelection.question.audioUrl && (
+                {!answerRevealed && activeMediaType === 'audio' && activeSelection.question.audioUrl && (
                   <QuestionAudioPlayer
                     audioUrl={activeSelection.question.audioUrl}
                     maxPlays={activeSelection.question.audioMaxPlays ?? null}
@@ -2415,37 +2433,6 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                 {/* ANSWER & JUDGMENT CONTROLS */}
                 {!answerRevealed ? (
                   <div className="pt-1 sm:pt-2 flex flex-col items-center gap-3 sm:gap-4">
-                    <form
-                      onSubmit={handleVerifyTypedAnswer}
-                      className="w-full max-w-xl bg-[#F7F8F1] dark:bg-[#1E2722] border border-[#E5E8DD] dark:border-[#2B3830] rounded-2xl p-3 sm:p-4 space-y-2.5"
-                    >
-                      <label
-                        htmlFor="local-typed-answer-input"
-                        className="block text-xs font-bold text-[#1B1F1C] dark:text-[#F1F4EE]"
-                      >
-                        التحقق التلقائي من إجابة مكتوبة (اختياري)
-                      </label>
-                      <div className="flex flex-col sm:flex-row gap-2">
-                        <input
-                          id="local-typed-answer-input"
-                          type="text"
-                          value={localTypedAnswer}
-                          onChange={(e) => setLocalTypedAnswer(e.target.value)}
-                          maxLength={300}
-                          placeholder="اكتب إجابة الفريق للتحقق الذكي (عربي/إنجليزي/أرقام)..."
-                          className="flex-1 min-h-[44px] px-3.5 py-2 rounded-xl border border-[#D8DDD0] bg-white dark:bg-[#171E1A] text-sm text-[#1B1F1C] dark:text-[#F1F4EE] placeholder:text-[#84897E] focus:outline-none focus:border-[#14543D]"
-                        />
-                        <button
-                          type="submit"
-                          disabled={!localTypedAnswer.trim()}
-                          className="min-h-[44px] px-4 py-2 rounded-xl bg-[#14543D] hover:bg-[#0F4230] disabled:opacity-45 text-white text-xs sm:text-sm font-bold flex items-center justify-center gap-1.5 transition-colors cursor-pointer shrink-0"
-                        >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>تحقق من الإجابة</span>
-                        </button>
-                      </div>
-                    </form>
-
                     <button
                       type="button"
                       onClick={() => {
@@ -2458,58 +2445,26 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                       <span>إظهار الإجابة</span>
                     </button>
                     <span className="text-[11px] text-[#52574E] dark:text-[#B5BFB7] text-center">
-                      يمكنك التحقق من إجابة مكتوبة أعلاه أو الضغط على «إظهار الإجابة» بعد استماعك لإجابة الفريق
+                      اضغط على «إظهار الإجابة» بعد استماعك لإجابة الفريق
                     </span>
                   </div>
                 ) : (
                   <div className="space-y-4 sm:space-y-5">
-                    {localVerificationResult && (
-                      <div
-                        className={`rounded-2xl p-3.5 sm:p-4 border flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 ${
-                          localVerificationResult.result.isCorrect
-                            ? 'bg-emerald-50 dark:bg-emerald-950/50 border-emerald-200 dark:border-emerald-800/60 text-emerald-900'
-                            : 'bg-rose-50 dark:bg-rose-950/50 border-rose-200 dark:border-rose-800/60 text-rose-900'
-                        }`}
+                    <div className="flex justify-start">
+                      <button
+                        type="button"
+                        onClick={() => {
+                          setAnswerRevealed(false);
+                          setTimerPaused(true);
+                        }}
+                        className="min-h-[44px] pl-5 pr-2.5 py-2 rounded-full bg-[#C81010] hover:bg-[#A50D0D] active:scale-[0.98] text-white font-display text-sm sm:text-base font-extrabold inline-flex items-center gap-2.5 shadow-sm transition-all cursor-pointer"
                       >
-                        <div className="flex items-start gap-2.5">
-                          <span
-                            className={`mt-0.5 w-6 h-6 rounded-full flex items-center justify-center shrink-0 ${
-                              localVerificationResult.result.isCorrect
-                                ? 'bg-emerald-600 text-white'
-                                : 'bg-rose-600 text-white'
-                            }`}
-                          >
-                            {localVerificationResult.result.isCorrect ? (
-                              <Check className="w-3.5 h-3.5" />
-                            ) : (
-                              <X className="w-3.5 h-3.5" />
-                            )}
-                          </span>
-                          <div className="space-y-0.5">
-                            <div className="text-xs sm:text-sm font-bold">
-                              {localVerificationResult.result.isCorrect
-                                ? `إجابة مقبولة وصحيحة! («${localVerificationResult.submitted}»)`
-                                : `الإجابة المكتوبة غير مطابقة («${localVerificationResult.submitted}»)`}
-                            </div>
-                            <p className="text-[11px] opacity-85">
-                              {localVerificationResult.result.isCorrect
-                                ? 'يمكنك اعتماد النقاط للفريق المجيب أدناه مباشرة.'
-                                : 'يمكن لفريق آخر المحاولة أو اختيار «ولا فريق أجاب صح» أدناه.'}
-                            </p>
-                          </div>
-                        </div>
-                        {localVerificationResult.result.isCorrect && !feedbackBanner && (
-                          <button
-                            type="button"
-                            onClick={() => handleSelectWinnerTeam(safeTeamIndex)}
-                            className="min-h-[40px] px-3.5 py-1.5 rounded-xl bg-emerald-700 hover:bg-emerald-800 text-white text-xs font-bold cursor-pointer shrink-0"
-                          >
-                            اعتماد لـ {activeTeam?.name?.trim() || `الفريق ${safeTeamIndex + 1}`} (+
-                            {getEffectiveQuestionPoints(activeSelection.points, activeLifelines, 10000).effectivePoints})
-                          </button>
-                        )}
-                      </div>
-                    )}
+                        <span className="w-7 h-7 rounded-full bg-white text-[#C81010] flex items-center justify-center shrink-0">
+                          <ChevronRight className="w-4 h-4 stroke-[3]" />
+                        </span>
+                        <span>ارجع للسؤال</span>
+                      </button>
+                    </div>
 
                     <div className="bg-[#EAF2EE] dark:bg-[#143326] border border-[#14543D]/30 dark:border-[#5CE0A4]/35 rounded-2xl p-4 sm:p-5 space-y-2 text-center sm:text-right">
                       <div className="text-xs font-bold text-[#14543D] dark:text-[#5CE0A4]">
@@ -2576,16 +2531,56 @@ export const GameBoardPage: React.FC<GameBoardPageProps> = ({
                     )}
 
                     {/* Unified Winner Selection Panel (Shown only AFTER answer is revealed) */}
-                    <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830]">
-                      <WhoAnsweredCorrectlyPanel
-                        teams={teams}
-                        points={getEffectiveQuestionPoints(activeSelection.points, activeLifelines, 10000).effectivePoints}
-                        disabled={Boolean(feedbackBanner)}
-                        pendingChoice={pendingJudgmentChoice}
-                        onSelectTeam={handleSelectWinnerTeam}
-                        onSelectNoTeam={handleNoTeamAnswered}
-                      />
-                    </div>
+                    {(() => {
+                      const blockEffect = activeLifelines.find((e) => e.effectType === 'block');
+                      const trapEffect = activeLifelines.find((e) => e.effectType === 'trap');
+                      const blockOwnerIdx = blockEffect
+                        ? teams.findIndex((t) => t.id === blockEffect.teamId)
+                        : -1;
+                      const blockedTeamIndices =
+                        blockOwnerIdx >= 0
+                          ? teams.map((_, idx) => idx).filter((idx) => idx !== blockOwnerIdx)
+                          : undefined;
+                      const trapOwnerIdx = trapEffect
+                        ? teams.findIndex((t) => t.id === trapEffect.teamId)
+                        : -1;
+                      const trapOwnerTeam = trapOwnerIdx >= 0 ? teams[trapOwnerIdx] : null;
+                      const effectivePts = getEffectiveQuestionPoints(
+                        activeSelection.points,
+                        activeLifelines,
+                        10000
+                      ).effectivePoints;
+                      const trapRatio = trapEffect
+                        ? Math.max(50, Math.min(100, Number(trapEffect.effectValue) || 100)) / 100
+                        : 1;
+                      const trapPts = Math.round(effectivePts * trapRatio);
+
+                      return (
+                        <div className="pt-2 border-t border-[#E5E8DD] dark:border-[#2B3830]">
+                          <WhoAnsweredCorrectlyPanel
+                            teams={teams}
+                            points={effectivePts}
+                            disabled={Boolean(feedbackBanner)}
+                            pendingChoice={pendingJudgmentChoice}
+                            blockedTeamIndices={blockedTeamIndices}
+                            blockedLabel="محظور (بلوك)"
+                            customActionLabel={
+                              trapOwnerTeam
+                                ? `وقع في الفخ! (+${trapPts} نقطة لصاحب الفخ: ${trapOwnerTeam.name || `الفريق ${trapOwnerIdx + 1}`})`
+                                : undefined
+                            }
+                            customActionColor="#B8860B"
+                            onCustomAction={
+                              trapOwnerTeam
+                                ? () => handleSelectWinnerTeam(trapOwnerIdx)
+                                : undefined
+                            }
+                            onSelectTeam={handleSelectWinnerTeam}
+                            onSelectNoTeam={handleNoTeamAnswered}
+                          />
+                        </div>
+                      );
+                    })()}
                   </div>
                 )}
               </div>

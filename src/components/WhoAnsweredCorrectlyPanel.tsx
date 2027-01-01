@@ -14,6 +14,11 @@ interface WhoAnsweredCorrectlyPanelProps {
   pendingChoice?: number | 'none' | null;
   subtitle?: string;
   highlightNoTeam?: boolean;
+  blockedTeamIndices?: number[];
+  blockedLabel?: string;
+  customActionLabel?: string;
+  customActionColor?: string;
+  onCustomAction?: () => void;
   onSelectTeam: (teamIndex: number) => void;
   onSelectNoTeam: () => void;
 }
@@ -25,6 +30,11 @@ export const WhoAnsweredCorrectlyPanel: React.FC<WhoAnsweredCorrectlyPanelProps>
   pendingChoice = null,
   subtitle,
   highlightNoTeam = false,
+  blockedTeamIndices,
+  blockedLabel = 'محظور (بلوك)',
+  customActionLabel,
+  customActionColor,
+  onCustomAction,
   onSelectTeam,
   onSelectNoTeam,
 }) => {
@@ -64,28 +74,51 @@ export const WhoAnsweredCorrectlyPanel: React.FC<WhoAnsweredCorrectlyPanelProps>
         {safeTeams.map((team, idx) => {
           const displayName = team.name?.trim() || `الفريق ${idx + 1}`;
           const isPending = pendingChoice === idx;
+          const isBlocked = Boolean(blockedTeamIndices?.includes(idx));
           return (
             <button
               key={team.id || `team_${idx}`}
               type="button"
-              disabled={disabled}
+              disabled={disabled || isBlocked}
               onClick={() => onSelectTeam(idx)}
-              style={{ backgroundColor: team.color || '#14543D' }}
-              className="min-h-[52px] px-4 py-3 rounded-xl text-white font-bold text-sm sm:text-base flex items-center justify-between gap-2.5 shadow-sm hover:brightness-105 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] transition-all cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed disabled:hover:translate-y-0"
+              style={{ backgroundColor: isBlocked ? undefined : team.color || '#14543D' }}
+              className={`min-h-[52px] px-4 py-3 rounded-xl font-bold text-sm sm:text-base flex items-center justify-between gap-2.5 shadow-sm transition-all ${
+                isBlocked
+                  ? 'bg-[#ECEFE6] dark:bg-[#171E1A] border border-dashed border-red-300 dark:border-red-800/70 text-[#8E9A92] cursor-not-allowed opacity-70'
+                  : 'text-white hover:brightness-105 hover:-translate-y-0.5 active:translate-y-0 active:scale-[0.99] cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed disabled:hover:translate-y-0'
+              }`}
             >
               <span className="flex items-center gap-2 min-w-0">
-                <CheckCircle2 className="w-4 h-4 shrink-0 text-white" />
+                <CheckCircle2 className={`w-4 h-4 shrink-0 ${isBlocked ? 'text-red-500' : 'text-white'}`} />
                 <span className="truncate font-display drop-shadow-xs">
-                  {isPending ? `جاري احتساب نقاط ${displayName}...` : displayName}
+                  {isPending
+                    ? `جاري احتساب نقاط ${displayName}...`
+                    : isBlocked
+                    ? `${displayName} — ${blockedLabel}`
+                    : displayName}
                 </span>
               </span>
-              <span className="font-mono text-xs sm:text-sm font-bold px-2.5 py-1 rounded-lg bg-[#1B1F1C]/25 text-white shrink-0 tabular-nums">
-                +{points} نقطة
+              <span className={`font-mono text-xs sm:text-sm font-bold px-2.5 py-1 rounded-lg shrink-0 tabular-nums ${
+                isBlocked ? 'bg-red-100 dark:bg-red-950/60 text-red-700 dark:text-red-300' : 'bg-[#1B1F1C]/25 text-white'
+              }`}>
+                {isBlocked ? 'ممنوع' : `+${points} نقطة`}
               </span>
             </button>
           );
         })}
       </div>
+
+      {customActionLabel && onCustomAction && (
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onCustomAction}
+          style={customActionColor ? { backgroundColor: customActionColor } : undefined}
+          className="w-full min-h-[48px] px-4 py-2.5 rounded-xl text-white font-extrabold text-xs sm:text-sm flex items-center justify-center gap-2 shadow-sm hover:brightness-105 transition-all cursor-pointer disabled:opacity-55 disabled:cursor-not-allowed"
+        >
+          <span>{customActionLabel}</span>
+        </button>
+      )}
 
       <button
         type="button"

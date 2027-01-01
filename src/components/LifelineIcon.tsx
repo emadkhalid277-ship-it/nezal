@@ -1,9 +1,12 @@
 import React from 'react';
 import {
   Award,
+  Ban,
+  Bomb,
   Clock,
   Crown,
   Flame,
+  Hand,
   Lightbulb,
   Phone,
   RefreshCw,
@@ -34,6 +37,12 @@ export const LifelineIcon: React.FC<{
       return <Phone className={className} />;
     case 'shield':
       return <Shield className={className} />;
+    case 'ban':
+      return <Ban className={className} />;
+    case 'bomb':
+      return <Bomb className={className} />;
+    case 'hand':
+      return <Hand className={className} />;
     case 'star':
       return <Star className={className} />;
     case 'flame':

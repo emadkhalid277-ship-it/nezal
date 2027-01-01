@@ -45,7 +45,7 @@ import {
   INITIAL_SEED_QUESTIONS,
   MAIN_CATEGORIES,
 } from '../src/data/categoriesAndSeed.ts';
-import { DEFAULT_SIX_LIFELINES } from '../src/types/lifelines.ts';
+import { DEFAULT_SIX_LIFELINES, NEW_TACTICAL_LIFELINES } from '../src/types/lifelines.ts';
 import { ASSISTANT_SEED_HINTS } from '../src/data/seedHints.ts';
 import {
   buildBasicStructureHint,
@@ -2851,24 +2851,55 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
                 return maxM;
               }, 1)
             : 1;
+          const trapEffect = Array.isArray(aq.activeLifelines)
+            ? aq.activeLifelines.find((e) => e?.effectType === 'trap')
+            : undefined;
+          const trapOwnerIdx = trapEffect
+            ? (room.teams || []).findIndex((t) => t.id === trapEffect.teamId)
+            : -1;
+          const trapOwnerRole: TurnRole | null =
+            trapOwnerIdx === 0 ? 'host' : trapOwnerIdx === 1 ? 'guest' : null;
+          const trapAppliesPenalty = Boolean(
+            trapEffect && trapOwnerRole && trapOwnerRole !== actorRole && !verification.isCorrect
+          );
+          const trapPenaltyRatio = trapEffect
+            ? Math.max(50, Math.min(100, Number(trapEffect.effectValue) || 100)) / 100
+            : 1;
+          const trapAwardedPoints = trapAppliesPenalty
+            ? Math.min(2000, Math.round(basePoints * trapPenaltyRatio))
+            : 0;
+
           const earnedPoints = verification.isCorrect
             ? Math.min(2000, Math.round(basePoints * doubleMultiplier))
             : 0;
           const actorName = getRoleDisplayName(room, actorRole);
           const teamIdx = actorRole === 'host' ? 0 : 1;
-          const nextTeams = (room.teams || []).map((t, idx) =>
-            idx === teamIdx ? { ...t, score: (t.score || 0) + earnedPoints } : t
-          );
+          const nextTeams = (room.teams || []).map((t, idx) => {
+            if (idx === teamIdx && earnedPoints > 0) {
+              return { ...t, score: (t.score || 0) + earnedPoints };
+            }
+            if (trapAppliesPenalty && idx === trapOwnerIdx && trapAwardedPoints > 0) {
+              return { ...t, score: (t.score || 0) + trapAwardedPoints };
+            }
+            return t;
+          });
 
           const nextUsedTileKeys = [...(room.usedTileKeys || []), aq.tileKey];
           const nextRoundUsedQuestionIds = (room.roundUsedQuestionIds || []).includes(aq.questionId)
             ? room.roundUsedQuestionIds
             : [...(room.roundUsedQuestionIds || []), aq.questionId];
 
-          const nextTurnRole: TurnRole = actorRole === 'host' ? 'guest' : 'host';
+          const nextTurnRole: TurnRole = trapOwnerRole
+            ? trapOwnerRole === 'host'
+              ? 'guest'
+              : 'host'
+            : actorRole === 'host'
+            ? 'guest'
+            : 'host';
           const nextTeamIndex = nextTurnRole === 'host' ? 0 : 1;
           const nextTurnNumber = (room.turnNumber || 1) + 1;
           const nextTurnName = getRoleDisplayName(room, nextTurnRole);
+          const trapOwnerName = trapOwnerRole ? getRoleDisplayName(room, trapOwnerRole) : '';
           const now = nextMonotonicTimestamp(room);
 
           const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
@@ -2876,6 +2907,8 @@ export async function handleSubmitAnswer(req: Request, res: Response): Promise<v
           const msg = clampActionMessage(
             verification.isCorrect
               ? `أجاب ${actorName} إجابة صحيحة وحصل على +${earnedPoints} نقطة! انتقل الدور إلى ${nextTurnName}`
+              : trapAppliesPenalty
+              ? `وقع ${actorName} في الفخ! حصل ${trapOwnerName} على +${trapAwardedPoints} نقطة (الصحيحة: ${secret.correctAnswer}). الدور الآن لـ ${nextTurnName}`
               : `أجاب ${actorName} إجابة خاطئة («${submittedAnswerRaw}» — الصحيحة: ${secret.correctAnswer}). انتقل الدور إلى ${nextTurnName}`
           );
 
@@ -3202,16 +3235,48 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
             ? room.roundUsedQuestionIds
             : [...(room.roundUsedQuestionIds || []), aq.questionId];
 
-          const nextTurnRole: TurnRole = activeRole === 'host' ? 'guest' : 'host';
+          const trapEffect = Array.isArray(aq.activeLifelines)
+            ? aq.activeLifelines.find((e) => e?.effectType === 'trap')
+            : undefined;
+          const trapOwnerIdx = trapEffect
+            ? (room.teams || []).findIndex((t) => t.id === trapEffect.teamId)
+            : -1;
+          const trapOwnerRole: TurnRole | null =
+            trapOwnerIdx === 0 ? 'host' : trapOwnerIdx === 1 ? 'guest' : null;
+          const trapAppliesPenalty = Boolean(
+            trapEffect && trapOwnerRole && trapOwnerRole !== activeRole
+          );
+          const trapPenaltyRatio = trapEffect
+            ? Math.max(50, Math.min(100, Number(trapEffect.effectValue) || 100)) / 100
+            : 1;
+          const trapAwardedPoints = trapAppliesPenalty
+            ? Math.min(2000, Math.round(Number(aq.points || secret.points || 0) * trapPenaltyRatio))
+            : 0;
+          const nextTeams = trapAppliesPenalty
+            ? (room.teams || []).map((t, idx) =>
+                idx === trapOwnerIdx ? { ...t, score: (t.score || 0) + trapAwardedPoints } : t
+              )
+            : room.teams || [];
+
+          const nextTurnRole: TurnRole = trapOwnerRole
+            ? trapOwnerRole === 'host'
+              ? 'guest'
+              : 'host'
+            : activeRole === 'host'
+            ? 'guest'
+            : 'host';
           const nextTeamIndex = nextTurnRole === 'host' ? 0 : 1;
           const nextTurnNumber = (room.turnNumber || 1) + 1;
           const activeName = getRoleDisplayName(room, activeRole);
           const nextTurnName = getRoleDisplayName(room, nextTurnRole);
+          const trapOwnerName = trapOwnerRole ? getRoleDisplayName(room, trapOwnerRole) : '';
 
-          const outcomeData = buildFinalOutcomeUpdate(room, room.teams || [], nextUsedTileKeys, now);
+          const outcomeData = buildFinalOutcomeUpdate(room, nextTeams, nextUsedTileKeys, now);
 
           const msg = clampActionMessage(
-            isTimerActuallyExpired
+            trapAppliesPenalty
+              ? `وقع ${activeName} في الفخ (${isTimerActuallyExpired ? 'انتهى الوقت' : 'تم التخطي'})! حصل ${trapOwnerName} على +${trapAwardedPoints} نقطة (الصحيحة: ${secret.correctAnswer}). الدور الآن لـ ${nextTurnName}`
+              : isTimerActuallyExpired
               ? `انتهى وقت سؤال ${activeName} دون إجابة (الصحيحة: ${secret.correctAnswer}). انتقل الدور إلى ${nextTurnName}`
               : `تخطّى ${activeName} السؤال بدون نقاط (الصحيحة: ${secret.correctAnswer}). انتقل الدور إلى ${nextTurnName}`
           );
@@ -3251,6 +3316,7 @@ export async function handleTimeoutOrSkipQuestion(req: Request, res: Response): 
 
           return {
             ...room,
+            teams: nextTeams,
             usedTileKeys: nextUsedTileKeys,
             roundUsedQuestionIds: nextRoundUsedQuestionIds,
             activeQuestion: null,
@@ -4366,10 +4432,15 @@ export async function handleSelectTeamLifelines(req: Request, res: Response): Pr
     if (settingsDoc?.enabled === false) {
       throw new ApiError(400, 'lifeline/disabled', 'نظام المساعدات غير مفعّل حالياً.');
     }
-    const sourceItems =
+    const baseItems =
       Array.isArray(settingsDoc?.items) && settingsDoc.items.length > 0
         ? settingsDoc.items
         : DEFAULT_SIX_LIFELINES;
+    const seenIds = new Set(baseItems.map((i) => i && i.id).filter(Boolean));
+    const sourceItems = [
+      ...baseItems,
+      ...NEW_TACTICAL_LIFELINES.filter((d) => !seenIds.has(d.id)),
+    ];
     const validIds = new Set(
       sourceItems
         .filter((i) => i && i.isActive !== false && i.modeScope !== 'local_only')
@@ -4466,10 +4537,16 @@ export async function handleUseLifeline(req: Request, res: Response): Promise<vo
     if (settingsDoc?.enabled === false) {
       throw new ApiError(400, 'lifeline/disabled', 'نظام المساعدات غير مفعّل حالياً.');
     }
-    const sourceItems =
+    const baseItems =
       Array.isArray(settingsDoc?.items) && settingsDoc.items.length > 0
         ? settingsDoc.items
         : DEFAULT_SIX_LIFELINES;
+    const seenIds = new Set(baseItems.map((i) => i && i.id).filter(Boolean));
+    const seenTypes = new Set(baseItems.map((i) => i && (i as { effectType?: string }).effectType).filter(Boolean));
+    const sourceItems = [
+      ...baseItems,
+      ...NEW_TACTICAL_LIFELINES.filter((d) => !seenIds.has(d.id) && !seenTypes.has(d.effectType)),
+    ];
     const lifeline = sourceItems.find((i) => i && i.id === lifelineId && i.isActive !== false);
     if (!lifeline) {
       throw new ApiError(404, 'lifeline/not-found', 'المساعدة المطلوبة غير متاحة أو تم إيقافها.');
@@ -4518,6 +4595,13 @@ export async function handleUseLifeline(req: Request, res: Response): Promise<vo
           }
 
           const existingEffects = Array.isArray(aq.activeLifelines) ? aq.activeLifelines : [];
+          if (existingEffects.some((e) => e.effectType === 'block' && e.teamId !== teamId)) {
+            throw new ApiError(
+              403,
+              'lifeline/blocked',
+              'قام الفريق المنافس بتفعيل «بلوك» ولا يمكنك استخدام المساعدات في هذا السؤال.'
+            );
+          }
           if (existingEffects.length >= maxPerQuestion) {
             throw new ApiError(400, 'lifeline/question-limit', 'وصلت للحد الأقصى للمساعدات في هذا السؤال.');
           }
@@ -4634,15 +4718,55 @@ export async function handleUseLifeline(req: Request, res: Response): Promise<vo
             actionMsg = `استخدم ${actorName} «${lifeline.name}» لحماية الدور وتخطي السؤال!`;
           }
 
+          let nextTurnRoleOverride: TurnRole | undefined;
+          let nextTeamIdxOverride: number | undefined;
+          let nextOpenedByRoleOverride: TurnRole | undefined;
+          let nextOpenedByUidOverride: string | undefined;
+          let nextOpenedByNameOverride: string | undefined;
+
+          const oppRole: TurnRole = actorRole === 'host' ? 'guest' : 'host';
+          const oppIdx = oppRole === 'host' ? 0 : 1;
+          const oppTeamId = room.teams?.[oppIdx]?.id || (oppRole === 'host' ? 'team_1' : 'team_2');
+          const oppName = getRoleDisplayName(room, oppRole);
+
+          if (lifeline.effectType === 'block') {
+            newEffect.targetTeamId = oppTeamId;
+            actionMsg = `فعّل ${actorName} «بلوك»! السؤال محصور له فقط وممنوع تدخل ${oppName}!`;
+          } else if (lifeline.effectType === 'trap') {
+            newEffect.targetTeamId = oppTeamId;
+            nextTurnRoleOverride = oppRole;
+            nextTeamIdxOverride = oppIdx;
+            nextOpenedByRoleOverride = oppRole;
+            nextOpenedByUidOverride = oppRole === 'host' ? room.hostUid || room.hostId : room.guestUid || room.guestId || '';
+            nextOpenedByNameOverride = oppName;
+            const trapDuration = Math.max(15, Number(room.timerDuration) || Number(aq.timerDuration) || 60);
+            nextTimerDuration = trapDuration;
+            nextExpiresAt = now + trapDuration * 1000;
+            actionMsg = `نصب ${actorName} «الفخ» ومرّر السؤال إلى ${oppName}! إذا أخطأ تُحسب النقاط لصاحب الفخ!`;
+          } else if (lifeline.effectType === 'rest') {
+            const rawTargetPlayer =
+              typeof body.targetPlayerName === 'string'
+                ? body.targetPlayerName.trim().slice(0, 48)
+                : '';
+            newEffect.targetTeamId = oppTeamId;
+            newEffect.targetPlayerName = rawTargetPlayer || oppName;
+            actionMsg = `فعّل ${actorName} «استريح» ضد ${newEffect.targetPlayerName} لهذا السؤال!`;
+          }
+
           const nextAq = {
             ...aq,
             ...(typeof nextExpiresAt === 'number' ? { expiresAt: nextExpiresAt } : {}),
             ...(typeof nextTimerDuration === 'number' ? { timerDuration: nextTimerDuration } : {}),
+            ...(nextOpenedByRoleOverride ? { openedByRole: nextOpenedByRoleOverride } : {}),
+            ...(nextOpenedByUidOverride ? { openedByUid: nextOpenedByUidOverride } : {}),
+            ...(nextOpenedByNameOverride ? { openedByName: nextOpenedByNameOverride } : {}),
             activeLifelines: [...existingEffects, newEffect],
           };
 
           return {
             ...room,
+            ...(nextTurnRoleOverride ? { activeTurnRole: nextTurnRoleOverride } : {}),
+            ...(typeof nextTeamIdxOverride === 'number' ? { activeTeamIndex: nextTeamIdxOverride } : {}),
             activeQuestion: nextAq,
             lifelineUsage: nextUsage,
             lastActionMessage: clampActionMessage(actionMsg),

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lightbulb, Phone, Sparkles } from 'lucide-react';
+import { Ban, Bomb, Hand, Lightbulb, Phone, Sparkles } from 'lucide-react';
 import type {
   ActiveLifelineEffect,
   LifelineDefinition,
@@ -17,6 +17,8 @@ interface LifelinesBarProps {
   maxPerQuestion: number;
   disabled?: boolean;
   readOnlyMessage?: string;
+  restPlayerOptions?: string[];
+  onSelectRestPlayer?: (playerName: string) => void;
   onActivate: (lifeline: LifelineDefinition) => void;
 }
 
@@ -29,12 +31,17 @@ export const LifelinesBar: React.FC<LifelinesBarProps> = ({
   maxPerQuestion,
   disabled = false,
   readOnlyMessage,
+  restPlayerOptions,
+  onSelectRestPlayer,
   onActivate,
 }) => {
   const [consultTimeLeft, setConsultTimeLeft] = useState<number | null>(null);
 
   const activeCallFriend = activeEffects.find((e) => e.effectType === 'call_friend');
   const activeHint = activeEffects.find((e) => e.effectType === 'hint' && e.hintText);
+  const activeBlock = activeEffects.find((e) => e.effectType === 'block');
+  const activeTrap = activeEffects.find((e) => e.effectType === 'trap');
+  const activeRest = activeEffects.find((e) => e.effectType === 'rest');
 
   useEffect(() => {
     if (!activeCallFriend) {
@@ -159,6 +166,60 @@ export const LifelinesBar: React.FC<LifelinesBarProps> = ({
           <span className="font-mono tabular-nums text-sm font-extrabold">
             {consultTimeLeft}ث
           </span>
+        </div>
+      )}
+      {/* Block Banner */}
+      {activeBlock && (
+        <div className="flex items-start gap-2 p-2.5 rounded-xl bg-red-50 dark:bg-red-950/40 border border-red-300/80 dark:border-red-800/70 text-xs font-bold text-red-900 dark:text-red-200">
+          <Ban className="w-4 h-4 text-red-700 dark:text-red-400 shrink-0 mt-0.5" />
+          <span>بلوك مفعّل: هذا السؤال محصور للفريق صاحب الدور فقط — ممنوع تدخل أو مساعدات الفريق الثاني!</span>
+        </div>
+      )}
+
+      {/* Trap Banner */}
+      {activeTrap && (
+        <div className="flex items-start gap-2 p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-400/80 dark:border-amber-700/70 text-xs font-bold text-amber-900 dark:text-amber-200">
+          <Bomb className="w-4 h-4 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+          <span>
+            الفخ مفعّل: تم تمرير السؤال للفريق الثاني! إذا أجاب خطأً تُحسب النقاط لصاحب الفخ.
+          </span>
+        </div>
+      )}
+
+      {/* Rest Banner */}
+      {activeRest && (
+        <div className="space-y-2 p-2.5 rounded-xl bg-rose-50 dark:bg-rose-950/40 border border-rose-300/80 dark:border-rose-700/70 text-xs font-bold text-rose-900 dark:text-rose-200">
+          <div className="flex items-start gap-2">
+            <Hand className="w-4 h-4 text-rose-600 dark:text-rose-400 shrink-0 mt-0.5" />
+            <span>
+              استريح مفعّلة:{' '}
+              {activeRest.targetPlayerName
+                ? `«${activeRest.targetPlayerName}» يأخذ استراحة ولا يشارك في الإجابة على هذا السؤال!`
+                : 'أكثر لاعب مثقف في الفريق المنافس يأخذ استراحة ولا يشارك في الإجابة على هذا السؤال!'}
+            </span>
+          </div>
+          {Array.isArray(restPlayerOptions) && restPlayerOptions.length > 1 && onSelectRestPlayer && (
+            <div className="flex flex-wrap items-center gap-1.5 pt-1 border-t border-rose-200/80 dark:border-rose-800/60">
+              <span className="text-[11px] font-bold opacity-85">اختر اللاعب:</span>
+              {restPlayerOptions.map((name) => {
+                const selected = activeRest.targetPlayerName === name;
+                return (
+                  <button
+                    key={name}
+                    type="button"
+                    onClick={() => onSelectRestPlayer(name)}
+                    className={`min-h-[28px] px-2.5 py-0.5 rounded-lg text-[11px] font-bold cursor-pointer transition-colors ${
+                      selected
+                        ? 'bg-rose-600 text-white'
+                        : 'bg-white dark:bg-[#171E1A] border border-rose-300 dark:border-rose-700 text-rose-800 dark:text-rose-200 hover:bg-rose-100'
+                    }`}
+                  >
+                    {name}
+                  </button>
+                );
+              })}
+            </div>
+          )}
         </div>
       )}
     </div>

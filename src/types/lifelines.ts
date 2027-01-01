@@ -6,6 +6,9 @@ export type LifelineEffectType =
   | 'switch_question'
   | 'call_friend'
   | 'shield'
+  | 'block'
+  | 'trap'
+  | 'rest'
   | 'custom';
 
 export type LifelineModeScope = 'all' | 'local_only' | 'online_only';
@@ -18,6 +21,9 @@ export type LifelineIconKey =
   | 'refresh'
   | 'phone'
   | 'shield'
+  | 'ban'
+  | 'bomb'
+  | 'hand'
   | 'sparkles'
   | 'star'
   | 'flame'
@@ -37,6 +43,7 @@ export interface LifelineDefinition {
   colorHex: string;
   modeScope: LifelineModeScope;
   isActive: boolean;
+  isNew?: boolean;
   sortOrder: number;
 }
 
@@ -59,6 +66,8 @@ export interface ActiveLifelineEffect {
   teamId: string;
   appliedAt: number;
   hintText?: string;
+  targetPlayerName?: string;
+  targetTeamId?: string;
   colorHex?: string;
   iconKey?: LifelineIconKey;
 }
@@ -148,6 +157,36 @@ export const LIFELINE_EFFECT_META: Record<
     maxValue: 1,
     defaultIcon: 'shield',
     defaultColor: '#0F766E',
+  },
+  block: {
+    label: 'بلوك',
+    description: 'السؤال يكون لك فقط وتمنع الفريق الثاني من التدخل أو استخدام المساعدات أو السرقة.',
+    valueLabel: null,
+    defaultValue: 1,
+    minValue: 1,
+    maxValue: 1,
+    defaultIcon: 'ban',
+    defaultColor: '#991B1B',
+  },
+  trap: {
+    label: 'الفخ',
+    description: 'مرّر السؤال للفريق الثاني! وإذا جاوب غلط تُحسب نقاط السؤال لصالح فريقك.',
+    valueLabel: 'نسبة النقاط عند الخطأ (%)',
+    defaultValue: 100,
+    minValue: 50,
+    maxValue: 100,
+    defaultIcon: 'bomb',
+    defaultColor: '#D9A726',
+  },
+  rest: {
+    label: 'استريح',
+    description: 'اختر أكثر شخص مثقف في الفريق المنافس وخله يستريح عن المشاركة في هذا السؤال.',
+    valueLabel: null,
+    defaultValue: 1,
+    minValue: 1,
+    maxValue: 1,
+    defaultIcon: 'hand',
+    defaultColor: '#E0483E',
   },
   custom: {
     label: 'مساعدة مخصصة',
@@ -241,6 +280,40 @@ export const LIFELINE_TEMPLATES: Array<
     modeScope: 'all',
     isActive: true,
   },
+  {
+    name: 'بلوك',
+    description: 'السؤال يكون بس لك وتمنع الفريق الثاني من استخدام المساعدات أو السرقة.',
+    effectType: 'block',
+    effectValue: 1,
+    usesPerTeam: 1,
+    iconKey: 'ban',
+    colorHex: '#991B1B',
+    modeScope: 'all',
+    isActive: true,
+    isNew: true,
+  },
+  {
+    name: 'الفخ',
+    description: 'ما عرفت الجواب؟ عط السؤال للفريق الثاني! وإذا جاوب غلط تروح النقاط لك.',
+    effectType: 'trap',
+    effectValue: 100,
+    usesPerTeam: 1,
+    iconKey: 'bomb',
+    colorHex: '#D9A726',
+    modeScope: 'all',
+    isActive: true,
+  },
+  {
+    name: 'استريح',
+    description: 'اختار أكثر شخص مثقف ضدك، وخله يستريح شوي عن المشاركة في هذا السؤال.',
+    effectType: 'rest',
+    effectValue: 1,
+    usesPerTeam: 1,
+    iconKey: 'hand',
+    colorHex: '#E0483E',
+    modeScope: 'all',
+    isActive: true,
+  },
 ];
 
 /**
@@ -326,5 +399,52 @@ export const DEFAULT_SIX_LIFELINES: LifelineDefinition[] = [
     isActive: true,
     sortOrder: 5,
   },
+  {
+    id: 'builtin_block',
+    name: 'بلوك',
+    description: 'السؤال يكون بس لك وتمنع الفريق الثاني من استخدام المساعدات أو السرقة.',
+    effectType: 'block',
+    effectValue: 1,
+    usesPerTeam: 1,
+    iconKey: 'ban',
+    colorHex: '#991B1B',
+    modeScope: 'all',
+    isActive: true,
+    isNew: true,
+    sortOrder: 6,
+  },
+  {
+    id: 'builtin_trap',
+    name: 'الفخ',
+    description: 'ما عرفت الجواب؟ عط السؤال للفريق الثاني! وإذا جاوب غلط تروح النقاط لك.',
+    effectType: 'trap',
+    effectValue: 100,
+    usesPerTeam: 1,
+    iconKey: 'bomb',
+    colorHex: '#D9A726',
+    modeScope: 'all',
+    isActive: true,
+    sortOrder: 7,
+  },
+  {
+    id: 'builtin_rest',
+    name: 'استريح',
+    description: 'اختار أكثر شخص مثقف ضدك، وخله يستريح شوي عن المشاركة في هذا السؤال.',
+    effectType: 'rest',
+    effectValue: 1,
+    usesPerTeam: 1,
+    iconKey: 'hand',
+    colorHex: '#E0483E',
+    modeScope: 'all',
+    isActive: true,
+    sortOrder: 8,
+  },
 ];
 
+export const NEW_TACTICAL_LIFELINES: LifelineDefinition[] =
+  DEFAULT_SIX_LIFELINES.filter(
+    (item) =>
+      item.id === 'builtin_block' ||
+      item.id === 'builtin_trap' ||
+      item.id === 'builtin_rest'
+  );

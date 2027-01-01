@@ -11,6 +11,7 @@ import {
   LifelineUsageMap,
   LifelinesSettings,
   MAX_LIFELINES_PER_TEAM,
+  NEW_TACTICAL_LIFELINES,
 } from '../types/lifelines';
 import { buildSimpleAnswerHint } from './hintsService';
 import {
@@ -36,6 +37,9 @@ const VALID_EFFECT_TYPES = new Set<LifelineEffectType>([
   'switch_question',
   'call_friend',
   'shield',
+  'block',
+  'trap',
+  'rest',
   'custom',
 ]);
 
@@ -53,6 +57,9 @@ const VALID_ICON_KEYS = new Set<LifelineIconKey>([
   'refresh',
   'phone',
   'shield',
+  'ban',
+  'bomb',
+  'hand',
   'sparkles',
   'star',
   'flame',
@@ -131,8 +138,23 @@ export function sanitizeLifelineItem(
     colorHex,
     modeScope,
     isActive: typeof obj.isActive === 'boolean' ? obj.isActive : true,
+    ...(obj.isNew === true ? { isNew: true } : {}),
     sortOrder: Math.round(clampNumber(obj.sortOrder, 0, 999, fallbackOrder)),
   };
+}
+
+export function mergeMissingNewTacticalLifelines(
+  items: LifelineDefinition[]
+): LifelineDefinition[] {
+  const existingIds = new Set(items.map((item) => item.id));
+  const existingTypes = new Set(items.map((item) => item.effectType));
+  const additions: LifelineDefinition[] = [];
+  for (const def of NEW_TACTICAL_LIFELINES) {
+    if (existingIds.has(def.id) || existingTypes.has(def.effectType)) continue;
+    additions.push({ ...def, sortOrder: items.length + additions.length });
+  }
+  if (additions.length === 0) return items;
+  return [...items, ...additions].slice(0, MAX_LIFELINES_COUNT);
 }
 
 export function normalizeLifelinesSettings(
@@ -152,12 +174,14 @@ export function normalizeLifelinesSettings(
     if (items.length >= MAX_LIFELINES_COUNT) break;
   }
   items.sort((a, b) => a.sortOrder - b.sortOrder);
+  const enabled = typeof raw.enabled === 'boolean' ? raw.enabled : true;
+  const mergedItems = enabled && items.length > 0 ? mergeMissingNewTacticalLifelines(items) : items;
 
   return {
     id: 'lifelines',
-    enabled: typeof raw.enabled === 'boolean' ? raw.enabled : true,
+    enabled,
     maxPerQuestion: Math.round(clampNumber(raw.maxPerQuestion, 1, 5, 2)),
-    items,
+    items: mergedItems,
     updatedBy: typeof raw.updatedBy === 'string' ? raw.updatedBy : undefined,
     updatedAt:
       typeof raw.updatedAt === 'string'
@@ -209,7 +233,7 @@ export function getActiveLifelinesForMode(
   if (settings && settings.enabled === false) return [];
   const sourceItems =
     Array.isArray(settings?.items) && settings.items.length > 0
-      ? settings.items
+      ? mergeMissingNewTacticalLifelines(settings.items)
       : DEFAULT_SIX_LIFELINES;
   return sourceItems
     .filter((item) => {
